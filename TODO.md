@@ -79,11 +79,11 @@ VM as a node in at most three commands, without writing a file or opening NexusI
 a group starts. One group = one branch, in this order.
 
 ### `feature/quick-wins`
-- [ ] Default table views for every result type (`NexusFleet.format.ps1xml`), so `Format-Table` is no longer needed
-- [ ] Warn once per session that the API token goes over `http://`, not on every call (K5 stays)
-- [ ] A plain-words fix hint on every failed preflight check and step (what to do, not only what failed)
-- [ ] Warn when a local config file is not read because of its name (e.g. `nexusinfra.local.psd`)
-- [ ] ssh keepalive (`ServerAliveInterval`, `ServerAliveCountMax` from the config): a host that freezes fails instead of hanging the run
+- [ ] Default table views for every result type (`NexusFleet.format.ps1xml`), so `Format-Table` is no longer needed (#169)
+- [ ] Warn once per session that the API token goes over `http://`, not on every call (K5 stays) (#170)
+- [ ] A plain-words fix hint on every failed preflight check and step (what to do, not only what failed) (#171)
+- [ ] Warn when a local config file is not read because of its name (e.g. `nexusinfra.local.psd`) (#172)
+- [x] ssh keepalive (`ServerAliveInterval`, `ServerAliveCountMax` from the config): a host that freezes fails instead of hanging the run (#173)
 
 ### `feature/config-and-secrets`
 - [ ] Decide (K-keuze) where config, inventory, logs and secrets live outside the repository clone

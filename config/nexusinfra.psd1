@@ -71,9 +71,13 @@
 
     Ssh       = @{
         # How long ssh waits for a connection.
-        ConnectTimeoutSeconds = 10
+        ConnectTimeoutSeconds      = 10
         # Own known_hosts file, or '' for ssh's default (~/.ssh/known_hosts).
-        KnownHostsFile        = ''
+        KnownHostsFile             = ''
+        # Keepalive: a host that freezes while a command runs fails after interval x count seconds without an
+        # answer, instead of keeping the whole run waiting. 0 turns the keepalive off.
+        ServerAliveIntervalSeconds = 15
+        ServerAliveCountMax        = 4
     }
 
     Preflight = @{

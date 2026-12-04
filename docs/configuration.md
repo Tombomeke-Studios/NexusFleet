@@ -106,6 +106,8 @@ The full broker URL contains a password, so it is not here. It is a secret, pass
 |---|---|---|---|
 | `ConnectTimeoutSeconds` | `10` | 1-300 | How long ssh waits for a host to answer. |
 | `KnownHostsFile` | `''` | a path, or empty | Your own known_hosts file; empty means ssh's default (`~/.ssh/known_hosts`). |
+| `ServerAliveIntervalSeconds` | `15` | 0-300 | Every this many seconds without traffic, ssh checks that the host is still there. A host that freezes while a command runs then fails after `ServerAliveIntervalSeconds` × `ServerAliveCountMax` seconds (one minute by default) instead of keeping the run waiting. `0` turns it off. |
+| `ServerAliveCountMax` | `4` | 1-100 | How many of those checks in a row may go unanswered. |
 
 ### `Preflight`: `Test-NexusHost`
 
