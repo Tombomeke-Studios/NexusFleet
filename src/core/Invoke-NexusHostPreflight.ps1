@@ -63,9 +63,24 @@ function Invoke-NexusHostPreflight {
         }
     }
 
+    # What to do about a failed check, in plain words, added to its Detail (and so to the Error of the result).
+    # A message that only says what failed leaves the user searching (verbeterplan, F11).
+    $user = $HostInfo.User
+    $fixes = @{
+        Reachable = "Fix: check that the host is on, that the address and port in the inventory are right, and that port $($HostInfo.Port) is open from this machine."
+        SshAuth   = "Fix: check the user and keyFile in the inventory; the public key must be in ~/.ssh/authorized_keys of $user on the host."
+        OS        = 'Fix: use a supported OS (Preflight.SupportedOs in the config).'
+        Sudo      = "Fix: on the host, as root: echo '$user ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/$user && chmod 440 /etc/sudoers.d/$user"
+        DiskSpace = 'Fix: free up or add disk space on /.'
+        Broker    = "Fix: on the control plane, publish the broker on an address this host can reach (BROKER_BIND in NexusInfra's .env) and let port $($Config.Broker.Port) through its firewall; Broker.Host in the config must be that address."
+    }
+
     $checks = [System.Collections.Generic.List[object]]::new()
     $addCheck = {
         param([string]$Name, [string]$Status, [string]$Detail)
+        if ($Status -eq 'Fail' -and $fixes.ContainsKey($Name)) {
+            $Detail = "$Detail. $($fixes[$Name])"
+        }
         $checks.Add([pscustomobject]@{ Name = $Name; Status = $Status; Detail = $Detail })
         if ($RunContext) {
             $level = @{ Pass = 'Info'; Warning = 'Warning'; Fail = 'Error' }[$Status]

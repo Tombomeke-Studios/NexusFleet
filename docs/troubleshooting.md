@@ -27,6 +27,8 @@ $results | Where-Object { -not $_.Success } | Format-List Host, Step, Error
 
 ## Preflight (`Test-NexusHost`, and the first step of `Install-NexusNode`)
 
+Every failed check ends with a sentence that starts with `Fix:`: the short version of the table below.
+
 | Step | Error | Fix |
 |---|---|---|
 | `Reachable` | "cannot reach ... over ssh: Connection refused / timed out" | Is the address and port right? Is sshd running? Is a firewall in between? `ssh -p <port> <user>@<address>` by hand |
