@@ -78,13 +78,6 @@ three "Klaar als" criteria, but took far too many small steps. Goal: a user who 
 VM as a node in at most three commands, without writing a file or opening NexusInfra's `.env`. Issues are created when
 a group starts. One group = one branch, in this order.
 
-### `feature/quick-wins`
-- [x] Default table views for every result type (`NexusFleet.format.ps1xml`), so `Format-Table` is no longer needed (#169)
-- [x] Warn once per session that the API token goes over `http://`, not on every call (K5 stays) (#170)
-- [x] A plain-words fix hint on every failed preflight check and step (what to do, not only what failed) (#171)
-- [x] Warn when a local config file is not read because of its name (e.g. `nexusinfra.local.psd`) (#172)
-- [x] ssh keepalive (`ServerAliveInterval`, `ServerAliveCountMax` from the config): a host that freezes fails instead of hanging the run (#173)
-
 ### `feature/config-and-secrets`
 - [ ] Decide (K-keuze) where config, inventory, logs and secrets live outside the repository clone
 - [ ] Store secrets without SecretManagement (DPAPI on Windows; a deliberate choice for Linux/macOS); SecretManagement stays optional
@@ -135,13 +128,16 @@ The first two extras were built before `v1.0.0` at Tom's request (2026-11-10), w
 
 ### `feature/connectors`
 Approved by the teacher on 2026-10-29 (quote and approach in [docs/verbeterplan.md](docs/verbeterplan.md), section 6).
-- [ ] Inventory of what is NexusInfra-specific (API calls, config values, steps, cmdlets) and what is generic; a K-keuze. Do this early: the simple path and enrollment must fit the contract
-- [ ] Connector contract (connect, check the control plane, register node, list nodes and status, remove node, describe the agent, give the agent's credentials, run action, platform checks) with NexusInfra as the main connector; values stay in config
-- [ ] NexusInfra as the first connector, with exactly the same behaviour: existing tests and the CI demo stay green unchanged
-- [ ] A second (demo) connector with tests, as proof that the contract holds
-- [ ] Names for more than one platform (e.g. `Connect-NexusFleet -Platform`), old names as aliases; change them once, together with the simple path
-- [ ] A test that no cmdlet prompts when every parameter is given, so other tools can call NexusFleet
-- [ ] Documentation: how to write a connector for another platform (`docs/connectors.md`, and `docs/uitleg/connectoren.md`)
+Design: K15 in `docs/ontwerpkeuzes.md` and [docs/connectors.md](docs/connectors.md). Built in small PRs; until the
+Portainer connector, nothing changes for NexusInfra: existing tests and the CI demo stay green unchanged.
+- [x] Inventory of what is NexusInfra-specific and the connector contract: K15, `docs/connectors.md` (#175)
+- [ ] Connector registry (`Register-NexusConnector`, `Get-NexusConnector`), config key `Platform`, steps with `-Connector`; the NexusInfra steps move to `src/connectors/NexusInfra/` (#176)
+- [ ] Platform operations `GetNodes` and `RemoveNode` (`NexusFleet.PlatformNode`); status, drift, removal and `VerifyHealthy` use them (#177)
+- [ ] `Connect-NexusFleet -Platform` with `Connect-NexusInfra` as its short form; `GetServers` and `InvokeServerAction` for the server cmdlets (#178)
+- [ ] The Broker and AgentLink preflight checks come from the NexusInfra connector (`GetHostChecks`) (#179)
+- [ ] Portainer connector: operations, steps (agent container, register environment, verify up), tests, a lab for the integration test (#180)
+- [ ] A test that no cmdlet prompts when every parameter is given, so other tools can call NexusFleet (#181)
+- [ ] `docs/connectors.md` complete with both connectors, and `docs/uitleg/connectoren.md` (#182)
 
 ### `feature/secure-connection`
 - [ ] Extra steps: Caddy in front of the agent with an IP allowlist, agent bound to `127.0.0.1`
@@ -167,6 +163,15 @@ Approved by the teacher on 2026-10-29 (quote and approach in [docs/verbeterplan.
 ---
 
 ## Done
+
+### Phase 4f — `feature/quick-wins` (#174)
+
+- [x] Default table views for every result type (`NexusFleet.format.ps1xml`), so `Format-Table` is no longer needed (#169)
+- [x] Warn once per session that the API token goes over `http://`, not on every call (K5 stays) (#170)
+- [x] A plain-words fix hint on every failed preflight check and step (what to do, not only what failed) (#171)
+- [x] Warn when a local config file is not read because of its name (e.g. `nexusinfra.local.psd`) (#172)
+- [x] ssh keepalive (`ServerAliveInterval`, `ServerAliveCountMax` from the config): a host that freezes fails instead of hanging the run (#173)
+
 
 ### Phase 4e — READMEs (#92)
 
