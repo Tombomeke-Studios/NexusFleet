@@ -2,8 +2,9 @@
 # Contracts (core) load first and the cmdlets (public) last, so the classes and
 # module-level variables a file relies on already exist when it loads.
 # Which functions the user sees is decided by FunctionsToExport in NexusFleet.psd1.
+# src/connectors holds one folder per platform (K15, docs/connectors.md); its files are found in those subfolders.
 
-$sourceFolders = 'core', 'utils', 'transports', 'api', 'steps', 'public'
+$sourceFolders = 'core', 'utils', 'transports', 'api', 'steps', 'connectors', 'public'
 
 foreach ($folder in $sourceFolders) {
     $folderPath = Join-Path -Path $PSScriptRoot -ChildPath "src/$folder"
@@ -11,8 +12,9 @@ foreach ($folder in $sourceFolders) {
         throw "NexusFleet cannot load: source folder '$folderPath' is missing."
     }
 
-    # Sorted by name so the order inside a folder is the same on Windows and Linux.
-    $files = Get-ChildItem -Path $folderPath -Filter '*.ps1' -File | Sort-Object -Property Name
+    # Sorted by full path so the order is the same on Windows and Linux. -Recurse finds the files in the
+    # subfolders of src/connectors; the other folders have none.
+    $files = Get-ChildItem -Path $folderPath -Filter '*.ps1' -File -Recurse | Sort-Object -Property FullName
     foreach ($file in $files) {
         try {
             . $file.FullName

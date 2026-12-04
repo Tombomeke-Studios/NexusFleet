@@ -14,7 +14,8 @@ host (`Invoke-NexusStepSequence`). The public cmdlets that tie this together com
 
 The manifest (`NexusFleet.psd1`) requires PowerShell 7.6+ (Core, LTS) and exports an explicit list of public
 cmdlets. The loader (`NexusFleet.psm1`) dot-sources `src/` folder by folder in a fixed order:
-`core` → `utils` → `transports` → `api` → `steps` → `public`.
+`core` → `utils` → `transports` → `api` → `steps` → `connectors` → `public` (files sorted by full path, and found in
+the subfolders too: `src/connectors/<Name>/`).
 
 ## Components
 

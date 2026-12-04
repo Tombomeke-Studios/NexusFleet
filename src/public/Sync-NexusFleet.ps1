@@ -121,7 +121,7 @@ function Sync-NexusFleet {
             ThrottleLimit   = $ThrottleLimit
             Activity        = 'NexusFleet sync: compare'
         }
-        $steps = @(Get-NexusStep)
+        $steps = @(Get-NexusStep -Connector $config.Platform)
         $results = @(Invoke-NexusHostLoop @loop | ForEach-Object { ConvertTo-NexusSyncResult -Plan $_ -Step $steps })
 
         # 2. Nodes NexusInfra knows that the inventory does not. A failure here is a warning: the hosts still count.

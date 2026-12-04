@@ -8,8 +8,10 @@ The heart of the module. Nothing here is exported: the cmdlets in [`../public/`]
 |---|---|
 | **Contracts** | |
 | `ConvertTo-NexusCommandResult.ps1` | Builds the `NexusFleet.CommandResult` every transport returns: `HostName`, `ExitCode`, `StdOut`, `StdErr`, `Succeeded`, and `TransportFailed` (ssh's exit 255) |
-| `Register-NexusStep.ps1` | What an installation step is: a `Name`, a unique `Order`, and three script blocks (`Test`, `Apply`, `Rollback`). Called once by every file in [`../steps/`](../steps/README.md) |
-| `Get-NexusStep.ps1` | The registered steps, sorted by `Order` |
+| `Register-NexusStep.ps1` | What an installation step is: a `Name`, a unique `Order`, and three script blocks (`Test`, `Apply`, `Rollback`). Called once by every file in [`../steps/`](../steps/README.md), and by the steps of a platform with `-Connector` |
+| `Get-NexusStep.ps1` | The registered steps, sorted by `Order`; with `-Connector` the shared steps plus those of one platform |
+| `Register-NexusConnector.ps1` | What a connector is: a platform's name and its config sections (K15). Called once by every `Connector.ps1` in [`../connectors/`](../connectors/README.md) |
+| `Get-NexusConnector.ps1` | The registered connectors, or one by name (`NexusFleet.UnknownPlatform` for a name no connector has) |
 | **The step runner** | |
 | `Invoke-NexusStepSequence.ps1` | Runs the steps for one host: each `Test`, then `Apply` where needed. When a step fails, it rolls back what this run applied, in reverse order. With `-PlanOnly` (the dry run) it runs only the Tests |
 | `Invoke-NexusStepCommand.ps1` | Runs a command on the step's host, with the ssh settings of the step context. Throws on a failure, naming the host |

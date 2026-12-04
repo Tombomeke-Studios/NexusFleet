@@ -74,6 +74,7 @@ function Get-NexusConfig {
 
     # One rule per value: where it is, what it must be (for the message), and the check itself.
     $rules = @(
+        @{ Key = 'Platform'; Expect = 'a connector name (letters and digits), e.g. NexusInfra'; Test = { param($v) $v -is [string] -and $v -match '^[A-Za-z][A-Za-z0-9]*$' } }
         @{ Key = 'Api.BaseUrl'; Expect = 'an http(s) URL'; Test = { param($v) $v -is [string] -and $v -match '^https?://\S+$' } }
         @{ Key = 'Api.TimeoutSeconds'; Expect = 'a whole number 1-300'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 300 } }
         @{ Key = 'Api.RetryCount'; Expect = 'a whole number 0-10'; Test = { param($v) $v -is [int] -and $v -ge 0 -and $v -le 10 } }

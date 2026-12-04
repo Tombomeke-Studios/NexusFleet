@@ -48,7 +48,7 @@ foreach ($file in $files) {
     Copy-Item -Path (Join-Path -Path $root -ChildPath $file) -Destination $destination
 }
 # The loader throws when one of its folders is missing; a folder without code (none today) still has to exist.
-foreach ($folder in 'core', 'utils', 'transports', 'api', 'steps', 'public') {
+foreach ($folder in 'core', 'utils', 'transports', 'api', 'steps', 'connectors', 'public') {
     New-Item -Path (Join-Path -Path $target -ChildPath "src/$folder") -ItemType Directory -Force | Out-Null
 }
 
