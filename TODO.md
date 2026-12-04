@@ -71,6 +71,54 @@ Results go in `docs/ontwerpkeuzes.md`; scripts in `lab/`. These decide choices t
 - [ ] **[Tom]** Check the three "Klaar als" criteria (CLAUDE.md section 9) on the real VMs
 - [ ] Merge `dev → main`, tag `v1.0.0`
 
+## Phase 4f — Usability after the first lab-VM demo
+
+Plan and reasons: [docs/verbeterplan.md](docs/verbeterplan.md) (Dutch). The demo on the lab VMs (2026-12-04) met all
+three "Klaar als" criteria, but took far too many small steps. Goal: a user who knows little PowerShell or Linux adds a
+VM as a node in at most three commands, without writing a file or opening NexusInfra's `.env`. Issues are created when
+a group starts. One group = one branch, in this order.
+
+### `feature/quick-wins`
+- [ ] Default table views for every result type (`NexusFleet.format.ps1xml`), so `Format-Table` is no longer needed
+- [ ] Warn once per session that the API token goes over `http://`, not on every call (K5 stays)
+- [ ] A plain-words fix hint on every failed preflight check and step (what to do, not only what failed)
+- [ ] Warn when a local config file is not read because of its name (e.g. `nexusinfra.local.psd`)
+- [ ] ssh keepalive (`ServerAliveInterval`, `ServerAliveCountMax` from the config): a host that freezes fails instead of hanging the run
+
+### `feature/config-and-secrets`
+- [ ] Decide (K-keuze) where config, inventory, logs and secrets live outside the repository clone
+- [ ] Store secrets without SecretManagement (DPAPI on Windows; a deliberate choice for Linux/macOS); SecretManagement stays optional
+- [ ] Validate the broker URL before anything runs on a host (scheme, user, password, no `<` `>`, host matches `Broker.Host`)
+- [ ] `Set-NexusAgentSecret`: asks user, password and `INTERNAL_API_TOKEN` separately and builds the broker URL itself
+
+### `feature/simple-path`
+- [ ] `Connect-NexusInfra -BaseUrl` remembers the panel address (and `-AllowUnencryptedHttp` for a lab) for later sessions and prompts for the token itself
+- [ ] The broker host defaults to the panel's host
+- [ ] `Add-NexusNode -Address`: one or a few hosts without an inventory file, through the same preflight and steps
+
+### `feature/enrollment` — with NexusInfra (CLAUDE.md 2d)
+- [ ] Design agent enrollment: `docs/agent-enrollment.md` and a K-keuze (per-node credentials vs. the shared ones)
+- [ ] **[Tom]** Choose the enrollment variant and approve the change in NexusInfra
+- [ ] NexusInfra: the enrollment endpoint and the `GET /config` feature (`fleet-support:`), one line in `docs/nexusinfra-wijzigingen.md`
+- [ ] The steps get the agent's credentials from the control plane when it supports enrollment; else the current secrets
+- [ ] Check the control plane before the nodes: warn when the broker is only published on `127.0.0.1` or runs without an own user
+
+### `feature/getting-started`
+- [ ] `docs/getting-started.md`: the Azure scenario, one path; the README points there first
+- [ ] Control-plane checklist: what NexusInfra needs, how to check and fix each point
+- [ ] Troubleshooting for Windows: PowerShell 7 in Windows Terminal (not Git Bash/mintty), `Unblock-File`, VirtualBox on Hyper-V, `Read-Host`'s argument is the prompt
+
+### `feature/lab-vms`
+- [ ] `lab/vm-template/`: the template script (netplan on `en*`, hostname from the machine-id, IP on the console, user `fleet`), the linked-clone script and a README
+- [ ] `lab/demo/README.md` section 2: Bridged network, 1 vCPU per node on Hyper-V, a snapshot `fresh` before the first run, `node-broken` as a closed port
+
+### Later, after agreement
+- [ ] Progress per step per host, and a log line when a step starts
+- [ ] A time-out per host for the whole installation
+- [ ] A log line while waiting for the apt lock (unattended-upgrades)
+- [ ] `Get-NexusFleetConfig` / `Set-NexusFleetConfig` and inventory cmdlets
+- [ ] NexusInfra: the installer completes an existing `.env` (broker bind, broker user)
+
 ## Phase 5 — Extras (only after `v1.0.0`, in this order)
 
 The first two extras were built before `v1.0.0` at Tom's request (2026-11-10), while the demo on the lab VMs waits.
@@ -86,8 +134,14 @@ The first two extras were built before `v1.0.0` at Tom's request (2026-11-10), w
 - [ ] Per node: maintenance on (`PATCH /nodes/:id/maintenance`), move or stop servers, upgrade the agent, verify, maintenance off; stop the whole run at the first failure
 
 ### `feature/connectors`
-- [ ] Connector contract (connect, register node, list nodes and status, remove node, run action) with NexusInfra as the main connector; values stay in config
-- [ ] Documentation: how to write a connector for another platform
+Approved by the teacher on 2026-10-29 (quote and approach in [docs/verbeterplan.md](docs/verbeterplan.md), section 6).
+- [ ] Inventory of what is NexusInfra-specific (API calls, config values, steps, cmdlets) and what is generic; a K-keuze. Do this early: the simple path and enrollment must fit the contract
+- [ ] Connector contract (connect, check the control plane, register node, list nodes and status, remove node, describe the agent, give the agent's credentials, run action, platform checks) with NexusInfra as the main connector; values stay in config
+- [ ] NexusInfra as the first connector, with exactly the same behaviour: existing tests and the CI demo stay green unchanged
+- [ ] A second (demo) connector with tests, as proof that the contract holds
+- [ ] Names for more than one platform (e.g. `Connect-NexusFleet -Platform`), old names as aliases; change them once, together with the simple path
+- [ ] A test that no cmdlet prompts when every parameter is given, so other tools can call NexusFleet
+- [ ] Documentation: how to write a connector for another platform (`docs/connectors.md`, and `docs/uitleg/connectoren.md`)
 
 ### `feature/secure-connection`
 - [ ] Extra steps: Caddy in front of the agent with an IP allowlist, agent bound to `127.0.0.1`
