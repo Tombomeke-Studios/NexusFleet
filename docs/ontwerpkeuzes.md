@@ -399,3 +399,58 @@ Format per keuze:
   nodes automatisch verwijderen. Een vergeten regel in de inventaris zou dan een draaiende node kosten.
 - **Gevolg:** een nieuwe installatiestap wordt vanzelf ook op drift gecontroleerd. Wat de stappen niet kunnen zien,
   ziet `Sync-NexusFleet` ook niet: een gewijzigd geheim van de agent wordt nooit teruggelezen van de server.
+
+### K15 — Connectoren: wat is NexusInfra, wat is NexusFleet (extra, goedgekeurd 2026-10-29)
+
+- **Vraag:** de docent keurde de extra goed: "NexusFleet moet ook voor een ander platform dan NexusInfra kunnen
+  werken, door alles wat specifiek is voor NexusInfra achter een connector te zetten." Wat is vandaag specifiek voor
+  NexusInfra, waar komt de grens, en hoe ziet een connector eruit zonder dat de code moeilijker uit te leggen wordt?
+- **Inventaris (de stand op `dev` na #174):**
+
+  | Onderdeel | NexusInfra-specifiek? | Waarom |
+  |---|---|---|
+  | Inventaris, `Import-NexusInventory` | nee | hosts, adressen, gebruikers, sleutels: elk platform heeft dat nodig |
+  | Transport (`ssh`), stap-runner, rollback, parallelle lus, logging, `-WhatIf`, resultaatobjecten, weergave | nee | de motor van NexusFleet |
+  | Preflight: Reachable, SshAuth, OS, Sudo, DiskSpace, Docker | nee | gaan over de host zelf |
+  | Preflight: Broker, AgentLink | **ja** | de RabbitMQ-broker en de agent link bestaan alleen bij NexusInfra |
+  | Stap `Docker` (10) | nee | elk platform met een agent-container heeft Docker nodig |
+  | Stappen `RegisterNode`, `AgentContainer`, `VerifyHealthy`, `AgentReachable` (20–50) | **ja** | `/nodes`, de agent-image, `NODE_ID`, `RABBITMQ_URL`, heartbeats, `/nodes/<id>/disk` |
+  | `Invoke-NexusApi` | grotendeels | Bearer-token, foutcodes en retries zijn algemeen; de paden zijn NexusInfra |
+  | `Connect-NexusInfra` (`/me`, `/users`, `/config`) | **ja** | hoe je controleert dat een token nodes mag beheren |
+  | `Get-NexusFleetStatus`, `Sync-NexusFleet`, `Remove-NexusNode` | gemengd | de lus en de vergelijking zijn algemeen; `GET /nodes`, `DELETE /nodes/<id>`, `health`, `lastHeartbeat` niet |
+  | `Get-NexusServer`, `Invoke-NexusFleetAction` | **ja** | `/deployments`, `/deployments/bulk` |
+  | Config: `Api`, `Agent`, `Broker`, `Health`, `Servers` | **ja** | waarden van NexusInfra |
+  | Config: `Ssh`, `Preflight`, `Docker`, `Install`, `Log` | nee | over de hosts en de module |
+
+- **Opties:**
+  1. een aparte module per platform, zoals SecretManagement en zijn extensies (`NexusFleet.NexusInfra`,
+     `NexusFleet.Portainer`);
+  2. een map per platform binnen de module (`src/connectors/<Naam>/`), die zich registreert zoals een stap dat doet;
+  3. alles laten zoals het is en per platform `if`-blokken toevoegen.
+- **Keuze (voorstel van Claude Code, door Tom te bevestigen):** optie 2, naar hetzelfde patroon als de stappen.
+  - Een connector is een map `src/connectors/<Naam>/` met één bestand `Connector.ps1`, dat
+    `Register-NexusConnector` aanroept met de **platform-operaties** als scriptblokken (verbinden, nodes ophalen in
+    een vaste vorm, een node verwijderen, servers ophalen, een bulkactie), en de **stappen van dat platform**
+    (`Register-NexusStep -Connector '<Naam>'`) in dezelfde map.
+  - De motor kiest de connector uit de config: een nieuwe sleutel `Platform` (standaard `'NexusInfra'`). Alleen de
+    stappen zonder connector (`Docker`) en die van de gekozen connector draaien.
+  - Elke connector geeft nodes terug in één vorm (`NexusFleet.PlatformNode`: `Id`, `Name`, `Location`, `Health`
+    `healthy|degraded|offline|unknown`, `LastSeen`), zodat status, drift en verwijderen niets van het platform weten.
+  - De config-secties blijven waar ze zijn: geen bestaande sleutel verhuist, dus geen enkel lokaal bestand breekt.
+    Elke connector zegt welke secties van hem zijn.
+  - De bestaande cmdlets blijven werken zoals nu. Er komt `Connect-NexusFleet -Platform <Naam>` bij;
+    `Connect-NexusInfra` wordt daar een verkorte vorm van.
+  - **Het bewijs dat het contract klopt:** een tweede, echte connector. Voorstel: **Portainer** (CE). Het heeft
+    hetzelfde model als NexusInfra: een agent-container op elke host (`portainer/agent`, poort 9001) en een REST-API
+    waarin je die host als "environment" registreert (`POST /api/endpoints`, `EndpointCreationType=2`), opvraagt
+    (`GET /api/endpoints`) en verwijdert (`DELETE /api/endpoints/<id>`), met een API-sleutel (`X-API-Key`). Een
+    verzonnen demo-platform zou alleen bewijzen dat het contract op zichzelf past.
+- **Verworpen:** optie 1 (aparte modules): voor een schoolproject en twee platformen te veel publicatie- en
+  versiewerk, en moeilijker te testen in één CI. Het contract wordt wel zo gemaakt dat een map later een eigen module
+  kan worden. Optie 3: elke nieuwe connector zou in alle bestanden `if`-blokken toevoegen; dat is precies wat de
+  extra wil vermijden.
+- **Gevolg:** de motor praat met "een platform" in plaats van met NexusInfra. Een platform toevoegen is een map
+  toevoegen. Het tweede punt van de docent (aanroepbaar door andere tools) wordt bewaakt met een test: geen cmdlet
+  vraagt iets interactief als alle parameters gegeven zijn. De ombouw gebeurt in kleine PR's waarin het gedrag voor
+  NexusInfra niet verandert: de bestaande tests en de CI-demo moeten ongewijzigd groen blijven. Het ontwerp in het
+  Engels, en hoe je een connector schrijft: [connectors.md](connectors.md).
