@@ -78,3 +78,7 @@ never reads secrets back from a host. Run `Install-NexusNode -Force`.
 "NexusFleet config is not valid" lists every wrong value, with the file it was read from. Fix those values in
 `config/nexusinfra.local.psd1`. Every key, its rule and its meaning are in [configuration.md](configuration.md). A
 warning about an unknown key usually means a typo in your local file.
+
+"NexusFleet does not read 'nexusinfra.local.psd'" (or `.psd1.txt`, or another near miss): only a file named exactly
+`nexusinfra.local.psd1` in `config/` is read. Rename yours. Windows Explorer hides known extensions, so a file that
+looks right there can still be `nexusinfra.local.psd1.txt`; check with `Get-ChildItem ./config`.

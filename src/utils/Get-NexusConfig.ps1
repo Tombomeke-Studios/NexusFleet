@@ -42,7 +42,17 @@ function Get-NexusConfig {
         $LocalPath = $env:NEXUSFLEET_CONFIG
     }
     if (-not $LocalPath) {
-        $LocalPath = Join-Path -Path (Split-Path -Path $Path -Parent) -ChildPath 'nexusinfra.local.psd1'
+        $configFolder = Split-Path -Path $Path -Parent
+        $LocalPath = Join-Path -Path $configFolder -ChildPath 'nexusinfra.local.psd1'
+        # A local file with almost the right name (nexusinfra.local.psd, nexusinfra.local.psd1.txt) is not read,
+        # and without a word the defaults (localhost) would be used. Say so, with the name that is needed.
+        if (-not (Test-Path -Path $LocalPath -PathType Leaf)) {
+            $nearMisses = @(Get-ChildItem -Path $configFolder -Filter 'nexusinfra*local*' -File -ErrorAction SilentlyContinue)
+            foreach ($file in $nearMisses) {
+                Write-Warning ("NexusFleet does not read '$($file.Name)' in $configFolder`: only a file named exactly " +
+                    "'nexusinfra.local.psd1' is read. Rename it if it holds your settings.")
+            }
+        }
     }
 
     $config = $null
