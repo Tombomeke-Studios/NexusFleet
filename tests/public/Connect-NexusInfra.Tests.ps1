@@ -151,4 +151,30 @@ Describe 'Connect-NexusInfra' {
         $log | Should -Match 'Connected to https://panel.test as tom@example.com'
         $log | Should -Not -Match $plainToken
     }
+
+    It 'warns once, for the whole session, when the token goes over http:// to another machine' {
+        $httpConfig = @{ Api = $config.Api.Clone() }
+        $httpConfig.Api.BaseUrl = 'http://192.168.0.117:9400'
+        $httpConfig.Api.AllowUnencryptedHttp = $true
+        Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { $httpConfig }
+
+        $null = Connect-NexusInfra -Token $token -WarningVariable warnings -WarningAction SilentlyContinue
+
+        $warnings | Should -HaveCount 1
+        "$($warnings[0])" | Should -Match 'unencrypted \(http://\) to 192\.168\.0\.117 for this whole session'
+    }
+
+    It 'does not warn for https:// or for this machine (<BaseUrl>)' -ForEach @(
+        @{ BaseUrl = 'https://panel.test' }
+        @{ BaseUrl = 'http://127.0.0.1:9400' }
+    ) {
+        $quietConfig = @{ Api = $config.Api.Clone() }
+        $quietConfig.Api.BaseUrl = $BaseUrl
+        $quietConfig.Api.AllowUnencryptedHttp = $true
+        Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { $quietConfig }
+
+        $null = Connect-NexusInfra -Token $token -WarningVariable warnings -WarningAction SilentlyContinue
+
+        $warnings | Should -HaveCount 0
+    }
 }

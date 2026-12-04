@@ -42,7 +42,17 @@ function Get-NexusConfig {
         $LocalPath = $env:NEXUSFLEET_CONFIG
     }
     if (-not $LocalPath) {
-        $LocalPath = Join-Path -Path (Split-Path -Path $Path -Parent) -ChildPath 'nexusinfra.local.psd1'
+        $configFolder = Split-Path -Path $Path -Parent
+        $LocalPath = Join-Path -Path $configFolder -ChildPath 'nexusinfra.local.psd1'
+        # A local file with almost the right name (nexusinfra.local.psd, nexusinfra.local.psd1.txt) is not read,
+        # and without a word the defaults (localhost) would be used. Say so, with the name that is needed.
+        if (-not (Test-Path -Path $LocalPath -PathType Leaf)) {
+            $nearMisses = @(Get-ChildItem -Path $configFolder -Filter 'nexusinfra*local*' -File -ErrorAction SilentlyContinue)
+            foreach ($file in $nearMisses) {
+                Write-Warning ("NexusFleet does not read '$($file.Name)' in $configFolder`: only a file named exactly " +
+                    "'nexusinfra.local.psd1' is read. Rename it if it holds your settings.")
+            }
+        }
     }
 
     $config = $null
@@ -95,6 +105,8 @@ function Get-NexusConfig {
         @{ Key = 'Broker.Port'; Expect = 'a port number 1-65535'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 65535 } }
         @{ Key = 'Ssh.ConnectTimeoutSeconds'; Expect = 'a whole number 1-300'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 300 } }
         @{ Key = 'Ssh.KnownHostsFile'; Expect = "a file path or ''"; Test = { param($v) $v -is [string] } }
+        @{ Key = 'Ssh.ServerAliveIntervalSeconds'; Expect = 'a whole number 0-300 (0 = off)'; Test = { param($v) $v -is [int] -and $v -ge 0 -and $v -le 300 } }
+        @{ Key = 'Ssh.ServerAliveCountMax'; Expect = 'a whole number 1-100'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 100 } }
         @{ Key = 'Preflight.MinDiskFreeMB'; Expect = 'a whole number 0-1000000'; Test = { param($v) $v -is [int] -and $v -ge 0 -and $v -le 1000000 } }
         @{ Key = 'Preflight.SupportedOs'; Expect = "a list of OS ids, e.g. @('ubuntu')"; Test = { param($v) @($v).Count -ge 1 -and @($v | Where-Object { $_ -isnot [string] -or $_ -notmatch '^[a-z0-9._-]+$' }).Count -eq 0 } }
         @{ Key = 'Preflight.ThrottleLimit'; Expect = 'a whole number 1-256'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 256 } }

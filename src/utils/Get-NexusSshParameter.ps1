@@ -41,5 +41,9 @@ function Get-NexusSshParameter {
     }
     if ($HostInfo.KeyFile) { $ssh.KeyFile = $HostInfo.KeyFile }
     if ($Config.Ssh.KnownHostsFile) { $ssh.KnownHostsFile = $Config.Ssh.KnownHostsFile }
+    if ($Config.Ssh.ServerAliveIntervalSeconds) {
+        $ssh.ServerAliveIntervalSeconds = $Config.Ssh.ServerAliveIntervalSeconds
+        $ssh.ServerAliveCountMax = $Config.Ssh.ServerAliveCountMax
+    }
     $ssh
 }

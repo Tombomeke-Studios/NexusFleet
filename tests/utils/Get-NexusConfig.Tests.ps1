@@ -78,6 +78,45 @@ Describe 'Get-NexusConfig' {
         }
     }
 
+    Context 'a local file with almost the right name' {
+        BeforeEach {
+            # The warning is about the default local file; an override from the environment would bypass it.
+            $savedOverride = $env:NEXUSFLEET_CONFIG
+            $env:NEXUSFLEET_CONFIG = $null
+        }
+        AfterEach {
+            $env:NEXUSFLEET_CONFIG = $savedOverride
+        }
+
+        It 'warns that <Name> is not read, and names the file that is' -ForEach @(
+            @{ Name = 'nexusinfra.local.psd' }
+            @{ Name = 'nexusinfra.local.psd1.txt' }
+        ) {
+            $configPath = Write-TestConfig
+            Set-Content -Path (Join-Path -Path $TestDrive -ChildPath $Name) -Value "@{ Broker = @{ Host = '10.0.0.2' } }"
+
+            $config = Get-NexusConfig -Path $configPath -WarningVariable warnings -WarningAction SilentlyContinue
+
+            $warnings | Should -HaveCount 1
+            "$($warnings[0])" | Should -Match ([regex]::Escape("'$Name'"))
+            "$($warnings[0])" | Should -Match "exactly 'nexusinfra\.local\.psd1'"
+            $config.Broker.Host | Should -Not -Be '10.0.0.2'
+            Remove-Item -Path (Join-Path -Path $TestDrive -ChildPath $Name)
+        }
+
+        It 'stays quiet when nexusinfra.local.psd1 itself is there' {
+            $configPath = Write-TestConfig
+            Set-Content -Path (Join-Path -Path $TestDrive -ChildPath 'nexusinfra.local.psd1') -Value "@{ Broker = @{ Host = '10.0.0.2' } }"
+            Set-Content -Path (Join-Path -Path $TestDrive -ChildPath 'nexusinfra.local.psd1.bak') -Value '@{}'
+
+            $config = Get-NexusConfig -Path $configPath -WarningVariable warnings -WarningAction SilentlyContinue
+
+            $warnings | Should -HaveCount 0
+            $config.Broker.Host | Should -Be '10.0.0.2'
+            Remove-Item -Path (Join-Path -Path $TestDrive -ChildPath 'nexusinfra.local.psd1.bak')
+        }
+    }
+
     It 'fails clearly when the config file is missing' {
         { Get-NexusConfig -Path (Join-Path -Path $TestDrive -ChildPath 'missing.psd1') } |
             Should -Throw -ExpectedMessage '*config file*not found*missing.psd1*'

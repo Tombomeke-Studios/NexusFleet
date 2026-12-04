@@ -208,6 +208,7 @@ Branches: `feature/<topic>` → `dev` (always green) → `main` (milestones, tag
 ```text
 NexusFleet/
 ├── NexusFleet.psd1 / .psm1   manifest (explicit exports) and loader
+├── NexusFleet.format.ps1xml  default table views of the results (no Format-Table needed)
 ├── src/
 │   ├── core/                 the step runner, contracts and the per-host engines (preflight, install, status)
 │   ├── steps/                one file per installation step: Docker … AgentReachable

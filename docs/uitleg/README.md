@@ -28,3 +28,4 @@ Eén bestand per onderwerp. Elk bestand groeit mee wanneer de code van dat onder
 | Bulkacties en uitschrijven | [bulkacties-en-uitschrijven.md](bulkacties-en-uitschrijven.md) | `Remove-NexusNode`, `Get-NexusServer`, `Invoke-NexusFleetAction`: de volgorde van uitschrijven, pagina's, pakketten van 100 |
 | Drift detection | [drift-detection.md](drift-detection.md) | `Sync-NexusFleet`: de inventaris als gewenste staat, de droge run als vergelijking, verschillen in woorden, herstellen |
 | Gedeelde hulpfuncties | [gedeelde-hulpfuncties.md](gedeelde-hulpfuncties.md) | De gedeelde lus per server (`Invoke-NexusHostLoop`), ssh- en API-parameters, `sleutel=waarde` lezen |
+| Weergave | [weergave.md](weergave.md) | De standaardtabellen voor de resultaten (`NexusFleet.format.ps1xml`): hoe PowerShell ze kiest, waarom de objecten heel blijven |

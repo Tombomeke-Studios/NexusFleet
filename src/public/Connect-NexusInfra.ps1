@@ -23,6 +23,7 @@ function Connect-NexusInfra {
 
     The token is only sent over plain http:// to this machine (localhost); for another http:// address set
     Api.AllowUnencryptedHttp = $true in config/nexusinfra.local.psd1, which is meant for a trusted lab network only.
+    Connect-NexusInfra then warns once for the whole session; the cmdlets after it do not warn again.
 
     .PARAMETER BaseUrl
     The address of the panel: its gateway, e.g. https://panel.example.com or http://localhost:9400. Default:
@@ -105,6 +106,16 @@ function Connect-NexusInfra {
         TimeoutSeconds       = $config.Api.TimeoutSeconds
         RetryCount           = $config.Api.RetryCount
         AllowUnencryptedHttp = [bool]$config.Api.AllowUnencryptedHttp
+    }
+
+    # The one warning of the session about a token over plain http:// to another machine (K5). Invoke-NexusApi
+    # sends it without warning again, so the warning is not repeated for every call of every cmdlet.
+    $panel = [uri]$BaseUrl
+    if ($api.AllowUnencryptedHttp -and $panel.Scheme -eq 'http' -and -not $panel.IsLoopback) {
+        $message = "The API token goes unencrypted (http://) to $($panel.Host) for this whole session. " +
+        'Only use this on a trusted network; use https:// for anything else.'
+        Write-Warning $message
+        Write-NexusLog -Context $run -Level Warning -Message $message
     }
 
     try {

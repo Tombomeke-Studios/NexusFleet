@@ -38,7 +38,8 @@ agent's environment. That is inherent to how the NexusInfra agent takes its conf
 
 `Invoke-RestMethod` refuses to send a bearer token over `http://`. NexusFleet allows it only to this machine
 (`localhost`, `127.0.0.1`, `::1`), where nothing leaves the machine. For any other `http://` address you must set
-`Api.AllowUnencryptedHttp = $true` in your local config, and every request then shows a warning. Without that setting
+`Api.AllowUnencryptedHttp = $true` in your local config, and `Connect-NexusInfra` then warns once for the whole session
+(the cmdlets after it do not repeat it on every request). Without that setting
 the request is refused before anything is sent (`NexusApi.UnencryptedNotAllowed`). Use `https://` for a panel on
 another machine.
 

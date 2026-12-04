@@ -28,6 +28,8 @@
         'Sync-NexusFleet'
     )
     CmdletsToExport      = @()
+    # Default table views for the result objects (Host, Success, Step, Error ...), so no Format-Table is needed.
+    FormatsToProcess     = @('NexusFleet.format.ps1xml')
     VariablesToExport    = @()
     AliasesToExport      = @()
 
