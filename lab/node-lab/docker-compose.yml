@@ -32,6 +32,17 @@ services:
     depends_on: [rabbitmq]
     networks: { lab: { ipv4_address: 172.29.50.13 } }
 
+  # Since NexusInfra 9a8b92a (2026-11-26, after 0.4.1) the database migrations run from their own image, before the
+  # orchestrator, which refuses to start on a database without them. NexusInfra 0.4.x migrates at start and has no such
+  # image. So this service is in the profile "migrate", which Start-NodeLab.ps1 turns on only when the image exists.
+  orchestrator-migrate:
+    image: ghcr.io/tombomeke-studios/nexusinfra/orchestrator-migrate:${NEXUSINFRA_VERSION}
+    profiles: [migrate]
+    environment:
+      DATABASE_URL: file:/data/orchestrator.db
+    volumes: ['orchestrator-data:/data']
+    networks: { lab: { ipv4_address: 172.29.50.14 } }
+
   orchestrator:
     image: ghcr.io/tombomeke-studios/nexusinfra/orchestrator:${NEXUSINFRA_VERSION}
     environment:
@@ -43,7 +54,12 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       CONTROL_ROOM_URL: http://172.29.50.13:9000
       NODE_AGENT_URL: http://172.29.50.21:9100
-    depends_on: [rabbitmq]
+    # The database in a volume, so the migrations above and the orchestrator see the same file.
+    volumes: ['orchestrator-data:/data']
+    depends_on:
+      rabbitmq: { condition: service_started }
+      # Skipped when the profile "migrate" is off (NexusInfra 0.4.x).
+      orchestrator-migrate: { condition: service_completed_successfully, required: false }
     networks: { lab: { ipv4_address: 172.29.50.11 } }
 
   gateway:
@@ -87,6 +103,7 @@ services:
     networks: { lab: { ipv4_address: 172.29.50.23 } }
 
 volumes:
+  orchestrator-data:
   node1-docker:
   node2-docker:
   node3-docker:
