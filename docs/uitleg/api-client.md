@@ -34,7 +34,9 @@ Invoke-NexusApi -BaseUrl $config.Api.BaseUrl -Token $token -Method POST -Path '/
 2. **De http-regel.** Over gewone `http://` weigert `Invoke-RestMethod` een token te sturen, tenzij je
    `-AllowUnencryptedAuthentication` meegeeft. `Invoke-NexusApi` doet dat alleen voor de eigen machine
    (`[uri]$BaseUrl).IsLoopback`: `localhost`, `127.0.0.1`, `::1`). Voor een andere `http://`-host moet
-   `-AllowUnencryptedHttp` gezet zijn (in de configuratie), en dan volgt een waarschuwing. Anders stopt de
+   `-AllowUnencryptedHttp` gezet zijn (in de configuratie). De waarschuwing daarover geeft niet deze functie (die
+   draait voor elke oproep, ook in elke parallelle runspace, en gaf zo tot tien keer dezelfde regel per commando),
+   maar `Connect-NexusInfra`, één keer per sessie (K5). Anders stopt de
    functie meteen met `NexusApi.UnencryptedNotAllowed`, nog vóór er iets verstuurd is.
 3. **Proberen, en eventueel opnieuw.** Een `for`-lus doet hoogstens `1 + RetryCount` pogingen. Na een fout die
    voorbijgaat wacht de functie even (1 s, 2 s, 4 s: telkens het dubbele) en probeert opnieuw. Welke fouten mogen

@@ -254,6 +254,11 @@ Format per keuze:
   `config/nexusinfra.local.psd1` nodig, met een waarschuwing bij elke oproep. Anders stopt `Invoke-NexusApi` met
   `NexusApi.UnencryptedNotAllowed`, vóór er iets verstuurd is.
 - **Gevolg:** veilig als standaard; de beveiligde verbinding (TLS, extra) maakt de uitzondering overbodig.
+- **Bijgestuurd na de eerste demo op de lab-VM's (#170, voorstel van Claude Code, door Tom te bevestigen):** de
+  waarschuwing bij **elke** oproep gaf tot tien keer dezelfde regel per commando (elke API-oproep, ook in de parallelle
+  runspaces), en verborg zo de meldingen die er wel toe doen. Nu waarschuwt `Connect-NexusInfra` één keer, voor de hele
+  sessie, en schrijft dat ook in de log; `Invoke-NexusApi` waarschuwt niet meer. De regel zelf (weigeren zonder
+  `Api.AllowUnencryptedHttp`) is ongewijzigd.
 
 ---
 

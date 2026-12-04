@@ -227,13 +227,12 @@ Describe 'Invoke-NexusApi' {
             Should -Invoke -CommandName Invoke-RestMethod -Times 0 -Exactly
         }
 
-        It 'sends over http:// to another host when allowed, with a warning' {
+        It 'sends over http:// to another host when allowed, without a warning of its own (Connect-NexusInfra warns once)' {
             Mock -CommandName Invoke-RestMethod -MockWith { }
 
             Invoke-NexusApi @api -Method GET -Path '/me' -AllowUnencryptedHttp -WarningVariable warnings -WarningAction SilentlyContinue
 
-            $warnings | Should -HaveCount 1
-            "$($warnings[0])" | Should -Match 'unencrypted'
+            $warnings | Should -HaveCount 0
             Should -Invoke -CommandName Invoke-RestMethod -ParameterFilter { $AllowUnencryptedAuthentication -eq $true }
         }
 
