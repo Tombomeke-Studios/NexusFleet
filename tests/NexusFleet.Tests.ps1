@@ -65,6 +65,26 @@ Describe 'NexusFleet module' {
         $module.ExportedVariables.Count | Should -Be 0
         $module.ExportedAliases.Count | Should -Be 0
     }
+
+    It 'shows <Type> as a table with its own columns, without Format-Table' -ForEach @(
+        @{ Type = 'NexusFleet.InstallResult'; Columns = 'Host', 'Success', 'Changed', 'PlanOnly', 'Step', 'Error'; Hidden = 'Steps', 'Preflight' }
+        @{ Type = 'NexusFleet.PreflightResult'; Columns = 'Host', 'Address', 'Success', 'Step', 'Error'; Hidden = 'Checks' }
+        @{ Type = 'NexusFleet.NodeStatus'; Columns = 'Name', 'Ok', 'Health', 'AgentState', 'Problem'; Hidden = @() }
+        @{ Type = 'NexusFleet.RemoveResult'; Columns = 'Host', 'Success', 'Changed', 'Node', 'Agent', 'Error'; Hidden = 'PlanOnly' }
+        @{ Type = 'NexusFleet.SyncResult'; Columns = 'Host', 'InSync', 'Repaired', 'Success', 'Differences', 'Error'; Hidden = 'Repairable' }
+        @{ Type = 'NexusFleet.ActionResult'; Columns = 'Name', 'Action', 'Success', 'PlanOnly', 'Status', 'Error'; Hidden = 'Id' }
+    ) {
+        $null = Import-Module -Name $script:manifestPath -Force -PassThru
+        # An object of that type with every column and every hidden property, as the cmdlets return it.
+        $properties = [ordered]@{}
+        foreach ($name in @($Columns) + @($Hidden)) { $properties[$name] = 'x' }
+        $object = [pscustomobject]$properties
+        $object.PSObject.TypeNames.Insert(0, $Type)
+
+        $header = (($object | Out-String -Width 250) -split "`r?`n" | Where-Object { $_.Trim() })[0]
+
+        ($header.Trim() -split '\s+') | Should -Be $Columns
+    }
 }
 
 Describe 'NexusFleet loader' {

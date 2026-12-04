@@ -323,7 +323,8 @@ A dry run is logged too. Add `-Verbose` to see the lines while the cmdlet runs.
 
 ## Results are objects
 
-Every cmdlet returns objects, not text. Filter, sort, group and export them like any PowerShell output:
+Every cmdlet returns objects, not text. Filter, sort, group and export them like any PowerShell output (their default
+view is a table with the columns that matter, so no `Format-Table` is needed; `Format-List *` shows every property):
 
 ```powershell
 $results = $hosts | Install-NexusNode
