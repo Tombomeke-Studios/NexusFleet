@@ -96,6 +96,8 @@ Describe 'NexusFleet loader' {
         New-Item -Path $script:fakeRoot -ItemType Directory -Force | Out-Null
         Copy-Item -Path $script:manifestPath -Destination $script:fakeRoot
         Copy-Item -Path (Join-Path -Path $script:repoRoot -ChildPath 'NexusFleet.psm1') -Destination $script:fakeRoot
+        # The manifest names the format file (FormatsToProcess): without it the copy does not import at all.
+        Copy-Item -Path (Join-Path -Path $script:repoRoot -ChildPath 'NexusFleet.format.ps1xml') -Destination $script:fakeRoot
 
         foreach ($folder in $script:sourceFolders) {
             $folderPath = Join-Path -Path $script:fakeRoot -ChildPath "src/$folder"
