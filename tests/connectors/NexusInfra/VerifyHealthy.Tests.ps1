@@ -3,8 +3,8 @@
 param()
 
 BeforeAll {
-    $module = Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../NexusFleet.psd1') -Force -PassThru
-    . (Join-Path -Path $PSScriptRoot -ChildPath 'TestStepContext.ps1')
+    $module = Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../../NexusFleet.psd1') -Force -PassThru
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../../steps/TestStepContext.ps1')
     $step = & $module { Get-NexusStep } | Where-Object Name -EQ 'VerifyHealthy'
     function Get-TestNode { param([string]$Health) [pscustomobject]@{ id = 'node-web01'; name = 'node-web01'; health = $Health } }
 }

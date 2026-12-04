@@ -2,7 +2,7 @@
 # node with its name and location. The record alone is not a node: it stays offline until the agent sends heartbeats.
 # A host with reach "outbound" is registered with connection "outbound" and no agentUrl: its agent connects to the
 # control plane itself (docs/agent-link.md). A direct host is registered with connection "direct", so a host that was outbound is switched back (#113).
-Register-NexusStep -Name 'RegisterNode' -Order 20 -Description 'Node registered in NexusInfra (POST /nodes)' -Test {
+Register-NexusStep -Connector 'NexusInfra' -Name 'RegisterNode' -Order 20 -Description 'Node registered in NexusInfra (POST /nodes)' -Test {
     param($Context)
     $hostInfo = $Context.HostInfo
     $node = @(Invoke-NexusStepApi -Context $Context -Method GET -Path '/nodes') | Where-Object id -EQ $hostInfo.Name

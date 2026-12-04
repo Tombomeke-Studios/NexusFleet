@@ -131,7 +131,7 @@ Approved by the teacher on 2026-10-29 (quote and approach in [docs/verbeterplan.
 Design: K15 in `docs/ontwerpkeuzes.md` and [docs/connectors.md](docs/connectors.md). Built in small PRs; until the
 Portainer connector, nothing changes for NexusInfra: existing tests and the CI demo stay green unchanged.
 - [x] Inventory of what is NexusInfra-specific and the connector contract: K15, `docs/connectors.md` (#175)
-- [ ] Connector registry (`Register-NexusConnector`, `Get-NexusConnector`), config key `Platform`, steps with `-Connector`; the NexusInfra steps move to `src/connectors/NexusInfra/` (#176)
+- [x] Connector registry (`Register-NexusConnector`, `Get-NexusConnector`), config key `Platform`, steps with `-Connector`; the NexusInfra steps move to `src/connectors/NexusInfra/` (#176)
 - [ ] Platform operations `GetNodes` and `RemoveNode` (`NexusFleet.PlatformNode`); status, drift, removal and `VerifyHealthy` use them (#177)
 - [ ] `Connect-NexusFleet -Platform` with `Connect-NexusInfra` as its short form; `GetServers` and `InvokeServerAction` for the server cmdlets (#178)
 - [ ] The Broker and AgentLink preflight checks come from the NexusInfra connector (`GetHostChecks`) (#179)

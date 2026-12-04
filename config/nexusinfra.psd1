@@ -3,6 +3,10 @@
 # needs the keys you change, with the same structure, e.g. @{ Api = @{ BaseUrl = 'https://panel.example.com' } }
 # Values verified against NexusInfra docs/images.md ("Adding a machine") at nexusfleet-baseline (v0.4.0).
 @{
+    # The platform the hosts become nodes of: the connector a run uses (K15, docs/connectors.md). The sections below
+    # that belong to NexusInfra (Api, Agent, Broker, Health, Servers) are only read by its connector.
+    Platform  = 'NexusInfra'
+
     Api       = @{
         # The gateway (port 9400) fronts the orchestrator and passes nxi_ tokens through.
         BaseUrl              = 'http://localhost:9400'

@@ -15,6 +15,11 @@ function Register-NexusStep {
       Rollback undo what Apply did. Must be safe to run when Apply only half succeeded.
     Adding a step is adding a file in src/steps/ that calls this function; nothing else changes.
 
+    A step that only one platform needs (registering the node, its agent) lives in that platform's connector folder,
+    src/connectors/<Name>/, and names it with -Connector. A run uses the shared steps plus those of the platform the
+    config chooses (Get-NexusStep -Connector). Two platforms may each have a step with the same name or Order; a
+    shared step's name and Order are unique among all steps.
+
     .PARAMETER Name
     A short, unique name (letters, digits, dashes), e.g. Docker.
 
@@ -33,6 +38,9 @@ function Register-NexusStep {
 
     .PARAMETER Rollback
     Undoes the change. Default: nothing to undo.
+
+    .PARAMETER Connector
+    The platform this step belongs to (see Register-NexusConnector). Default: none, a step every platform uses.
 
     .EXAMPLE
     Register-NexusStep -Name 'Docker' -Order 10 -Description 'Install Docker Engine' `
@@ -56,18 +64,26 @@ function Register-NexusStep {
         [Parameter(Mandatory)]
         [scriptblock]$Apply,
 
-        [scriptblock]$Rollback = { }
+        [scriptblock]$Rollback = { },
+
+        [ValidatePattern('^([A-Za-z][A-Za-z0-9]*)?$')]
+        [string]$Connector = ''
     )
 
-    if ($script:NexusStepRegistry.ContainsKey($Name)) {
+    # The steps that can run together with this one: for a shared step every step, for a platform's step the shared
+    # ones and those of the same platform. Among those, names and Order must be unique.
+    $together = @($script:NexusStepRegistry.Values | Where-Object { -not $Connector -or -not $_.Connector -or $_.Connector -eq $Connector })
+    $sameName = $together | Where-Object { $_.Name -eq $Name } | Select-Object -First 1
+    if ($sameName) {
         throw "Step '$Name' is already registered; step names must be unique."
     }
-    $sameOrder = $script:NexusStepRegistry.Values | Where-Object { $_.Order -eq $Order }
+    $sameOrder = $together | Where-Object { $_.Order -eq $Order } | Select-Object -First 1
     if ($sameOrder) {
         throw "Step '$Name' uses Order $Order, which step '$($sameOrder.Name)' already has; give each step its own Order."
     }
 
-    $script:NexusStepRegistry[$Name] = [pscustomobject]@{
+    $key = if ($Connector) { "$Connector/$Name" } else { $Name }
+    $script:NexusStepRegistry[$key] = [pscustomobject]@{
         PSTypeName  = 'NexusFleet.Step'
         Name        = $Name
         Order       = $Order
@@ -75,5 +91,6 @@ function Register-NexusStep {
         Test        = $Test
         Apply       = $Apply
         Rollback    = $Rollback
+        Connector   = $Connector
     }
 }

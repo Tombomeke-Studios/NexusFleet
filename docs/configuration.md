@@ -48,6 +48,12 @@ The test `tests/Quality.Tests.ps1` makes sure every key below has such a rule.
 
 ## Keys
 
+### `Platform`: which connector
+
+| Key | Default | Rule | Meaning |
+|---|---|---|---|
+| `Platform` | `'NexusInfra'` | letters and digits | The platform the hosts become nodes of, so the connector a run uses ([connectors.md](connectors.md)). Its installation steps run after the shared ones; a name no connector has stops with `NexusFleet.UnknownPlatform`. The sections `Api`, `Agent`, `Broker`, `Health` and `Servers` belong to the NexusInfra connector. |
+
 ### `Api`: the NexusInfra panel
 
 | Key | Default | Rule | Meaning |

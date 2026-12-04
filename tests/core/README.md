@@ -2,7 +2,8 @@
 
 | File | What it proves |
 |---|---|
-| `Register-NexusStep.Tests.ps1`, `ConvertTo-NexusCommandResult.Tests.ps1` | The two contracts: a step needs a unique name and order; a transport result says whether ssh itself failed |
+| `Register-NexusStep.Tests.ps1`, `ConvertTo-NexusCommandResult.Tests.ps1` | The two contracts: a step needs a unique name and order among the steps that run together; a transport result says whether ssh itself failed |
+| `Register-NexusConnector.Tests.ps1` | The connector registry: unique names, and a clear error for a platform no connector has |
 | `Invoke-NexusStepSequence.Tests.ps1` | The step runner: Test, then Apply where needed. On a failure it rolls back only what this run applied, in reverse. `-PlanOnly` runs only the Tests |
 | `Invoke-NexusStepCommand.Tests.ps1`, `Invoke-NexusStepApi.Tests.ps1` | The helpers steps use, with the settings of the step context |
 | `Invoke-NexusHostPreflight.Tests.ps1` | Every preflight check, passing and failing, from one fact at a time |

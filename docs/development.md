@@ -83,7 +83,8 @@ feature/<topic>  →  dev  →  main
 
 ## Adding an installation step
 
-Each step is one file in `src/steps/` that registers itself when the module loads:
+Each step is one file that registers itself when the module loads: in `src/steps/` when every platform needs it, in
+`src/connectors/<Name>/` with `-Connector '<Name>'` when only that platform does ([connectors.md](connectors.md)):
 
 ```powershell
 # Step 25: <what it ensures, and why it is needed>.

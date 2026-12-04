@@ -16,7 +16,7 @@ PowerShell-module van: de **manifest** (`NexusFleet.psd1`) beschrijft de module,
 | Pad | Taak |
 |---|---|
 | `NexusFleet.psd1` | Manifest: naam, versie, vereiste PowerShell-versie, welke functies de gebruiker ziet |
-| `NexusFleet.psm1` | Loader: dot-sourcet `src/core` → `utils` → `transports` → `api` → `steps` → `public` |
+| `NexusFleet.psm1` | Loader: dot-sourcet `src/core` → `utils` → `transports` → `api` → `steps` → `connectors` → `public` (ook de submappen, voor `src/connectors/<Naam>/`) |
 | `src/core/` | De contracten: wat een *stap* is (`Test` / `Apply` / `Rollback`) en wat een *transport* is (een commando op een host uitvoeren) |
 | `src/steps/` | Eén bestand per installatiestap: Docker, agent-container, node registreren, *healthy* controleren |
 | `src/transports/` | Hoe de module commando's op een host uitvoert (SSH; de methode kiest experiment E1) |
@@ -39,7 +39,7 @@ De mappen in `src/` bevatten voorlopig alleen een `README.md` van één regel me
 3. De loader overloopt de mappen in vaste volgorde:
 
    ```powershell
-   $sourceFolders = 'core', 'utils', 'transports', 'api', 'steps', 'public'
+   $sourceFolders = 'core', 'utils', 'transports', 'api', 'steps', 'connectors', 'public'
    ```
 
 4. Ontbreekt een map, dan stopt hij met een duidelijke fout in plaats van stil verder te gaan:

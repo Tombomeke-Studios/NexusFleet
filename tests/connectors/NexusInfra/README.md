@@ -1,0 +1,12 @@
+# tests/connectors/NexusInfra — tests for src/connectors/NexusInfra
+
+One test file per NexusInfra installation step, like [`tests/steps/`](../../steps/README.md) for the shared ones. They
+use the shared helper `tests/steps/TestStepContext.ps1`.
+
+| File | Notable cases |
+|---|---|
+| `Connector.Tests.ps1` | The connector is registered with its config sections, and its steps are the ones a NexusInfra run uses |
+| `RegisterNode.Tests.ps1` | A node that exists with other values; a rollback that deletes only a record this run created |
+| `AgentContainer.Tests.ps1` | Every setting the Test inspects, including the three that fail silently. The secrets go over stdin and never appear on the command line. `-Force`. The rollback keeps the backups volume |
+| `VerifyHealthy.Tests.ps1` | Waiting for healthy, a time-out, and the wait for a new agent, so an old heartbeat cannot count |
+| `AgentReachable.Tests.ps1` | NexusInfra reaching the agent, and the advice when it cannot |

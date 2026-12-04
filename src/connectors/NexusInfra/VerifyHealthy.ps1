@@ -1,7 +1,7 @@
 # Step 40: the proof. A node exists only once its agent sends heartbeats; NexusInfra then reports it healthy.
 # When this run (re)started the agent, "healthy" may still come from the old agent's last heartbeat (it counts for
 # Health.DegradedAfterSeconds). Then the Test is never "already in order", and Apply first waits that long.
-Register-NexusStep -Name 'VerifyHealthy' -Order 40 -Description 'Node reported healthy by NexusInfra' -Test {
+Register-NexusStep -Connector 'NexusInfra' -Name 'VerifyHealthy' -Order 40 -Description 'Node reported healthy by NexusInfra' -Test {
     param($Context)
     if ($Context.State.AgentStarted) {
         return $false

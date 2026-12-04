@@ -18,7 +18,7 @@ goed.
 | `src/public/Sync-NexusFleet.ps1` | De cmdlet: vergelijken, onbekende nodes zoeken, vragen, herstellen |
 | `src/core/ConvertTo-NexusSyncResult.ps1` | Leest het plan van één server als een lijst verschillen |
 | `src/core/Invoke-NexusStepSequence.ps1` | De step runner: neemt `State.Detail` van een `Test` over in het resultaat van de stap |
-| `src/steps/RegisterNode.ps1`, `AgentContainer.ps1`, `VerifyHealthy.ps1` | Hun `Test` zegt nu ook wat er niet klopt |
+| `src/connectors/NexusInfra/RegisterNode.ps1`, `AgentContainer.ps1`, `VerifyHealthy.ps1` | Hun `Test` zegt nu ook wat er niet klopt |
 | `tests/public/Sync-NexusFleet.Tests.ps1` | Drift tegen de nep-fleet |
 | `tests/public/Sync-NexusFleet.Integration.Tests.ps1` | Echte drift in het node-lab (draait in CI) |
 

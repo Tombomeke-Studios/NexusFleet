@@ -11,6 +11,10 @@ connector, not by changing the engine.
 
 ## What a connector is
 
+**Built so far:** the connector registry (`Register-NexusConnector`, `Get-NexusConnector`), steps per platform
+(`Register-NexusStep -Connector`, `Get-NexusStep -Connector`), and the config key `Platform`. The platform operations
+below are the next part.
+
 A folder `src/connectors/<Name>/` with:
 
 | File | What |
@@ -85,5 +89,5 @@ can only register an environment whose agent already answers.
 
 | Name | Platform | Status |
 |---|---|---|
-| `NexusInfra` | [NexusInfra](https://github.com/Tombomeke-Studios/NexusInfra) | built in; being moved onto this contract |
+| `NexusInfra` | [NexusInfra](https://github.com/Tombomeke-Studios/NexusInfra) | `src/connectors/NexusInfra/`: registered, with its four steps; the platform operations follow |
 | `Portainer` | [Portainer CE](https://www.portainer.io/) | planned, as the proof that the contract fits a second platform |

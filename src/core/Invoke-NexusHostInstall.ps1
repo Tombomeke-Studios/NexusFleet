@@ -7,7 +7,8 @@ function Invoke-NexusHostInstall {
     The per-host work of Install-NexusNode (E3: tested directly, the parallel loop around it stays thin).
       1. The preflight (Invoke-NexusHostPreflight). A host that is not ready is not touched: the result names the
          failed check. A missing Docker is only a warning there: the Docker step installs it.
-      2. The installation steps from src/steps/ (Get-NexusStep) through the step runner: each step's Test, and Apply
+      2. The installation steps (Get-NexusStep -Connector: the shared ones from src/steps/ plus those of the platform
+         the config chooses, Platform) through the step runner: each step's Test, and Apply
          where needed. When a step fails, what this run changed is rolled back.
     With -PlanOnly only the Tests run (the dry run of -WhatIf): nothing on the host or in NexusInfra changes, and
     no secrets are needed.
@@ -112,7 +113,7 @@ function Invoke-NexusHostInstall {
             State      = @{}
         }
 
-        $sequence = @{ HostName = $HostInfo.Name; Step = @(Get-NexusStep); Context = $context; PlanOnly = $PlanOnly }
+        $sequence = @{ HostName = $HostInfo.Name; Step = @(Get-NexusStep -Connector $Config.Platform); Context = $context; PlanOnly = $PlanOnly }
         if ($RunContext) { $sequence.RunContext = $RunContext }
         $run = Invoke-NexusStepSequence @sequence
 

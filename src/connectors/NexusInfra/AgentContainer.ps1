@@ -3,7 +3,7 @@
 # volume. Test checks each of them on the running container, so a container made by hand without them is fixed.
 # A host with reach "outbound" (docs/agent-link.md) publishes no port at all: its agent connects to the control
 # plane over the agent link (AGENT_LINK_URL, with a link token minted for this node), so nothing on it is open.
-Register-NexusStep -Name 'AgentContainer' -Order 30 -Description 'Node agent container running with the right settings' -Test {
+Register-NexusStep -Connector 'NexusInfra' -Name 'AgentContainer' -Order 30 -Description 'Node agent container running with the right settings' -Test {
     param($Context)
     # The Test never sees the secrets, so a changed RABBITMQ_URL or INTERNAL_API_TOKEN looks "in order".
     # Install-NexusNode -Force recreates the container to apply it.

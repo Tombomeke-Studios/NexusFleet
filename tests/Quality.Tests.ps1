@@ -69,7 +69,8 @@ BeforeAll {
         $config = Import-PowerShellDataFile -Path $defaultConfig
         $parts = $Key.Split('.')
         $table = $config
-        foreach ($part in $parts[0..($parts.Count - 2)]) { $table = $table[$part] }
+        # Every part but the last; Select-Object, because $parts[0..-1] would count down for a top-level key.
+        foreach ($part in ($parts | Select-Object -SkipLast 1)) { $table = $table[$part] }
         if ($Remove) { $table.Remove($parts[-1]) } else { $table[$parts[-1]] = $Value }
 
         # A small writer for the psd1 format: hashtables, arrays, strings, numbers and booleans.
