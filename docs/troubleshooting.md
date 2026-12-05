@@ -35,9 +35,9 @@ Every failed check ends with a sentence that starts with `Fix:`: the short versi
 | Step | Error | Fix |
 |---|---|---|
 | `Reachable` | "cannot reach ... over ssh: Connection refused / timed out" | Is the address and port right? Is sshd running? Is a firewall in between? `ssh -p <port> <user>@<address>` by hand |
-| `SshAuth` | "the host refused the key for user ..." | Is the public key in `~/.ssh/authorized_keys` of that user? Is `keyFile` in the inventory right? |
+| `SshAuth` | "the host refused the key for user ..." | Is the public key in `~/.ssh/authorized_keys` of that user? Is `keyFile` in the inventory right? A freshly installed machine: `Add-NexusNode` prepares it with the user's password ([user guide](user-guide.md#a-freshly-installed-machine)) |
 | `OS` | "OS '...' is not supported" | NexusFleet supports Ubuntu (`Preflight.SupportedOs`) |
-| `Sudo` | "... cannot use sudo without a password" | Add `<user> ALL=(ALL) NOPASSWD:ALL` in `/etc/sudoers.d/` |
+| `Sudo` | "... cannot use sudo without a password" | `Add-NexusNode` sets it up with the user's password; or add `<user> ALL=(ALL) NOPASSWD:ALL` in `/etc/sudoers.d/` |
 | `DiskSpace` | "... MB free on /, at least ... MB needed" | Free up space, or lower `Preflight.MinDiskFreeMB` |
 | `Broker` | "broker ...:5672 is not reachable from the host" | `Broker.Host` must be the broker **as the host sees it**. Is 5672 published on the control plane, and open on the network? |
 | `AgentLink` | "the control plane does not support the agent link" | The host has `reach: outbound`, but `GET /config` of the connected NexusInfra lists no `agent-link` feature: it is older than the agent link. Upgrade it, or use `reach: direct` |
@@ -46,6 +46,15 @@ Every failed check ends with a sentence that starts with `Fix:`: the short versi
 A changed host key is refused by ssh ("REMOTE HOST IDENTIFICATION HAS CHANGED"). If the host was really
 reinstalled, remove its old line from your `known_hosts` (`ssh-keygen -R <address>`); otherwise, find out why the key
 changed.
+
+## Preparing a fresh machine (`Add-NexusNode`, the guided setup)
+
+| Error | Fix |
+|---|---|
+| "the host refused the password for ..." | Check the user name and the password. The machine must allow password logins: `PasswordAuthentication yes` in `/etc/ssh/sshd_config` (the default on Ubuntu Server; cloud images turn it off, but those have a key already). Root may not log in with a password by default |
+| "sudo refused: the sudo password is wrong, or ... may not use sudo at all" | Give the sudo password with `-SudoPassword` when it differs from the login password. The user must be allowed to use sudo at all (on Ubuntu: the user made during the installation is in the group `sudo`) |
+| "sudo is not installed; log in as root once to prepare this host" | A minimal image without sudo: run Add-NexusNode once with `-User root`, which installs sudo |
+| The password prompt never comes, ssh says "Permission denied" at once | This computer's OpenSSH is older than 8.4 (`ssh -V`), which ignores `SSH_ASKPASS_REQUIRE` |
 
 ## Installation steps
 

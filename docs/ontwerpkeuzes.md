@@ -628,3 +628,48 @@ die je met de hand instelt), dan de `.env`. De begeleide setup vraagt de plaats 
 **Gevolg.** Voor de agent-geheimen is K20 (bewaren zonder kluis) niet meer nodig; voor het API-token blijft K20 open.
 Leest NexusFleet de `.env` over ssh, dan heeft het SSH-toegang tot de control plane nodig.
 
+
+### K24 — Een vers geïnstalleerde host zelf klaarzetten met het wachtwoord (#220, Tom, 2026-12-05)
+
+**Vraag.** Een node toevoegen vroeg een host die al klaarstond: inloggen met een sleutel, en `sudo` zonder wachtwoord.
+Een cloud-VM heeft dat meteen, een vers geïnstalleerde Ubuntu niet: daar log je in met een wachtwoord, en `sudo` vraagt
+een wachtwoord. Dan moest je eerst zelf een sleutel en een sudoers-regel zetten. Kan "Ubuntu installeren met SSH aan,
+en meteen de node toevoegen"?
+
+**Keuze (Tom).** NexusFleet zet zo'n host zelf klaar, één keer, met het wachtwoord van de gebruiker:
+- Eerst één snelle ssh-oproep (`sudo -n true`, `Get-NexusHostReadiness`): klaar, sleutel ontbreekt, sudo vraagt een
+  wachtwoord, of onbereikbaar.
+- Is de host niet klaar, dan logt NexusFleet één keer in **met het wachtwoord** (`Invoke-NexusHostBootstrap`), zet de
+  publieke sleutel in `~/.ssh/authorized_keys` en schrijft `<user> ALL=(ALL) NOPASSWD:ALL` naar
+  `/etc/sudoers.d/nexusfleet-<user>`, nadat `visudo -c` de regel goedkeurde. Als root zonder `sudo` wordt `sudo`
+  geïnstalleerd.
+- De sleutel is die van `-KeyFile`, of anders NexusFleet's eigen sleutel `ssh/nexusfleet_ed25519` in de gebruikersmap
+  (eenmalig gemaakt met `ssh-keygen`).
+- `Add-NexusNode` vraagt het in de terminal (of krijgt `-Password`); de begeleide setup biedt "prepare" aan wanneer
+  alleen SshAuth of Sudo faalt; het panel krijgt velden voor de wachtwoorden (#221).
+
+Hoe het wachtwoord reist: ssh leest een wachtwoord nooit van stdin, alleen van de terminal of van een programma in
+`SSH_ASKPASS`. NexusFleet schrijft zo'n klein programma (zonder wachtwoord erin) dat de omgevingsvariabele
+`NEXUSFLEET_SSH_PASSWORD` afdrukt; die variabele bestaat alleen zolang ssh loopt (`SSH_ASKPASS_REQUIRE=force`,
+OpenSSH 8.4+). Het sudo-wachtwoord gaat als stdin-regel naar `sudo -S`. Geen wachtwoord komt op een opdrachtregel, in
+een log of op schijf.
+
+**Verworpen.**
+- *Een eigen gebruiker `nexusfleet` aanmaken op de host*: dat is een stap meer, geen minder. Je moet nog steeds met de
+  bestaande gebruiker en zijn wachtwoord binnen om die gebruiker te maken.
+- *Elke run met het wachtwoord werken (`sudo -S` bij elke stap)*: dan moet het wachtwoord bewaard worden, of bij elke
+  run opnieuw getypt. Na één keer klaarzetten is het nooit meer nodig.
+- *`sshpass`*: een extra programma op elke computer (niet op Windows), en het geeft het wachtwoord via een
+  opdrachtregel of een bestand.
+- *De terminal-prompt van ssh zelf laten vragen*: werkt niet zonder terminal (het panel, CI) en vraagt het wachtwoord
+  twee keer (login en sudo).
+
+**Gevolg.**
+- De gebruiker krijgt `sudo` zonder wachtwoord, zoals `ubuntu` of `azureuser` op een cloud-VM. NexusFleet had die
+  rechten toch al nodig.
+- Omgevingsvariabelen gelden voor het hele PowerShell-proces: klaarzetten gebeurt daarom host na host, nooit in
+  parallelle runspaces.
+- Op Windows draait het askpass-programma als `.cmd` dat deze PowerShell start; dat is nog niet op een echte
+  Windows-computer getest (de unit-tests draaien wel op Windows, de echte ssh-login alleen op Linux).
+- De host moet wachtwoord-logins toestaan (`PasswordAuthentication yes`, de standaard op Ubuntu Server; root mag
+  standaard niet met een wachtwoord inloggen).

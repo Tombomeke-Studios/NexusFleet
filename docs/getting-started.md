@@ -29,7 +29,9 @@ In the Azure portal, create a virtual machine:
 | Authentication type | SSH public key; user name `azureuser`; let Azure generate a key pair and **download the `.pem` file** |
 | Inbound ports | SSH (22) only |
 
-Azure's `azureuser` may already use `sudo` without a password, and NexusFleet installs Docker itself.
+Azure's `azureuser` may already use `sudo` without a password, and NexusFleet installs Docker itself. (A machine of
+your own, just installed with Ubuntu and SSH, works too: the guided setup prepares its user with the password, see
+[a freshly installed machine](user-guide.md#a-freshly-installed-machine).)
 
 Write down the VM's public IP address. Then choose how the panel talks to the node's agent:
 
