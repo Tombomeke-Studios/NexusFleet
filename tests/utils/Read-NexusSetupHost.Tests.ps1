@@ -46,7 +46,7 @@ Describe 'Read-NexusSetupHost' {
         }
     }
 
-    It 'returns an inventory entry with every answer, and offers node-<address> as the name' {
+    It 'returns an inventory entry with every answer, and offers node- plus the address as the name' {
         $entry = Read-NexusSetupHost -AgentPort 9100
 
         $entry.address | Should -Be '20.31.4.5'
