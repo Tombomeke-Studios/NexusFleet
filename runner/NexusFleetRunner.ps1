@@ -427,7 +427,7 @@ function Get-NexusRunnerLog {
     Get-NexusRunnerLog -LogRoot /data/nexusfleet/logs -Since $started
     #>
     [CmdletBinding()]
-    [OutputType([string[]])]
+    [OutputType([object[]])]
     param(
         [Parameter(Mandatory)]
         [string]$LogRoot,
@@ -466,7 +466,7 @@ function ConvertFrom-NexusRunnerLogLine {
     ConvertFrom-NexusRunnerLogLine -Line $job.log[-1]
     #>
     [CmdletBinding()]
-    [OutputType([hashtable])]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
     param(
         [AllowEmptyString()]
         [AllowNull()]
