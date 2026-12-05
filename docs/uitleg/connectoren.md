@@ -2,8 +2,8 @@
 
 # Connectoren: NexusFleet voor meer dan één platform
 
-Dit bestand groeit mee met de extra "connectoren" (K15, `docs/connectors.md`). Deze versie gaat over het eerste
-deel: het register van connectoren en de stappen per platform.
+Dit bestand groeit mee met de extra "connectoren" (K15, `docs/connectors.md`). Deze versie gaat over het register
+van connectoren, de stappen per platform, en de **platform-operaties** `GetNodes` en `RemoveNode` (K17).
 
 ## 1. Wat het doet
 
@@ -11,6 +11,10 @@ NexusFleet maakt van Linux-servers nodes van een platform. Tot nu toe was dat pl
 **connector** bundelt alles wat bij één platform hoort: zijn naam, zijn configuratie en zijn eigen
 installatiestappen. De sleutel `Platform` in de config kiest welke connector een run gebruikt. De rest van NexusFleet
 (inventaris, ssh, preflight, de stap-runner, de parallelle lus, logging) blijft hetzelfde voor elk platform.
+
+Wat de motor aan het platform moet vragen ("welke nodes ken je?", "verwijder deze node"), vraagt hij via een
+**operatie** van de connector. Elk platform geeft zijn nodes terug in dezelfde vorm (`NexusFleet.PlatformNode`), zodat
+status, drift en verwijderen niets van NexusInfra hoeven te weten.
 
 ## 2. Waar het staat
 
@@ -25,6 +29,10 @@ installatiestappen. De sleutel `Platform` in de config kiest welke connector een
 | `src/steps/Docker.ps1` | De gedeelde stap: elk platform met een agent-container heeft Docker nodig |
 | `NexusFleet.psm1` | De loader laadt nu ook `src/connectors`, met de submappen |
 | `config/nexusinfra.psd1` | De nieuwe sleutel `Platform = 'NexusInfra'` |
+| `src/core/Invoke-NexusPlatformOperation.ps1` | Voert één operatie uit van de connector die de config kiest |
+| `src/connectors/NexusInfra/Connector.ps1` | Ook de operaties `GetNodes` (`GET /nodes`) en `RemoveNode` (`DELETE /nodes/<id>`) |
+| `src/core/ConvertTo-NexusNodeStatus.ps1` | Leest nu een `PlatformNode` in plaats van een record van NexusInfra |
+| `src/public/Get-NexusFleetStatus.ps1`, `src/public/Sync-NexusFleet.ps1`, `src/core/Invoke-NexusHostRemoval.ps1` | Vragen de nodes op en verwijderen ze via de operaties |
 
 ## 3. Hoe het werkt
 
@@ -51,6 +59,48 @@ installatiestappen. De sleutel `Platform` in de config kiest welke connector een
    `Get-NexusStep -Connector $Config.Platform`: de gedeelde stappen plus die van het gekozen platform, gesorteerd op
    `Order`. Een naam die geen connector heeft, stopt meteen met een fout die de bestaande platformen noemt.
 
+5. **Een operatie aanmelden.** `Register-NexusConnector` krijgt ook `-Operation`: een hashtable met scriptblokken.
+   Een naam die geen operatie is (een tikfout zoals `GetNode`) wordt geweigerd.
+
+   ```powershell
+   Register-NexusConnector -Name 'NexusInfra' ... -Operation @{
+       GetNodes   = { param([hashtable]$Context) ... }
+       RemoveNode = { param([hashtable]$Context) ... }
+   }
+   ```
+
+6. **Een operatie uitvoeren.** De motor roept nooit zelf `GET /nodes` aan, maar:
+
+   ```powershell
+   $nodes = @(Invoke-NexusPlatformOperation -Name 'GetNodes' -Config $config -Context @{ Session = $session })
+   ```
+
+   `Invoke-NexusPlatformOperation` zoekt de connector op met `$Config.Platform`, haalt het scriptblok uit
+   `$connector.Operation[$Name]`, maakt een kopie van de context met `Config` erbij, en voert het blok uit met `&`.
+   Heeft het platform die operatie niet, dan stopt het met `NexusFleet.OperationNotSupported`.
+7. **Een record wordt een `PlatformNode`.** De `GetNodes` van NexusInfra zet elk record om. Alleen daar staan nog de
+   veldnamen van NexusInfra:
+
+   ```powershell
+   if ($parsed.Year -gt 1970) { $lastSeen = $parsed }        # 1970 = nooit een hartslag
+   $connection = if ($record.connection) { $record.connection } else { 'direct' }
+   if ($connection -eq 'outbound' -and -not $record.linked) { $problems += 'its agent link is down: ...' }
+   ```
+
+8. **De status.** `ConvertTo-NexusNodeStatus` leest `Health`, `LastSeen`, `Connection`, ... van de `PlatformNode`,
+   neemt de `Problem`-lijst van de connector over, en voegt zijn eigen algemene problemen toe. De naam van het
+   platform komt uit `-Platform`, zodat de zin "not registered in NexusInfra" voor NexusInfra niet verandert.
+9. **Verwijderen.** `Invoke-NexusHostRemoval` zoekt de node met `GetNodes` (op `Name`) en verwijdert hem met
+   `RemoveNode` en zijn `Id`. Weigert NexusInfra (`409`), dan gooit de connector een fout met id
+   `NexusFleet.NodeInUse`:
+
+   ```powershell
+   throw [System.Management.Automation.ErrorRecord]::new($refused, 'NexusFleet.NodeInUse', 'ResourceBusy', $Context.Id)
+   ```
+
+   `Invoke-NexusHostRemoval` herkent die id (`$caught.FullyQualifiedErrorId -like 'NexusFleet.NodeInUse*'`) en laat
+   de host met rust.
+
 ## 4. Waarom zo
 
 - **Hetzelfde patroon als de stappen.** De stappen melden zich al aan in een register (K6, `Register-NexusStep`).
@@ -61,6 +111,15 @@ installatiestappen. De sleutel `Platform` in de config kiest welke connector een
   zijn extensies) is meer publicatie- en versiewerk voor twee platformen; de map kan later nog een module worden.
 - **Geen config-sleutel verhuist.** `Api`, `Agent`, `Broker` blijven waar ze staan, zodat geen enkel lokaal
   configbestand breekt. De connector zegt alleen welke secties van hem zijn.
+- **Operaties als scriptblokken in een hashtable**, net zoals een stap zijn `Test`, `Apply` en `Rollback` meegeeft.
+  Het alternatief, een functie per platform met een vaste naam (`Get-NexusInfraNode`, `Get-PortainerNode`) en die
+  naam opbouwen uit de config, is moeilijker te volgen en te testen.
+- **`PlatformNode` met algemene velden en een `Problem`-lijst (K17, voorstel).** Zo leest de status nergens nog een
+  veldnaam van NexusInfra. Verworpen: alles in `Raw` laten en daar de NexusInfra-namen lezen (dan blijft de motor
+  NexusInfra kennen), of elke connector zijn eigen statusobject laten maken (dan schrijft elk platform dezelfde
+  logica opnieuw).
+- **Een fout-id in plaats van een tekst.** `Remove-NexusNode` moet weten dat het platform weigerde, niet hoe het
+  platform dat zegt. Een fout-id (`NexusFleet.NodeInUse`) is voor elk platform dezelfde.
 - **Eerst verhuizen, gedrag niet veranderen.** In deze stap gebeurt voor NexusInfra precies hetzelfde als ervoor:
   dezelfde stappen, in dezelfde volgorde. De bestaande tests en de demo in CI moeten ongewijzigd groen blijven.
 
@@ -71,6 +130,11 @@ installatiestappen. De sleutel `Platform` in de config kiest welke connector een
 - **`Get-ChildItem -Recurse`**: https://learn.microsoft.com/powershell/module/microsoft.powershell.management/get-childitem
 - **`ThrowTerminatingError` met een fout-id**: https://learn.microsoft.com/dotnet/api/system.management.automation.cmdlet.throwterminatingerror
 - **`ValidatePattern`**: https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_functions_advanced_parameters#validatepattern-validation-attribute
+- **Scriptblokken en de aanroepoperator `&`**: https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_script_blocks
+- **`Hashtable.Clone()`** (een ondiepe kopie, zodat de hashtable van de aanroeper niet verandert): https://learn.microsoft.com/dotnet/api/system.collections.hashtable.clone
+- **`throw` met een `ErrorRecord`** (de fout-id blijft behouden): https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_throw
+- **`FullyQualifiedErrorId`**: https://learn.microsoft.com/dotnet/api/system.management.automation.errorrecord.fullyqualifiederrorid
+- **Pester `Mock -ModuleName`** (een mock die ook geldt voor code in de module, zoals de scriptblokken van een connector): https://pester.dev/docs/usage/mocking
 
 ## 6. Zelf proberen
 
@@ -79,14 +143,20 @@ $m = Import-Module ./NexusFleet.psd1 -Force -PassThru
 & $m { Get-NexusConnector }                                     # de platformen die NexusFleet kent
 & $m { Get-NexusStep -Connector 'NexusInfra' } | Select-Object Order, Name, Connector
 & $m { Get-NexusStep -Connector 'Bestaatniet' }                  # NexusFleet.UnknownPlatform, met de lijst
-Invoke-Pester -Path ./tests/core/Register-NexusConnector.Tests.ps1, ./tests/connectors -Output Detailed
+& $m { (Get-NexusConnector -Name 'NexusInfra').Operation.Keys }  # GetNodes, RemoveNode
+Connect-NexusInfra -BaseUrl http://localhost:9400 -Token (Read-Host -AsSecureString)
+& $m { Invoke-NexusPlatformOperation -Name GetNodes -Config (Get-NexusConfig) -Context @{ Session = (Get-NexusSession) } }
+& $m { Invoke-NexusPlatformOperation -Name GetServers -Config (Get-NexusConfig) }   # NexusFleet.OperationNotSupported (nog)
+Invoke-Pester -Path ./tests/core/Register-NexusConnector.Tests.ps1, ./tests/core/Invoke-NexusPlatformOperation.Tests.ps1, ./tests/connectors -Output Detailed
 ```
 
 ## 7. Controlevragen
 
 1. Wat is een connector, en wat hoort er wél en niet in?
-2. Waarom mogen twee platformen elk een stap met dezelfde naam hebben, maar een platform niet een stap met de naam
-   van een gedeelde stap?
-3. Hoe weet `Install-NexusNode` welke stappen hij moet draaien?
-4. Waarom verhuizen de config-sleutels van NexusInfra niet naar een eigen sectie?
-5. Wat moet je allemaal toevoegen om een tweede platform te ondersteunen?
+2. Hoe weet `Install-NexusNode` welke stappen hij moet draaien, en hoe weet `Get-NexusFleetStatus` aan welk platform
+   hij de nodes vraagt?
+3. Waarom zet de `GetNodes` van NexusInfra een hartslag van 1970 om naar `$null`, en waarom gebeurt dat in de
+   connector en niet in `ConvertTo-NexusNodeStatus`?
+4. Hoe weet `Remove-NexusNode` dat NexusInfra een node weigerde, zonder de tekst van de fout te lezen?
+5. Wat moet je allemaal toevoegen om een tweede platform te ondersteunen, en wat gebeurt er als dat platform geen
+   `RemoveNode` heeft?

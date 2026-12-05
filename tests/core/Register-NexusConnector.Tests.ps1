@@ -36,4 +36,28 @@ Describe 'Register-NexusConnector and Get-NexusConnector' {
 
         { Get-NexusConnector -Name 'NexusInfr' } | Should -Throw -ErrorId 'NexusFleet.UnknownPlatform*' -ExpectedMessage "*'NexusInfr'*config key Platform*Known platforms: NexusInfra*"
     }
+
+    It 'keeps the platform operations it is given' {
+        Register-NexusConnector -Name 'NexusInfra' -Operation @{ GetNodes = { 'nodes' } }
+
+        $connector = Get-NexusConnector -Name 'NexusInfra'
+        & $connector.Operation.GetNodes | Should -Be 'nodes'
+        $connector.Operation.Keys | Should -Be @('GetNodes')
+    }
+
+    It 'has no operations when it is given none' {
+        Register-NexusConnector -Name 'NexusInfra'
+
+        (Get-NexusConnector -Name 'NexusInfra').Operation.Count | Should -Be 0
+    }
+
+    It 'refuses an operation name it does not know (a typo would hide the operation)' {
+        { Register-NexusConnector -Name 'NexusInfra' -Operation @{ GetNode = { } } } |
+            Should -Throw -ExpectedMessage "*unknown operation 'GetNode'*GetNodes*"
+    }
+
+    It 'refuses an operation that is not a script block' {
+        { Register-NexusConnector -Name 'NexusInfra' -Operation @{ GetNodes = 'GET /nodes' } } |
+            Should -Throw -ExpectedMessage "*'GetNodes' must be a script block*"
+    }
 }

@@ -11,7 +11,7 @@ function ConvertTo-NexusSyncResult {
       - a failed preflight (the host does not answer, sudo is gone) is a difference that cannot be repaired from here,
         so the result has an Error and Repairable is $false;
       - no differences means InSync.
-    With -Unmanaged it builds the result of a node NexusInfra knows but the inventory does not.
+    With -Unmanaged it builds the result of a node the platform knows but the inventory does not.
 
     .PARAMETER Plan
     A NexusFleet.InstallResult of a dry run (PlanOnly).
@@ -20,13 +20,16 @@ function ConvertTo-NexusSyncResult {
     The registered steps (Get-NexusStep), for their descriptions.
 
     .PARAMETER Unmanaged
-    The id of a node that NexusInfra knows and the inventory does not.
+    The name of a node that the platform knows and the inventory does not.
+
+    .PARAMETER Platform
+    With -Unmanaged: the platform's name (the config key Platform), for the text of the difference.
 
     .EXAMPLE
     ConvertTo-NexusSyncResult -Plan $plan -Step (Get-NexusStep)
 
     .EXAMPLE
-    ConvertTo-NexusSyncResult -Unmanaged 'node-old'
+    ConvertTo-NexusSyncResult -Unmanaged 'node-old' -Platform 'NexusInfra'
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -38,7 +41,10 @@ function ConvertTo-NexusSyncResult {
         [object[]]$Step = @(),
 
         [Parameter(Mandatory, ParameterSetName = 'Unmanaged')]
-        [string]$Unmanaged
+        [string]$Unmanaged,
+
+        [Parameter(Mandatory, ParameterSetName = 'Unmanaged')]
+        [string]$Platform
     )
 
     $result = [pscustomobject]@{
@@ -54,7 +60,7 @@ function ConvertTo-NexusSyncResult {
 
     if ($Unmanaged) {
         $result.Host = $Unmanaged
-        $result.Differences = @('Unmanaged: NexusInfra knows this node, the inventory does not')
+        $result.Differences = @("Unmanaged: $Platform knows this node, the inventory does not")
         return $result
     }
 
