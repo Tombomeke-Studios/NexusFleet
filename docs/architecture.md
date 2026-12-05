@@ -29,7 +29,7 @@ One responsibility per folder in `src/`. All functions below are internal (not e
 | `transports` | `Invoke-NexusHostCommand`, `Invoke-NexusSshClient` | Running a command on a host (native ssh) |
 | `api` | `Invoke-NexusApi` | The only caller of the NexusInfra REST API |
 | `steps` | `Docker` (10), `RegisterNode` (20), `AgentContainer` (30), `VerifyHealthy` (40), `AgentReachable` (50) | One file per installation step, each calling `Register-NexusStep` |
-| `public` | `Connect-NexusInfra`, `Import-NexusInventory`, `Test-NexusHost`, `Install-NexusNode`, `Get-NexusFleetStatus`, `Export-NexusFleetStatus`, `Get-NexusServer`, `Invoke-NexusFleetAction`, `Remove-NexusNode`, `Sync-NexusFleet` | The exported cmdlets |
+| `public` | `Connect-NexusInfra`, `Import-NexusInventory`, `Test-NexusHost`, `Install-NexusNode`, `Get-NexusFleetStatus`, `Export-NexusFleetStatus`, `Get-NexusServer`, `Invoke-NexusFleetAction`, `Remove-NexusNode`, `Sync-NexusFleet`, `Update-NexusNode` | The exported cmdlets |
 
 ## Contracts
 
@@ -160,6 +160,29 @@ steps: a step's `Test` is the comparison and its `Apply` is the repair, so a new
 
 `NexusFleet.SyncResult`: `Host`, `InSync`, `Differences` (one line per difference), `Repairable`, `Repaired`,
 `Success`, `Error`.
+
+## Data flow of `Update-NexusNode`
+
+```
+Import-NexusInventory ──► Update-NexusNode (process: collect hosts)
+                          end: one host after the other, in this runspace (never in parallel)
+                               after a failed node: the rest get Outcome NotRun, nothing is called
+                               ShouldProcess per node                       -WhatIf: the plan only
+                               Invoke-NexusHostMaintenance
+                                 GET /nodes                 not a node ──► Failed; in maintenance ──► Skipped
+                                 PATCH maintenance true
+                                 -Servers Stop: Get-NexusServer ──► Invoke-NexusFleetAction stop ──► wait
+                                 Install-NexusNode -Force for this host (pull, recreate, healthy, reachable)
+                                 PATCH maintenance false ──► Invoke-NexusFleetAction start
+                                 on a failure: PATCH maintenance false, stopped servers stay stopped
+                          one NexusFleet.MaintenanceResult per host
+```
+
+Rolling maintenance adds no installation logic: the upgrade is the installation with `-Force`, so the agent is
+recreated with exactly the settings `Install-NexusNode` and `Sync-NexusFleet` check.
+
+`NexusFleet.MaintenanceResult`: `Host`, `Success`, `Outcome` (Upgraded, Skipped, Planned, Failed, NotRun), `Step`,
+`Detail`, `Error`, `Servers`, `Install`.
 
 ## Data flow of `Get-NexusFleetStatus`
 

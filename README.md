@@ -147,6 +147,7 @@ parameters. The [user guide](docs/user-guide.md) walks through every step.
 | [`Get-NexusServer`](docs/user-guide.md#get-nexusserver) | Lists the servers NexusInfra runs, by node, status or name |
 | [`Invoke-NexusFleetAction`](docs/user-guide.md#invoke-nexusfleetaction) | Starts, stops or restarts a group of servers, with a result per server and `-WhatIf` |
 | [`Sync-NexusFleet`](docs/user-guide.md#sync-nexusfleet) | Finds nodes that drifted from the inventory, says what differs, and repairs them |
+| [`Update-NexusNode`](docs/user-guide.md#update-nexusnode) | Rolling maintenance: upgrades the agent one node at a time, each in maintenance, and stops at the first failure |
 | [`Remove-NexusNode`](docs/user-guide.md#remove-nexusnode) | Deregisters nodes and removes the agent from their hosts; a second run changes nothing |
 
 In the shell: `Get-Help about_NexusFleet`, and `Get-Help <cmdlet> -Full` for every cmdlet.

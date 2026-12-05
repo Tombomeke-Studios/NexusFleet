@@ -29,4 +29,5 @@ Eén bestand per onderwerp. Elk bestand groeit mee wanneer de code van dat onder
 | Drift detection | [drift-detection.md](drift-detection.md) | `Sync-NexusFleet`: de inventaris als gewenste staat, de droge run als vergelijking, verschillen in woorden, herstellen |
 | Gedeelde hulpfuncties | [gedeelde-hulpfuncties.md](gedeelde-hulpfuncties.md) | De gedeelde lus per server (`Invoke-NexusHostLoop`), ssh- en API-parameters, `sleutel=waarde` lezen |
 | Weergave | [weergave.md](weergave.md) | De standaardtabellen voor de resultaten (`NexusFleet.format.ps1xml`): hoe PowerShell ze kiest, waarom de objecten heel blijven |
+| Rolling onderhoud | [rolling-onderhoud.md](rolling-onderhoud.md) | `Update-NexusNode`: de nodes na elkaar in onderhoud, de upgrade als installatie met `-Force`, stoppen bij de eerste fout |
 | Connectoren | [connectoren.md](connectoren.md) | De extra "connectoren" (K15): het register van platformen, stappen per platform, de sleutel `Platform` |
