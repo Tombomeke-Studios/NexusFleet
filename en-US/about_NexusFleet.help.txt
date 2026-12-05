@@ -34,6 +34,13 @@ THE SHORT WAY
     only need Connect-NexusInfra. The hosts added are recorded, so
     Import-NexusInventory (without -Path) returns them.
 
+    A freshly installed Ubuntu (SSH on, a user who needs a password for ssh
+    or sudo) is prepared first: Add-NexusNode asks, asks for that user's
+    password once, puts NexusFleet's key on it and sets up sudo without a
+    password. The password is never stored.
+
+           Add-NexusNode -Address 192.168.0.50 -User tom
+
 THE WORKFLOW
     1. Connect to the panel (once per session; the first time with -BaseUrl,
        it asks for the token and remembers both):

@@ -83,6 +83,7 @@ a group starts. One group = one branch, in this order.
 - [ ] **[Tom]** Confirm K19 (the per-user folder), a proposal in `docs/ontwerpkeuzes.md`
 - [ ] Store secrets without SecretManagement (DPAPI on Windows; a deliberate choice for Linux/macOS); SecretManagement stays optional (#190) — K20 is a proposal: `Secrets.Store` Auto/File are built, but the default stays SecretManagement until Tom decides
 - [ ] **[Tom]** Decide K20 (secrets without a vault: DPAPI on Windows, and the choice for Linux/macOS) in `docs/ontwerpkeuzes.md`
+- [x] Read the agent secrets from NexusInfra's own `.env` (on this computer or over ssh), so they are never typed or stored; K23, Tom's choice (#218). Since then K20 only concerns the API token
 - [x] Validate the broker URL before anything runs on a host (scheme, user, password, no `<` `>`, host matches `Broker.Host`) (#191)
 - [x] `Set-NexusAgentSecret`: asks user, password and `INTERNAL_API_TOKEN` separately and builds the broker URL itself (#192)
 
@@ -108,6 +109,11 @@ Tom, 2026-12-05: the panel's "Add node" button runs NexusFleet, as the demo of r
 ### `feature/lab-vms`
 - [x] `lab/vm-template/`: the template script (netplan on `en*`, hostname from the machine-id, IP on the console, user `fleet`), the linked-clone script and a README (#213)
 - [x] `lab/demo/README.md` section 2: Bridged network, 1 vCPU per node on Hyper-V, a snapshot `fresh` before the first run, `node-broken` as a closed port (#214)
+
+### `feature/host-bootstrap`
+Tom, 2026-12-05: install Ubuntu with SSH on, and add it as a node right away, without preparing the user by hand.
+- [x] Prepare a fresh host over a password login: key in `authorized_keys`, `/etc/sudoers.d/nexusfleet`, sudo for root; `Add-NexusNode` and the guided setup offer it (K24) (#220)
+- [ ] The panel's New node form: login and sudo password fields, through the runner (on `feature/panel-add-node`) (#221)
 
 ### Later, after agreement
 - [x] A log line when a step starts (`applying: <description>`), and the Docker step says it may wait for the apt lock (F10) (#211)

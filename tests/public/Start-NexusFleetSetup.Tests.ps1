@@ -25,6 +25,7 @@ BeforeAll {
             'Address of the panel'   = @('https://panel.test')
             'API token'              = @($token)
             'Store the token'        = @('yes')
+            "Where is NexusInfra's"  = @('type', 'type')
             'Broker user'            = @('nexusinfra')
             'Broker password'        = @($secret)
             'INTERNAL_API_TOKEN'     = @($secret)
@@ -113,6 +114,14 @@ Describe 'Start-NexusFleetSetup' {
         }
         Mock -ModuleName NexusFleet -CommandName Get-NexusUserFolder -MockWith { $TestDrive }
         Mock -ModuleName NexusFleet -CommandName Save-NexusUserInventory -MockWith { Join-Path -Path $TestDrive -ChildPath 'inventory.json' }
+        Mock -ModuleName NexusFleet -CommandName Get-NexusHostReadiness -MockWith { [pscustomobject]@{ Host = $HostInfo.Name; State = 'Ready'; KeyFile = $null } }
+        Mock -ModuleName NexusFleet -CommandName Get-NexusSshKey -MockWith {
+            $file = if ($PesterBoundParameters.KeyFile) { $PesterBoundParameters.KeyFile } else { '/user-folder/ssh/nexusfleet_ed25519' }
+            [pscustomobject]@{ KeyFile = $file; PublicKey = 'ssh-ed25519 AAAAC3fakekey nexusfleet' }
+        }
+        Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostBootstrap -MockWith {
+            [pscustomobject]@{ PSTypeName = 'NexusFleet.BootstrapResult'; Host = $HostInfo.Name; Success = $true; Changed = $true; Detail = 'key added; sudo without a password set up'; Error = $null }
+        }
     }
 
     It 'goes from nothing to a healthy node, only through the existing cmdlets (the happy path)' {
@@ -140,7 +149,7 @@ Describe 'Start-NexusFleetSetup' {
     It 'shows the Fix: sentence of a failed check, and checks again after "retry"' {
         Mock -ModuleName NexusFleet -CommandName Test-NexusHost -MockWith {
             $checkCount.Value++
-            $failed = [pscustomobject]@{ Name = 'Sudo'; Status = 'Fail'; Detail = 'azureuser may not sudo without a password. Fix: add a sudoers file.' }
+            $failed = [pscustomobject]@{ Name = 'DiskSpace'; Status = 'Fail'; Detail = '500 MB free on /. Fix: free up disk space.' }
             [pscustomobject]@{ Host = $InputObject[0].Name; Success = ($checkCount.Value -gt 1); Checks = @($failed) }
         }
         $answers = Get-HappyAnswer
@@ -150,8 +159,77 @@ Describe 'Start-NexusFleetSetup' {
         $null = Start-NexusFleetSetup
 
         Should -Invoke -ModuleName NexusFleet -CommandName Test-NexusHost -Times 2 -Exactly
-        $messages | Should -Contain '  FAILED  Sudo: azureuser may not sudo without a password. Fix: add a sudoers file.'
+        $messages | Should -Contain '  FAILED  DiskSpace: 500 MB free on /. Fix: free up disk space.'
         Should -Invoke -ModuleName NexusFleet -CommandName Install-NexusNode -Times 2 -Exactly
+    }
+
+    Context 'a freshly installed machine (K24)' {
+        BeforeEach {
+            # Fails on Sudo until it is prepared.
+            $state = @{ Prepared = $false }
+            Mock -ModuleName NexusFleet -CommandName Test-NexusHost -MockWith {
+                $failed = [pscustomobject]@{ Name = 'Sudo'; Status = 'Fail'; Detail = 'azureuser cannot use sudo without a password. Fix: ...' }
+                [pscustomobject]@{ Host = $InputObject[0].Name; Success = $state.Prepared; Checks = @(if (-not $state.Prepared) { $failed }) }
+            }
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostBootstrap -MockWith {
+                $state.Prepared = $true
+                [pscustomobject]@{ PSTypeName = 'NexusFleet.BootstrapResult'; Host = $HostInfo.Name; Success = $true; Changed = $true; Detail = 'key added; sudo without a password set up'; Error = $null }
+            }
+            $answers = Get-HappyAnswer
+            $answers['Prepare it now'] = @('prepare')
+            $answers['Password of azureuser'] = @((ConvertTo-SecureString -String 'login-fake' -AsPlainText -Force))
+            Initialize-Answer -Answer $answers
+        }
+
+        It 'offers to prepare it, asks the password, prepares it and checks again' {
+            $null = Start-NexusFleetSetup
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostBootstrap -Times 1 -Exactly -ParameterFilter {
+                $HostInfo.Address -eq '20.31.4.5' -and [System.Net.NetworkCredential]::new('', $Password).Password -eq 'login-fake' -and
+                $PublicKey -eq 'ssh-ed25519 AAAAC3fakekey nexusfleet'
+            }
+            Should -Invoke -ModuleName NexusFleet -CommandName Test-NexusHost -Times 2 -Exactly
+            ($messages -join "`n") | Should -Match 'freshly installed machine'
+            $messages | Should -Contain '  Prepared: key added; sudo without a password set up.'
+        }
+
+        It 'installs and saves the machine with NexusFleet''s key' {
+            $null = Start-NexusFleetSetup
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Install-NexusNode -ParameterFilter {
+                -not $PesterBoundParameters['WhatIf'] -and $InputObject[0].KeyFile -eq '/user-folder/ssh/nexusfleet_ed25519'
+            }
+            Should -Invoke -ModuleName NexusFleet -CommandName Save-NexusUserInventory -ParameterFilter { $HostInfo[0].KeyFile -eq '/user-folder/ssh/nexusfleet_ed25519' }
+        }
+
+        It 'asks the password again after a failed attempt' {
+            $calls = @{ Value = 0 }
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostBootstrap -MockWith {
+                $calls.Value++
+                $ok = $calls.Value -gt 1
+                if ($ok) { $state.Prepared = $true }
+                [pscustomobject]@{ Host = $HostInfo.Name; Success = $ok; Changed = $ok; Detail = $(if ($ok) { 'key added' }); Error = $(if (-not $ok) { 'the host refused the password for azureuser' }) }
+            }
+            $answers = Get-HappyAnswer
+            $answers['Prepare it now'] = @('prepare', 'prepare')
+            $answers['Password of azureuser'] = @((ConvertTo-SecureString -String 'wrong' -AsPlainText -Force), (ConvertTo-SecureString -String 'login-fake' -AsPlainText -Force))
+            Initialize-Answer -Answer $answers
+
+            $null = Start-NexusFleetSetup
+
+            $messages | Should -Contain '  Could not prepare it: the host refused the password for azureuser'
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostBootstrap -Times 2 -Exactly
+        }
+
+        It 'uses NexusFleet''s key when the machine was prepared before' {
+            $state.Prepared = $true
+            Mock -ModuleName NexusFleet -CommandName Get-NexusHostReadiness -MockWith { [pscustomobject]@{ Host = $HostInfo.Name; State = 'Ready'; KeyFile = '/user-folder/ssh/nexusfleet_ed25519' } }
+
+            $null = Start-NexusFleetSetup
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostBootstrap -Times 0 -Exactly
+            Should -Invoke -ModuleName NexusFleet -CommandName Test-NexusHost -ParameterFilter { $InputObject[0].KeyFile -eq '/user-folder/ssh/nexusfleet_ed25519' }
+        }
     }
 
     It 'installs nothing when the only machine is skipped after a failed check' {
@@ -271,6 +349,75 @@ Describe 'Start-NexusFleetSetup' {
         $null = Start-NexusFleetSetup
 
         $messages | Should -Contain '  All three are needed. Open the .env on the panel''s server and copy them from there.'
+    }
+
+    It 'reads the agent secrets from the .env on the panel''s server, and remembers where it is, not its values' {
+        Mock -ModuleName NexusFleet -CommandName Get-NexusControlPlaneSecret -MockWith {
+            @{ RabbitMqUrl = [System.Net.NetworkCredential]::new('', 'amqp://nexusinfra:from-env@panel.test:5672').SecurePassword; InternalApiToken = $secret }
+        }
+        Mock -ModuleName NexusFleet -CommandName Save-NexusUserConfig -MockWith { Join-Path -Path $TestDrive -ChildPath 'config.psd1' }
+        $answers = Get-HappyAnswer
+        foreach ($key in 'Broker user', 'Broker password', 'INTERNAL_API_TOKEN', 'Store these secrets') {
+            $answers.Remove($key)
+        }
+        $answers["Where is NexusInfra's"] = @('server')
+        $answers['Panel server: address'] = @('panel.test')
+        $answers['Panel server: SSH user'] = @('admin')
+        $answers['Panel server: SSH port'] = @('22')
+        $answers['Panel server: SSH private key'] = @('')
+        $answers['Panel server: path of the .env'] = @('/home/admin/nexusinfra/community/.env')
+        Initialize-Answer -Answer $answers
+
+        $null = Start-NexusFleetSetup
+
+        Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusControlPlaneSecret -Times 1 -Exactly -ParameterFilter {
+            $ControlPlane.Host -eq 'panel.test' -and $ControlPlane.User -eq 'admin' -and $ControlPlane.Port -eq 22 -and
+            $ControlPlane.EnvFile -eq '/home/admin/nexusinfra/community/.env'
+        }
+        Should -Invoke -ModuleName NexusFleet -CommandName Save-NexusUserConfig -Times 1 -Exactly -ParameterFilter {
+            $Setting['ControlPlane.EnvFile'] -eq '/home/admin/nexusinfra/community/.env' -and $Setting['ControlPlane.Host'] -eq 'panel.test' -and
+            -not ($Setting.Keys -match 'Pass|Token|Secret')
+        }
+        Should -Invoke -ModuleName NexusFleet -CommandName Set-NexusAgentSecret -Times 0 -Exactly
+        Should -Invoke -ModuleName NexusFleet -CommandName Install-NexusNode -Times 1 -Exactly -ParameterFilter {
+            -not $PesterBoundParameters['WhatIf'] -and [System.Net.NetworkCredential]::new('', $RabbitMqUrl).Password -eq 'amqp://nexusinfra:from-env@panel.test:5672'
+        }
+    }
+
+    It 'asks nothing about the agent when the place of the .env is already set' {
+        $withEnv = $config.Clone()
+        $withEnv.ControlPlane = @{ EnvFile = '/srv/nexusinfra/.env'; Host = ''; User = ''; Port = 22; KeyFile = '' }
+        Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { $withEnv }
+        Mock -ModuleName NexusFleet -CommandName Get-NexusControlPlaneSecret -MockWith {
+            @{ RabbitMqUrl = [System.Net.NetworkCredential]::new('', 'amqp://nexusinfra:from-env@panel.test:5672').SecurePassword; InternalApiToken = $secret }
+        }
+        $answers = Get-HappyAnswer
+        foreach ($key in "Where is NexusInfra's", 'Broker user', 'Broker password', 'INTERNAL_API_TOKEN', 'Store these secrets') {
+            $answers.Remove($key)
+        }
+        Initialize-Answer -Answer $answers
+
+        $null = Start-NexusFleetSetup
+
+        Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusControlPlaneSecret -Times 1 -Exactly
+        $messages | Should -Contain '  Read them from the .env you set before (/srv/nexusinfra/.env).'
+    }
+
+    It 'shows why the .env could not be read, and lets the values be typed instead' {
+        Mock -ModuleName NexusFleet -CommandName Get-NexusControlPlaneSecret -MockWith {
+            throw "NexusInfra's .env could not be read (/nope/.env on this computer). Fix: check the path (ControlPlane.EnvFile)."
+        }
+        Mock -ModuleName NexusFleet -CommandName Save-NexusUserConfig -MockWith { }
+        $answers = Get-HappyAnswer
+        $answers["Where is NexusInfra's"] = @('here', 'type')
+        $answers['Path of the .env on this computer'] = @('/nope/.env')
+        Initialize-Answer -Answer $answers
+
+        $null = Start-NexusFleetSetup
+
+        @($messages | Where-Object { $_ -like '*could not be read*Fix: check the path*' }) | Should -HaveCount 1
+        Should -Invoke -ModuleName NexusFleet -CommandName Save-NexusUserConfig -Times 0 -Exactly
+        Should -Invoke -ModuleName NexusFleet -CommandName Set-NexusAgentSecret -Times 1 -Exactly
     }
 
     It 'neither asks to store nor stores secrets when this computer cannot store them' {

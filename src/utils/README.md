@@ -26,18 +26,23 @@ Small internal functions the rest of the module builds on. None is exported.
 | `ConvertTo-NexusHostList.ps1` | Checks host entries and makes `NexusFleet.Host` objects, with every problem named; shared by `Import-NexusInventory` and `Add-NexusNode` |
 | **Talking to hosts** | |
 | `Get-NexusSshParameter.ps1` | The ssh settings of one host (from the inventory and the config), as a splat for `Invoke-NexusHostCommand` |
+| `Get-NexusSshKey.ps1` | The key put on a fresh host (K24): the given key file and its public key, or NexusFleet's own key `ssh/nexusfleet_ed25519` in the user folder, made with `ssh-keygen` the first time |
 | `Get-NexusApiParameter.ps1` | The connection settings of the session, as a splat for `Invoke-NexusApi` |
 | `Get-NexusAgentLinkUrl.ps1` | The WebSocket URL an outbound agent dials: `Agent.Link.Url`, or the panel address as `ws(s)://` plus `Agent.Link.Path` |
 | `ConvertTo-NexusBrokerUrl.ps1` | Builds the broker URL from user, password, host and port, encoded, as a SecureString; shared by `Set-NexusAgentSecret` and `Start-NexusFleetSetup` |
 | `Get-NexusNodeName.ps1` | The default node name for an address (`node-20-31-4-5`); shared by `Add-NexusNode` and `Start-NexusFleetSetup` |
 | `Write-NexusSetupMessage.ps1` | The guided setup's one way to show text to a person (information stream); mocked in tests |
 | `Test-NexusSetupRequirement.ps1` | PowerShell 7.6+ and an ssh client, each with a `Fix:` for this OS |
+| `Test-NexusInteractive.ps1` | Can someone answer a question here? The console host, a user session, input not redirected. `Add-NexusNode` only asks for a password when it can |
 | `Test-NexusSecretStorage.ps1` | Can a secret be stored right now (file store, or SecretManagement with a vault)? The wizard only offers to store then |
 | `Read-NexusSetupField.ps1` | Asks one host field until it passes the inventory's rules (`ConvertTo-NexusHostList`) |
 | `Read-NexusSetupHost.ps1` | Asks one host for the guided setup and checks it against the hosts entered before |
 | `ConvertTo-NexusShellArgument.ps1` | Single-quotes a value for bash, so no value can break out of a remote command |
 | `ConvertFrom-NexusFactLine.ps1` | Reads the `key=value` lines a host prints into a hashtable |
 | **The per-host loop** | |
+| `ConvertFrom-NexusEnvFile.ps1` | The text of a `.env` file as a hashtable: comments and `export` skipped, one pair of quotes taken off |
+| `Get-NexusControlPlaneSecret.ps1` | The agent's values from NexusInfra's own `.env` (K23), on this computer or on the control plane over ssh; each failure with a `Fix:` |
+| `Get-NexusAgentSecret.ps1` | Where a run's agent secrets come from: parameters, else stored by `Set-NexusAgentSecret`, else the `.env` |
 | `Invoke-NexusHostLoop.ps1` | Runs a per-host function for every host, one after the other or in parallel. In parallel, the module is loaded in each runspace. It shows a progress bar, and every host gets a result, also when its work fails |
 
 Tests: [`tests/utils/`](../../tests/utils/README.md). The design of the loop and of the logging:

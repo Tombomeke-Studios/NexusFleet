@@ -77,14 +77,17 @@ inventory.json ─► Import-NexusInventory ─► Test-NexusHost ─► Install
 
 - Ubuntu (tested on 24.04), with at least 2 GB free on `/`, and internet access for `apt` and `ghcr.io`. Docker is
   installed by NexusFleet when it is missing.
-- A user that logs in with an SSH key and may use `sudo` without a password.
+- A user that logs in with an SSH key and may use `sudo` without a password. A cloud VM has one from the start
+  (`azureuser` on Azure, `ubuntu` on AWS). A freshly installed Ubuntu does not, but you do not have to change it by
+  hand: `Add-NexusNode` and the guided setup prepare it with that user's password (see
+  [a freshly installed machine](#a-freshly-installed-machine)). For an inventory and `Install-NexusNode`, the user
+  must be ready; by hand, as root:
 
   ```bash
-  useradd --create-home --shell /bin/bash fleet
-  echo 'fleet ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/fleet && chmod 440 /etc/sudoers.d/fleet
-  install -d -m 700 -o fleet -g fleet /home/fleet/.ssh
-  echo '<your public key>' > /home/fleet/.ssh/authorized_keys
-  chown fleet:fleet /home/fleet/.ssh/authorized_keys && chmod 600 /home/fleet/.ssh/authorized_keys
+  echo 'tom ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/tom && chmod 440 /etc/sudoers.d/tom
+  install -d -m 700 -o tom -g tom /home/tom/.ssh
+  echo '<your public key>' >> /home/tom/.ssh/authorized_keys
+  chown tom:tom /home/tom/.ssh/authorized_keys && chmod 600 /home/tom/.ssh/authorized_keys
   ```
 
 ## Install the module
@@ -179,6 +182,9 @@ In a later session, `Connect-NexusInfra` alone is enough. The connection lasts f
 
 ## Set-NexusAgentSecret
 
+Not needed when NexusFleet reads NexusInfra's `.env` itself (`ControlPlane`, see
+[Install-NexusNode](#install-nexusnode)): use it to set the values by hand, which then win over the `.env`.
+
 Stores the two secrets every node agent needs: the broker URL (`RABBITMQ_URL`) and NexusInfra's `INTERNAL_API_TOKEN`.
 You never put the URL together yourself: it asks the broker user (`RABBITMQ_USER` in the control plane's `.env`,
 default `nexusinfra`), the broker password (`RABBITMQ_PASS`) and the token, the secrets hidden, and builds
@@ -248,6 +254,39 @@ node-20-31-4-5     True    True    False
   Import-NexusInventory | Sync-NexusFleet -WhatIf
   ```
 
+### A freshly installed machine
+
+Install Ubuntu (Server or Desktop) with OpenSSH on, and add it right away with the user you made during the
+installation:
+
+```powershell
+Add-NexusNode -Address 192.168.0.50 -User tom
+```
+
+```text
+node-192-168-0-50 is not prepared for NexusFleet yet (it does not know the key yet). Prepare it now with the password of tom (yes/no) [yes]:
+Password of tom on 192.168.0.50: ********
+```
+
+Add-NexusNode first asks each machine, in one quick ssh call, whether it is ready (`sudo -n true` with the key). A
+machine that refuses the key, or where `sudo` asks for a password, is prepared once with that user's password
+(K24 in [ontwerpkeuzes.md](ontwerpkeuzes.md)):
+
+- NexusFleet's key goes into `~/.ssh/authorized_keys`. Without `-KeyFile` that is NexusFleet's own key,
+  `ssh/nexusfleet_ed25519` in your [user folder](configuration.md#your-user-folder), made the first time.
+- `/etc/sudoers.d/nexusfleet-<user>` lets the user use `sudo` without a password, after `visudo` checked the rule.
+  Logged in as root on an image without `sudo`, `sudo` is installed.
+
+Then the installation runs as usual, with the key, and the host is recorded with that key. The password is asked once
+per call, is never stored, logged or put on a command line, and is never needed again for that machine.
+
+- `-Password` (a SecureString) prepares without asking; `-SudoPassword` when sudo's password differs.
+- Where nobody can answer (a script, CI, the panel's runner without a password), Add-NexusNode does not ask: the
+  preflight then fails on `SshAuth` or `Sudo`, with a `Fix:`.
+- With `-WhatIf` it only says which machines it would prepare.
+- The machine must allow password logins (`PasswordAuthentication yes`, the default on Ubuntu Server), and this
+  computer needs OpenSSH 8.4 or newer.
+
 ## Import-NexusInventory
 
 Reads the list of hosts, checks every field, and reports every problem at once. The format is in
@@ -279,11 +318,14 @@ node-vps01    False Reachable cannot reach 203.0.113.10:2222 over ssh: ... Conne
 
 ## Install-NexusNode
 
-Store the agent's two secrets once with [`Set-NexusAgentSecret`](#set-nexusagentsecret) (or pass `-RabbitMqUrl` and
-`-InternalApiToken` each time):
+The agent needs two secrets, built from three values in NexusInfra's `.env`. Install-NexusNode finds them itself, in
+this order: the parameters `-RabbitMqUrl` and `-InternalApiToken`; else what [`Set-NexusAgentSecret`](#set-nexusagentsecret)
+stored (a value set by hand); else NexusInfra's own `.env`, read on every run when `ControlPlane.EnvFile` says where it
+is ([configuration.md](configuration.md#controlplane-where-nexusinfras-env-is)). `Start-NexusFleetSetup` sets that
+place for you; by hand, in your user folder's `config.psd1`:
 
 ```powershell
-Set-NexusAgentSecret
+@{ ControlPlane = @{ EnvFile = '/home/admin/nexusinfra/community/.env'; Host = 'panel.example.com'; User = 'admin' } }
 ```
 
 First the plan, then the installation:

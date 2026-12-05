@@ -32,5 +32,12 @@ RUN if [ "$WITH_PWSH" = "true" ]; then \
         && echo 'Subsystem powershell /usr/bin/pwsh -sshs -NoLogo' >> /etc/ssh/sshd_config; \
     fi
 
+# A freshly installed Ubuntu (K24): user "fresh" logs in with a password and may use sudo only with that password
+# (group sudo). Only for the integration test of Invoke-NexusHostBootstrap; the password is a lab value, not a secret.
+# Last in sshd_config, because a Match block runs to the end of the file.
+RUN useradd --create-home --shell /bin/bash --groups sudo fresh \
+    && echo 'fresh:fresh-lab-password' | chpasswd \
+    && printf 'Match User fresh\n    PasswordAuthentication yes\n' >> /etc/ssh/sshd_config
+
 EXPOSE 22
 CMD ["/usr/sbin/sshd", "-D", "-e"]

@@ -8,6 +8,8 @@
 | `Invoke-NexusStepSequence.Tests.ps1` | The step runner: Test, then Apply where needed. On a failure it rolls back only what this run applied, in reverse. `-PlanOnly` runs only the Tests |
 | `Invoke-NexusStepCommand.Tests.ps1`, `Invoke-NexusStepApi.Tests.ps1` | The helpers steps use, with the settings of the step context |
 | `Invoke-NexusHostPreflight.Tests.ps1` | Every preflight check, passing and failing, from one fact at a time; the platform's own checks (NexusInfra's, another platform's, none) |
+| `Get-NexusHostReadiness.Tests.ps1` | Each answer of the quick check, and the fallback to NexusFleet's own key |
+| `Invoke-NexusHostBootstrap.Tests.ps1` | What it sends (password to the transport, key and sudo password on stdin), every outcome, and the script itself run by a real `sh` with `HOME` in TestDrive |
 | `Invoke-NexusHostInstall.Tests.ps1` | A whole install against the fake fleet: twice in a row (the second run changes nothing), a failure at each step (with rollback), and the dry run |
 | `Invoke-NexusHostMaintenance.Tests.ps1` | One node's maintenance against a small fake panel (Install-NexusNode mocked): the order drain, stop, upgrade, undrain, start; servers that do not stop; a failed upgrade; a node already in maintenance; the plan |
 | `Invoke-NexusHostRemoval.Tests.ps1` | A removal against the fake fleet: the order (deregister, agent, deregister again after a last heartbeat), a second run, a node NexusInfra refuses, an unreachable host, the dry run |

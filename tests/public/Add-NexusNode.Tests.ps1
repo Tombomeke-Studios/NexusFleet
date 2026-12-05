@@ -2,6 +2,8 @@
 # be Install-NexusNode with another entrance: the same hosts, the same steps, the same results.
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '',
     Justification = 'Pester: variables set in BeforeAll/BeforeEach are used in It blocks and mocks; the analyzer does not look across script blocks.')]
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '',
+    Justification = 'Test data: fake passwords, never real ones.')]
 param()
 
 BeforeAll {
@@ -33,7 +35,7 @@ Describe 'Add-NexusNode' {
         Mock -ModuleName NexusFleet -CommandName Initialize-NexusRunContext -MockWith { $runContext }
         Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { $config }
         Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostPreflight -MockWith { Get-FakePreflight -HostInfo $HostInfo }
-        Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Invoke-FakeHostCommand -Fake $fake -HostName $HostName -Command $Command }
+        Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Invoke-FakeHostCommand -Fake $fake -HostName $HostName -Command $Command -Password $Password }
         Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith { Invoke-FakeApi -Fake $fake -Method $Method -Path $Path -Body $Body }
         Mock -ModuleName NexusFleet -CommandName Start-Sleep -MockWith { }
     }
@@ -126,5 +128,109 @@ Describe 'Add-NexusNode' {
     It 'refuses a key file that does not exist' {
         { Add-NexusNode -Address '20.31.4.5' -User 'fleet' -KeyFile (Join-Path -Path $TestDrive -ChildPath 'missing.pem') } |
             Should -Throw -ExpectedMessage "*key file*missing.pem*does not exist*"
+    }
+
+    # K24: a machine just installed with Ubuntu and SSH, whose user still needs a password for ssh or sudo.
+    Context 'a fresh machine' {
+        BeforeEach {
+            $fake.Hosts.Clear()
+            Add-FakeHost -Fake $fake -Address '192.168.0.50' -Readiness 'NeedsSudo' -Password 'tom-pass'
+            # The preflight of the install fails on such a host, like the real one.
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostPreflight -MockWith {
+                $failStep = if ($fake.Hosts[$HostInfo.Address].Readiness) { 'Sudo' }
+                Get-FakePreflight -HostInfo $HostInfo -FailStep $failStep
+            }
+            Mock -ModuleName NexusFleet -CommandName Get-NexusSshKey -MockWith {
+                # $PesterBoundParameters: a plain $KeyFile would find the test's own $keyFile when none is passed.
+                $file = if ($PesterBoundParameters.KeyFile) { $PesterBoundParameters.KeyFile } else { '/user-folder/ssh/nexusfleet_ed25519' }
+                [pscustomobject]@{ KeyFile = $file; PublicKey = 'ssh-ed25519 AAAAC3fakekey nexusfleet' }
+            }
+            Mock -ModuleName NexusFleet -CommandName Test-NexusInteractive -MockWith { $true }
+            $asked = [System.Collections.Generic.List[string]]::new()
+            $replies = @{ Prepare = 'yes'; Password = 'tom-pass' }
+            Mock -ModuleName NexusFleet -CommandName Read-NexusAnswer -MockWith {
+                $asked.Add($Prompt)
+                if ($AsSecureString) { ConvertTo-SecureString -String $replies.Password -AsPlainText -Force } else { $replies.Prepare }
+            }
+            $install = @{ User = 'tom'; ThrottleLimit = 1; RabbitMqUrl = $secrets.RabbitMqUrl; InternalApiToken = $secrets.InternalApiToken }
+        }
+
+        It 'asks, asks for the password, prepares the machine and then installs the node' {
+            $results = @(Add-NexusNode -Address '192.168.0.50' @install)
+
+            $asked[0] | Should -Match 'node-192-168-0-50 is not prepared for NexusFleet yet \(sudo asks tom for a password\)'
+            $asked[1] | Should -Be 'Password of tom on 192.168.0.50'
+            $fake.Changes[0] | Should -Be '192.168.0.50 prepare'
+            $results[0].Success | Should -BeTrue
+            $fake.Heartbeating.Keys | Should -Contain 'node-192-168-0-50'
+        }
+
+        It 'puts NexusFleet''s own key on the machine and installs and records the host with it' {
+            $null = Add-NexusNode -Address '192.168.0.50' @install
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostPreflight -ParameterFilter { $HostInfo.KeyFile -eq '/user-folder/ssh/nexusfleet_ed25519' }
+            (Import-NexusInventory).KeyFile | Should -Be '/user-folder/ssh/nexusfleet_ed25519'
+        }
+
+        It 'does not ask with -Password' {
+            $null = Add-NexusNode -Address '192.168.0.50' @install -Password (ConvertTo-SecureString -String 'tom-pass' -AsPlainText -Force)
+
+            $asked | Should -HaveCount 0
+            $fake.Changes[0] | Should -Be '192.168.0.50 prepare'
+        }
+
+        It 'asks for the password once for several machines' {
+            Add-FakeHost -Fake $fake -Address '192.168.0.51' -Readiness 'NeedsKey' -Password 'tom-pass'
+
+            $results = @(Add-NexusNode -Address '192.168.0.50', '192.168.0.51' @install)
+
+            @($asked | Where-Object { $_ -like 'Password of*' }) | Should -HaveCount 1
+            $results.Success | Should -Be @($true, $true)
+        }
+
+        It 'leaves the machine alone when the user says no; the preflight then reports it' {
+            $replies.Prepare = 'no'
+
+            $results = @(Add-NexusNode -Address '192.168.0.50' @install)
+
+            $fake.Changes | Should -Not -Contain '192.168.0.50 prepare'
+            $results[0].Success | Should -BeFalse
+            $results[0].Step | Should -Be 'Sudo'
+        }
+
+        It 'does not ask when nobody can answer (the panel''s runner, a script)' {
+            Mock -ModuleName NexusFleet -CommandName Test-NexusInteractive -MockWith { $false }
+
+            $results = @(Add-NexusNode -Address '192.168.0.50' @install)
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Read-NexusAnswer -Times 0 -Exactly
+            $results[0].Success | Should -BeFalse
+        }
+
+        It 'warns when the password is wrong, and the preflight reports the host' {
+            $replies.Password = 'wrong'
+
+            $results = @(Add-NexusNode -Address '192.168.0.50' @install -WarningVariable warned -WarningAction SilentlyContinue)
+
+            "$warned" | Should -Match 'Could not prepare node-192-168-0-50: the host refused the password for tom'
+            $results[0].Success | Should -BeFalse
+        }
+
+        It 'only says what it would do with -WhatIf' {
+            $null = Add-NexusNode -Address '192.168.0.50' @install -WhatIf -WarningVariable warned -WarningAction SilentlyContinue
+
+            "$warned" | Should -Match 'would first prepare it with the password of tom'
+            $fake.Changes | Should -BeNullOrEmpty
+            Should -Invoke -ModuleName NexusFleet -CommandName Read-NexusAnswer -Times 0 -Exactly
+        }
+
+        It 'touches nothing on a machine that is already prepared' {
+            $fake.Hosts['192.168.0.50'].Readiness = ''
+
+            $null = Add-NexusNode -Address '192.168.0.50' @install
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Read-NexusAnswer -Times 0 -Exactly
+            $fake.Changes | Should -Not -Contain '192.168.0.50 prepare'
+        }
     }
 }

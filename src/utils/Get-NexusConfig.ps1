@@ -119,6 +119,11 @@ function Get-NexusConfig {
         @{ Key = 'Docker.AptLockTimeoutSeconds'; Expect = 'a whole number 0-3600'; Test = { param($v) $v -is [int] -and $v -ge 0 -and $v -le 3600 } }
         @{ Key = 'Broker.Host'; Expect = "a host name or IP address, or '' (the panel's host)"; Test = { param($v) $v -is [string] -and ($v -eq '' -or $v -match '^([A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?|[0-9A-Fa-f]*:[0-9A-Fa-f:]*)$') } }
         @{ Key = 'Broker.Port'; Expect = 'a port number 1-65535'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 65535 } }
+        @{ Key = 'ControlPlane.EnvFile'; Expect = "'' (not used) or the path of NexusInfra's .env"; Test = { param($v) $v -is [string] -and $v -notmatch '[\x00-\x1f]' } }
+        @{ Key = 'ControlPlane.Host'; Expect = "'' (this computer) or a host name or IP address"; Test = { param($v) $v -is [string] -and ($v -eq '' -or $v -match '^([A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?|[0-9A-Fa-f]*:[0-9A-Fa-f:]*)$') } }
+        @{ Key = 'ControlPlane.User'; Expect = "'' or a Linux user name"; Test = { param($v) $v -is [string] -and ($v -eq '' -or $v -match '^[a-z_][a-z0-9_-]{0,31}$') } }
+        @{ Key = 'ControlPlane.Port'; Expect = 'a port number 1-65535'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 65535 } }
+        @{ Key = 'ControlPlane.KeyFile'; Expect = "'' (ssh's default key) or a key file path"; Test = { param($v) $v -is [string] } }
         @{ Key = 'Ssh.ConnectTimeoutSeconds'; Expect = 'a whole number 1-300'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 300 } }
         @{ Key = 'Ssh.KnownHostsFile'; Expect = "a file path or ''"; Test = { param($v) $v -is [string] } }
         @{ Key = 'Ssh.ServerAliveIntervalSeconds'; Expect = 'a whole number 0-300 (0 = off)'; Test = { param($v) $v -is [int] -and $v -ge 0 -and $v -le 300 } }

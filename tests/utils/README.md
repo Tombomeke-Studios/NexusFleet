@@ -11,17 +11,22 @@
 | `Read-NexusAnswer.Tests.ps1` | The question as the prompt, the default, and a hidden answer as a SecureString |
 | `Get-NexusSession.Tests.ps1` | The error when you are not connected |
 | `Get-NexusSshParameter.Tests.ps1`, `Get-NexusApiParameter.Tests.ps1` | The splats for ssh and the API |
+| `Get-NexusSshKey.Tests.ps1` | NexusFleet's own key made once (the real `ssh-keygen`), a given key's `.pub`, one derived with `ssh-keygen -y`, and a wrong `.pub` |
 | `Get-NexusAgentLinkUrl.Tests.ps1` | The link URL derived from the panel address, or the one from the config |
 | `ConvertTo-NexusBrokerUrl.Tests.ps1` | The URL from its parts: encoding, IPv6 brackets, never plain text out |
 | `Get-NexusNodeName.Tests.ps1` | The default node name: lowercase, dashes, at most 63 characters |
 | `Write-NexusSetupMessage.Tests.ps1` | Text to the information stream, never to the output |
 | `Test-NexusSetupRequirement.Tests.ps1` | An old PowerShell and a missing ssh client fail, with the fix per OS |
+| `Test-NexusInteractive.Tests.ps1` | It answers with a boolean |
 | `Test-NexusSecretStorage.Tests.ps1` | File store, a vault, no vault, no SecretManagement |
 | `Read-NexusSetupField.Tests.ps1` | A wrong answer per field shows the inventory's rule and is asked again; a port comes back as a number |
 | `Read-NexusSetupHost.Tests.ps1` | Every answer in the entry, the previous host's defaults, the key file, and a host entered twice |
 | `ConvertTo-NexusShellArgument.Tests.ps1` | Quoting for bash, including quotes inside the value |
 | `ConvertFrom-NexusFactLine.Tests.ps1` | `key=value` answers: an `=` in the value, Windows line endings, empty lines |
 | `Get-NexusUrlPassword.Tests.ps1` | The password from a broker URL, encoded or missing, and a text that is no URL |
+| `ConvertFrom-NexusEnvFile.Tests.ps1` | The installer's `.env`, an `=` in a value, quotes, `export`, Windows line endings, a key twice |
+| `Get-NexusControlPlaneSecret.Tests.ps1` | A local `.env`, `BROKER_PORT`, the exact ssh command (path quoted, `cat` then `sudo -n cat`), and each error with its `Fix:` |
+| `Get-NexusAgentSecret.Tests.ps1` | The order: given, stored, `.env`; only "nothing stored" falls through, a failing vault never does |
 | `Invoke-NexusHostLoop.Tests.ps1` | The shared loop: one after the other with mocks, and in real runspaces. A failing host still gets a result, and the internal marker never leaks out |
 | `Save-NexusUserConfig.Tests.ps1` | The `.psd1` writer reads back unchanged; settings are added without losing the others |
 | `ConvertTo-NexusHostList.Tests.ps1` | Hashtables in, hosts and every problem out (the rules themselves: `Import-NexusInventory.Tests.ps1`) |

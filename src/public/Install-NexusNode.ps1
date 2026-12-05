@@ -28,7 +28,8 @@ function Install-NexusNode {
     decline only gets its plan.
 
     The agent needs two of NexusInfra's secrets, the broker URL and the INTERNAL_API_TOKEN. They come from the
-    parameters, or else from where Set-NexusAgentSecret stored them (Agent.SecretNames in the config). The broker URL
+    parameters, or else from where Set-NexusAgentSecret stored them (Agent.SecretNames in the config), or else from
+    NexusInfra's own .env when ControlPlane.EnvFile says where it is (read on every run, never stored). The broker URL
     is checked before any host is touched (amqp:// or amqps://, a user and a password, no < or > of an example);
     a wrong one stops the run with NexusFleet.BrokerUrlInvalid. They reach the host over the
     stdin of ssh and are written there to /etc/nexusinfra/agent.env (mode 600, root only); they never appear on a
@@ -39,11 +40,13 @@ function Install-NexusNode {
 
     .PARAMETER RabbitMqUrl
     The broker URL the agents connect to, amqp://user:password@broker:5672, as a SecureString. Default: the secret
-    stored by Set-NexusAgentSecret (Agent.SecretNames.RabbitMqUrl). Not needed with -WhatIf.
+    stored by Set-NexusAgentSecret (Agent.SecretNames.RabbitMqUrl), else built from NexusInfra's .env
+    (ControlPlane.EnvFile). Not needed with -WhatIf.
 
     .PARAMETER InternalApiToken
     NexusInfra's INTERNAL_API_TOKEN, shared by the orchestrator and the agents, as a SecureString. Default: the
-    secret stored by Set-NexusAgentSecret (Agent.SecretNames.InternalApiToken). Not needed with -WhatIf.
+    secret stored by Set-NexusAgentSecret (Agent.SecretNames.InternalApiToken), else read from NexusInfra's .env
+    (ControlPlane.EnvFile). Not needed with -WhatIf.
 
     .PARAMETER Force
     Recreate the agent container on every host, even when it looks in order. Use it after changing the broker
@@ -93,7 +96,8 @@ function Install-NexusNode {
     and admin. The hosts need what Test-NexusHost checks: SSH with a key, sudo without a password, Ubuntu, disk
     space, and the broker reachable from the host; the orchestrator must reach each host's agentUrl. Store the
     agent's secrets once with Set-NexusAgentSecret (it asks for them and builds the broker URL).
-    Error ids: NexusFleet.BrokerUrlInvalid, NexusFleet.TokenNotStored (no secret stored), NexusFleet.NotConnected.
+    Error ids: NexusFleet.BrokerUrlInvalid, NexusFleet.TokenNotStored (no secret stored and no .env set),
+    NexusFleet.EnvFileUnreadable, NexusFleet.EnvFileIncomplete, NexusFleet.NotConnected.
     Logs: logs/<RunId>/<host>.log per host and run.log for the run, in your NexusFleet user folder.
 
     .LINK
@@ -154,15 +158,10 @@ function Install-NexusNode {
         # The agent's secrets, only when something will really be installed (a dry run needs none).
         $secrets = $null
         if (@($work | Where-Object { -not $_.PlanOnly }).Count -gt 0) {
-            $names = $config.Agent.SecretNames
-            if (-not $RabbitMqUrl) {
-                $RabbitMqUrl = Get-NexusStoredToken -SecretName $names.RabbitMqUrl -Label 'RABBITMQ_URL' `
-                    -StoreHint 'Set-NexusAgentSecret, or pass -RabbitMqUrl'
-            }
-            if (-not $InternalApiToken) {
-                $InternalApiToken = Get-NexusStoredToken -SecretName $names.InternalApiToken -Label 'INTERNAL_API_TOKEN' `
-                    -StoreHint 'Set-NexusAgentSecret, or pass -InternalApiToken'
-            }
+            # Given, else stored by Set-NexusAgentSecret, else read from NexusInfra's .env (K23).
+            $found = Get-NexusAgentSecret -Config $config -RabbitMqUrl $RabbitMqUrl -InternalApiToken $InternalApiToken
+            $RabbitMqUrl = $found.RabbitMqUrl
+            $InternalApiToken = $found.InternalApiToken
             # A broker URL with a typo would only fail at the very end, when the node never becomes healthy: check it
             # now, before any host is touched.
             Assert-NexusBrokerUrl -Url $RabbitMqUrl -ExpectedHost $config.Broker.Host
