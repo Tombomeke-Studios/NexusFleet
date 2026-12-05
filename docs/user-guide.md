@@ -48,7 +48,9 @@ inventory.json ─► Import-NexusInventory ─► Test-NexusHost ─► Install
 
 - PowerShell 7.6 or later (`pwsh`).
 - The OpenSSH client (`ssh`), with a key the hosts accept.
-- To store secrets: SecretManagement and a vault.
+- On Windows nothing else: secrets are stored in your user folder, encrypted for your Windows account.
+- On Linux and macOS, to store secrets: SecretManagement and a vault (there a file would not be encrypted; without a
+  vault, pass the secrets on every run).
 
   ```powershell
   Install-Module Microsoft.PowerShell.SecretManagement, Microsoft.PowerShell.SecretStore -Scope CurrentUser
@@ -126,6 +128,34 @@ RunId        : 20261104T073500Z-1a2b3c
 
 In a later session, `Connect-NexusInfra` alone is enough. The connection lasts for the PowerShell session.
 
+## Set-NexusAgentSecret
+
+Stores the two secrets every node agent needs: the broker URL (`RABBITMQ_URL`) and NexusInfra's `INTERNAL_API_TOKEN`.
+You never put the URL together yourself: it asks the broker user (`RABBITMQ_USER` in the control plane's `.env`,
+default `nexusinfra`), the broker password (`RABBITMQ_PASS`) and the token, the secrets hidden, and builds
+`amqp://<user>:<password>@<Broker.Host>:<Broker.Port>` with the user and password URL-encoded.
+
+```powershell
+Set-NexusAgentSecret
+```
+
+```text
+BrokerHost BrokerPort BrokerUser Store Saved
+---------- ---------- ---------- ----- -----
+10.0.0.2         5672 nexusinfra File   True
+```
+
+With all three parameters it asks nothing (for scripts):
+
+```powershell
+Set-NexusAgentSecret -BrokerUser nexusinfra -BrokerPassword $brokerPassword -InternalApiToken $internalToken
+```
+
+Where the secrets go depends on `Secrets.Store` ([configuration.md](configuration.md#secrets-where-secrets-are-kept)):
+by default SecretManagement (a vault); with `File` on Windows a file in your user folder that only your Windows account
+can decrypt.
+`Install-NexusNode` reads them from there. The broker URL is checked before any host is touched: no `<` or `>` of an
+example, a user and a password, `amqp://` or `amqps://` (`NexusFleet.BrokerUrlInvalid` otherwise).
 ## Connect-NexusFleet
 
 The general form of `Connect-NexusInfra`, for any platform NexusFleet has a connector for
@@ -171,11 +201,11 @@ node-vps01    False Reachable cannot reach 203.0.113.10:2222 over ssh: ... Conne
 
 ## Install-NexusNode
 
-Store the agent's two secrets once (or pass `-RabbitMqUrl` and `-InternalApiToken` each time):
+Store the agent's two secrets once with [`Set-NexusAgentSecret`](#set-nexusagentsecret) (or pass `-RabbitMqUrl` and
+`-InternalApiToken` each time):
 
 ```powershell
-Set-Secret -Name NexusFleet-RabbitMqUrl -Secret (Read-Host -AsSecureString 'RABBITMQ_URL')
-Set-Secret -Name NexusFleet-InternalApiToken -Secret (Read-Host -AsSecureString 'INTERNAL_API_TOKEN')
+Set-NexusAgentSecret
 ```
 
 First the plan, then the installation:
@@ -362,7 +392,8 @@ Per node:
 
 ## Logs
 
-Every run writes to `logs/<RunId>/` in the current folder, or under `Log.Directory` when you set that in your config
+Every run writes to `logs/<RunId>/` in your NexusFleet user folder (`%APPDATA%\NexusFleet` on Windows,
+`~/.config/nexusfleet` on Linux and macOS), or under `Log.Directory` when you set that in your config
 (see [configuration](configuration.md#log-the-run-logs)): `run.log` for the run, and one file per host. One line per
 event, with secrets replaced by `***`:
 

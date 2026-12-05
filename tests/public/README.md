@@ -23,6 +23,7 @@ Plus:
 | `Update-NexusNode.Integration.Tests.ps1` | In the node lab: every agent recreated and every node healthy and undrained after a rolling run; a drained node skipped; a host that is not a node stops the run before the next node |
 | `Sync-NexusFleet.Tests.ps1` | Drift against the fake fleet: a changed label, a missing agent, an unmanaged node, a host that cannot be compared; `-WhatIf` changes nothing and the repair touches only what drifted |
 | `Sync-NexusFleet.Integration.Tests.ps1` | In the node lab: a label changed through the API and an agent removed on the host are reported, repaired, and gone on the next run |
+| `Set-NexusAgentSecret.Tests.ps1` | No question when every parameter is given, only the missing ones otherwise; the URL built and encoded; an empty secret or an example's `< >` refused; `-WhatIf`; no secret in output or log |
 | `Scale.Tests.ps1` | Generated inventories of 50 and 100 hosts, some unreachable and some failing. Exactly one correct result per host, and no crash |
 
 The integration tests skip themselves without a running lab. In CI a skip fails the job, because there the labs are

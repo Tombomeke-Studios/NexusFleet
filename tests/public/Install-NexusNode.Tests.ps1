@@ -37,7 +37,9 @@ Describe 'Install-NexusNode' {
         Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith { Invoke-FakeApi -Fake $fake -Method $Method -Path $Path -Body $Body }
         Mock -ModuleName NexusFleet -CommandName Start-Sleep -MockWith { }
         Mock -ModuleName NexusFleet -CommandName Get-NexusStoredToken -MockWith {
-            ConvertTo-SecureString -String "stored-$SecretName" -AsPlainText -Force
+            # A stored broker URL must be a valid one (Assert-NexusBrokerUrl); the token is any text.
+            $text = if ($SecretName -like '*RabbitMq*') { 'amqp://fleet:stored-pass@broker:5672' } else { "stored-$SecretName" }
+            ConvertTo-SecureString -String $text -AsPlainText -Force
         }
     }
 
@@ -97,7 +99,7 @@ Describe 'Install-NexusNode' {
             Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusStoredToken -Times 1 -Exactly -ParameterFilter { $SecretName -eq 'NexusFleet-RabbitMqUrl' }
             Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusStoredToken -Times 1 -Exactly -ParameterFilter { $SecretName -eq 'NexusFleet-InternalApiToken' }
             Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -ParameterFilter {
-                $Secret.Count -eq 2 -and [System.Net.NetworkCredential]::new('', $Secret[0]).Password -eq 'stored-NexusFleet-RabbitMqUrl'
+                $Secret.Count -eq 2 -and [System.Net.NetworkCredential]::new('', $Secret[0]).Password -eq 'amqp://fleet:stored-pass@broker:5672'
             }
         }
 
@@ -107,6 +109,15 @@ Describe 'Install-NexusNode' {
             $null = $hosts | Install-NexusNode -ThrottleLimit 1 -RabbitMqUrl $secrets.RabbitMqUrl -InternalApiToken $secrets.InternalApiToken
 
             Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusStoredToken -Times 0 -Exactly
+        }
+
+        It 'refuses a broken broker URL before any host is touched (F6: the brackets of an example)' {
+            $broken = ConvertTo-SecureString -String 'amqp://fleet:<password>@broker:5672' -AsPlainText -Force
+
+            { $hosts | Install-NexusNode -ThrottleLimit 1 -RabbitMqUrl $broken -InternalApiToken (Get-FakeSecretSet).InternalApiToken } |
+                Should -Throw -ErrorId 'NexusFleet.BrokerUrlInvalid*' -ExpectedMessage '*contains < or >*'
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostPreflight -Times 0 -Exactly
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -Times 0 -Exactly
         }
 
         It 'keeps every secret out of the logs' {

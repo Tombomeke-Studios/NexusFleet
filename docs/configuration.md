@@ -3,10 +3,32 @@
 Every value NexusFleet needs about NexusInfra and about your hosts lives in
 [config/nexusinfra.psd1](../config/nexusinfra.psd1). None of it is secret. The functions never hard-code any of it.
 
+## Your user folder
+
+NexusFleet keeps your own files in a folder of your user account, so they work the same for a module installed from
+the PowerShell Gallery and for a clone of the repository:
+
+| System | Folder |
+|---|---|
+| Windows | `%APPDATA%\NexusFleet` (e.g. `C:\Users\tom\AppData\Roaming\NexusFleet`) |
+| Linux, macOS | `$XDG_CONFIG_HOME/nexusfleet`, or `~/.config/nexusfleet` |
+
+| File | What |
+|---|---|
+| `config.psd1` | Your settings, in the same structure as `config/nexusinfra.psd1`, with only the keys you change |
+| `secrets/` | Stored secrets, on Windows (see [`Secrets.Store`](#secrets-where-secrets-are-kept)) |
+| `logs/` | One folder per run (see [`Log.Directory`](#log-the-run-logs)) |
+
+The environment variable `NEXUSFLEET_HOME` names another folder (the tests use it, so they never touch your files).
+
 ## Changing a value
 
-Do not edit `config/nexusinfra.psd1` for your own setup. Create `config/nexusinfra.local.psd1` with only the keys
-you change, in the same structure. That file is git-ignored.
+Do not edit `config/nexusinfra.psd1` for your own setup. Put the keys you change in `config.psd1` in your
+[user folder](#your-user-folder), in the same structure. In a clone of the repository you can also use
+`config/nexusinfra.local.psd1` (git-ignored); it goes on top of your user settings.
+
+The order, each on top of the one before: `config/nexusinfra.psd1` (the defaults) → `config.psd1` in your user folder
+→ `config/nexusinfra.local.psd1`, or the file `NEXUSFLEET_CONFIG` names. The most specific wins, as with `git config`.
 
 ```powershell
 @{
@@ -16,7 +38,7 @@ you change, in the same structure. That file is git-ignored.
 }
 ```
 
-The local file is merged into the default one key by key, so nested tables keep the keys you do not mention. A key
+Each file is merged into the one before it key by key, so nested tables keep the keys you do not mention. A key
 that does not exist in the default config, which is probably a typo, gives a warning.
 
 ### Another override: `NEXUSFLEET_CONFIG`
@@ -151,8 +173,14 @@ The two thresholds mirror NexusInfra (v0.4.0) and must match the panel you use.
 
 | Key | Default | Rule | Meaning |
 |---|---|---|---|
-| `Directory` | `''` | a folder path, or `''` | The folder that holds one folder per run (`<RunId>/`). `''` means `logs/` in the folder you run NexusFleet from. A relative path is relative to that folder too; an absolute path (`C:/NexusFleet/logs`, `~/nexusfleet/logs`) keeps every run in one place. The folder is created when it does not exist. |
+| `Directory` | `''` | a folder path, or `''` | The folder that holds one folder per run (`<RunId>/`). `''` means `logs/` in your [user folder](#your-user-folder). A relative path is relative to the folder you run NexusFleet from; an absolute path (`C:/NexusFleet/logs`, `~/nexusfleet/logs`) keeps every run in one place. The folder is created when it does not exist. |
 | `KeepRuns` | `50` | 0-10000 | How many run folders to keep, the new run included. Starting a run removes the oldest beyond this number; only folders named like a RunId are touched. `0` keeps every run. A dry run (`-WhatIf`) removes nothing. |
+
+### `Secrets`: where secrets are kept
+
+| Key | Default | Rule | Meaning |
+|---|---|---|---|
+| `Store` | `'SecretManagement'` | `Auto`, `File` or `SecretManagement` | Where `Connect-NexusInfra` and `Set-NexusAgentSecret` store secrets, and where the cmdlets read them. The default stays SecretManagement while the choice (K20) is open. `Auto`: `File` on Windows, `SecretManagement` on Linux and macOS. `File`: `secrets/<name>.clixml` in your [user folder](#your-user-folder), written with `Export-Clixml`; on Windows that encrypts the SecureString for your Windows account (DPAPI), so no vault or password is needed, and a secret stored earlier with SecretManagement is still found. Refused on Linux and macOS (`NexusFleet.SecretFileUnsupported`), where `Export-Clixml` does not encrypt. `SecretManagement`: the default vault of Microsoft.PowerShell.SecretManagement. See [security.md](security.md). |
 
 ### `Servers`: `Get-NexusServer` and `Invoke-NexusFleetAction`
 

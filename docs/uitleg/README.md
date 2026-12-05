@@ -31,3 +31,4 @@ Eén bestand per onderwerp. Elk bestand groeit mee wanneer de code van dat onder
 | Weergave | [weergave.md](weergave.md) | De standaardtabellen voor de resultaten (`NexusFleet.format.ps1xml`): hoe PowerShell ze kiest, waarom de objecten heel blijven |
 | Rolling onderhoud | [rolling-onderhoud.md](rolling-onderhoud.md) | `Update-NexusNode`: de nodes na elkaar in onderhoud, de upgrade als installatie met `-Force`, stoppen bij de eerste fout |
 | Connectoren | [connectoren.md](connectoren.md) | De extra "connectoren" (K15): het register van platformen, stappen per platform, de sleutel `Platform` |
+| Gebruikersmap en geheimen | [config-en-geheimen.md](config-en-geheimen.md) | De gebruikersmap (K19), geheimen zonder kluis (K20), de controle van de broker-URL, `Set-NexusAgentSecret`, `Read-NexusAnswer` |

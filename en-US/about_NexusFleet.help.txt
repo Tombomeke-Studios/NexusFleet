@@ -19,6 +19,11 @@ THE WORKFLOW
 
            Connect-NexusInfra -Token (Read-Host -AsSecureString 'API token') -Save
 
+       Store the agent's two secrets once; it asks for each part and builds
+       the broker URL itself:
+
+           Set-NexusAgentSecret
+
     2. Read the inventory, the list of hosts (a JSON file):
 
            $hosts = Import-NexusInventory -Path ./config/inventory.json
@@ -69,6 +74,7 @@ THE CMDLETS
     Invoke-NexusFleetAction  Starts, stops or restarts a group of servers.
     Remove-NexusNode         Deregisters nodes and removes their agents.
     Sync-NexusFleet          Finds drift from the inventory and repairs it.
+    Set-NexusAgentSecret     Stores the agent's broker URL and internal token.
     Update-NexusNode         Upgrades the agents node by node (rolling).
 
     Get-Help <cmdlet> -Full shows every parameter, the output and examples.
@@ -83,10 +89,15 @@ WHAT A HOST NEEDS
 CONFIGURATION
     Every NexusInfra-specific value (panel address, agent image, port, the
     names of the environment variables, time-outs) is in
-    config/nexusinfra.psd1 in the module folder. Put your own values in
-    config/nexusinfra.local.psd1, with only the keys you change, e.g.:
+    config/nexusinfra.psd1 in the module folder. Your own values go in
+    config.psd1 in your NexusFleet user folder (%APPDATA%\NexusFleet on
+    Windows, ~/.config/nexusfleet on Linux and macOS), with only the keys you
+    change, e.g.:
 
         @{ Api = @{ BaseUrl = 'https://panel.example.com' }; Broker = @{ Host = '10.0.0.2' } }
+
+    In a clone of the repository, config/nexusinfra.local.psd1 (or the file
+    NEXUSFLEET_CONFIG names) goes on top of that.
 
     Every value is checked when a cmdlet starts; all problems are reported at
     once.
@@ -94,10 +105,13 @@ CONFIGURATION
 SECRETS
     Three secrets are involved: the API token, the broker URL (it contains the
     broker's password) and NexusInfra's INTERNAL_API_TOKEN. NexusFleet keeps
-    them as SecureStrings and stores them with SecretManagement:
+    them as SecureStrings. On Windows it stores them in your user folder,
+    encrypted for your Windows account (DPAPI, no extra password); on Linux
+    and macOS with SecretManagement (Secrets.Store in the config):
 
-        Set-Secret -Name NexusFleet-RabbitMqUrl -Secret (Read-Host -AsSecureString 'RABBITMQ_URL')
-        Set-Secret -Name NexusFleet-InternalApiToken -Secret (Read-Host -AsSecureString 'INTERNAL_API_TOKEN')
+        Set-NexusAgentSecret
+
+    The broker URL is checked before any host is touched.
 
     They reach a host over the stdin of ssh, never on a command line, and are
     written there to /etc/nexusinfra/agent.env (mode 600). Logs never contain
@@ -105,7 +119,8 @@ SECRETS
     unless Api.AllowUnencryptedHttp is set.
 
 LOGS
-    Every run gets a RunId and a folder logs/<RunId>/ in the current folder:
+    Every run gets a RunId and a folder logs/<RunId>/ in your NexusFleet
+    user folder (Log.Directory in the config):
     one file per host and run.log for the run, one line per event:
 
         2026-11-04T07:35:00.123Z INFO run=20261104T073500Z-1a2b3c host=node-web01 step=Docker applied
@@ -130,6 +145,7 @@ SEE ALSO
     Invoke-NexusFleetAction
     Remove-NexusNode
     Sync-NexusFleet
+    Set-NexusAgentSecret
     Update-NexusNode
     https://github.com/Tombomeke-Studios/NexusFleet/blob/dev/docs/user-guide.md
 

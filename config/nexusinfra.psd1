@@ -116,10 +116,18 @@
     }
 
     Log         = @{
-        # The folder that holds one folder per run (<RunId>/), or '' for logs/ in the folder you run NexusFleet from.
+        # The folder that holds one folder per run (<RunId>/), or '' for logs/ in your NexusFleet user folder
+        # (%APPDATA%\NexusFleet on Windows, ~/.config/nexusfleet on Linux and macOS; K19).
         Directory = ''
         # How many run folders to keep; starting a run removes the oldest beyond this number. 0 keeps every run.
         KeepRuns  = 50
+    }
+
+    Secrets     = @{
+        # Where Connect-NexusInfra and Set-NexusAgentSecret keep secrets. K20 is still open (Tom decides), so the
+        # default stays SecretManagement, as before. 'File' (Windows only): a file in your user folder, encrypted for
+        # your Windows account (DPAPI, no vault). 'Auto': File on Windows, SecretManagement on Linux and macOS.
+        Store = 'SecretManagement'
     }
 
     Servers     = @{

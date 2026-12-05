@@ -4,8 +4,12 @@ param()
 
 BeforeAll {
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Merge-NexusHashtable.ps1')
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Get-NexusUserFolder.ps1')
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Get-NexusConfig.ps1')
     $repoConfig = Join-Path -Path $PSScriptRoot -ChildPath '../../config/nexusinfra.psd1'
+    # Your own user folder (and its config.psd1) must never change what these tests see.
+    $savedUserFolder = $env:NEXUSFLEET_HOME
+    $env:NEXUSFLEET_HOME = Join-Path -Path $TestDrive -ChildPath 'user-folder'
 
     # Writes the repository config to TestDrive with one value replaced, and returns its path.
     function Write-TestConfig {
@@ -16,6 +20,10 @@ BeforeAll {
         Set-Content -Path $path -Value $text
         $path
     }
+}
+
+AfterAll {
+    $env:NEXUSFLEET_HOME = $savedUserFolder
 }
 
 Describe 'Get-NexusConfig' {
@@ -41,6 +49,56 @@ Describe 'Get-NexusConfig' {
 
         $config.Api.BaseUrl | Should -Be 'https://panel.example.com'
         $config.Api.TimeoutSeconds | Should -Be 30
+    }
+
+    Context 'your user settings (config.psd1 in the user folder, K19)' {
+        BeforeEach {
+            $userFolder = (New-Item -Path (Join-Path -Path $TestDrive -ChildPath 'user-folder') -ItemType Directory -Force).FullName
+            $userConfig = Join-Path -Path $userFolder -ChildPath 'config.psd1'
+        }
+        AfterEach {
+            Remove-Item -Path $userConfig -ErrorAction SilentlyContinue
+        }
+
+        It 'reads config.psd1 in the user folder on top of the defaults' {
+            $path = Write-TestConfig
+            Set-Content -Path $userConfig -Value "@{ Api = @{ BaseUrl = 'https://remembered.example.com' } }"
+
+            $config = Get-NexusConfig -Path $path -LocalPath (Join-Path -Path $TestDrive -ChildPath 'none.psd1')
+
+            $config.Api.BaseUrl | Should -Be 'https://remembered.example.com'
+            $config.Api.TimeoutSeconds | Should -Be 30
+        }
+
+        It 'lets the local override win over the user settings (the most specific wins)' {
+            $path = Write-TestConfig
+            Set-Content -Path $userConfig -Value "@{ Api = @{ BaseUrl = 'https://remembered.example.com'; TimeoutSeconds = 45 } }"
+            $localPath = Join-Path -Path $TestDrive -ChildPath 'nexusinfra.local.psd1'
+            Set-Content -Path $localPath -Value "@{ Api = @{ BaseUrl = 'https://local.example.com' } }"
+
+            $config = Get-NexusConfig -Path $path -LocalPath $localPath
+
+            $config.Api.BaseUrl | Should -Be 'https://local.example.com'
+            $config.Api.TimeoutSeconds | Should -Be 45
+        }
+
+        It 'reads the user settings from -UserPath when given' {
+            $path = Write-TestConfig
+            $otherUser = Join-Path -Path $TestDrive -ChildPath 'other-user.psd1'
+            Set-Content -Path $otherUser -Value "@{ Broker = @{ Port = 5673 } }"
+
+            $config = Get-NexusConfig -Path $path -UserPath $otherUser -LocalPath (Join-Path -Path $TestDrive -ChildPath 'none.psd1')
+
+            $config.Broker.Port | Should -Be 5673
+        }
+
+        It 'names the user settings file when a value in it is wrong' {
+            $path = Write-TestConfig
+            Set-Content -Path $userConfig -Value "@{ Api = @{ BaseUrl = 'panel.example.com' } }"
+
+            { Get-NexusConfig -Path $path -LocalPath (Join-Path -Path $TestDrive -ChildPath 'none.psd1') } |
+                Should -Throw -ExpectedMessage "*config.psd1*Api.BaseUrl must be*"
+        }
     }
 
     Context 'NEXUSFLEET_CONFIG names the local override (#120)' {

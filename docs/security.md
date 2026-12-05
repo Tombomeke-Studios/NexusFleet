@@ -7,10 +7,34 @@ them, and what it deliberately does not do.
 
 | Secret | What it is | Where NexusFleet keeps it |
 |---|---|---|
-| API token (`nxi_...`) | NexusInfra token of a platform administrator, with the scopes `write` and `admin` | SecretManagement (`Api.SecretName`) or the `-Token` parameter |
-| Broker URL | `amqp://user:password@host:5672`, so it contains the broker's password | SecretManagement (`Agent.SecretNames.RabbitMqUrl`) or `-RabbitMqUrl` |
-| `INTERNAL_API_TOKEN` | NexusInfra's shared token between the orchestrator and the agents | SecretManagement (`Agent.SecretNames.InternalApiToken`) or `-InternalApiToken` |
+| API token (`nxi_...`) | NexusInfra token of a platform administrator, with the scopes `write` and `admin` | The secret store (`Api.SecretName`, see below) or the `-Token` parameter |
+| Broker URL | `amqp://user:password@host:5672`, so it contains the broker's password | The secret store (`Agent.SecretNames.RabbitMqUrl`) or `-RabbitMqUrl`; checked before any host is touched |
+| `INTERNAL_API_TOKEN` | NexusInfra's shared token between the orchestrator and the agents | The secret store (`Agent.SecretNames.InternalApiToken`) or `-InternalApiToken` |
 | Link token | Only for a host with `reach: outbound`: the credential of that one node's agent link | Nowhere: minted with `POST /nodes/<id>/link-token` while the agent is (re)created, sent over stdin into the env file, and never kept. NexusInfra stores only its hash; a new install rotates it |
+
+### The secret store
+
+Only two internal functions know where a stored secret lives: `Get-NexusStoredToken` and `Save-NexusStoredToken`.
+`Secrets.Store` in the config ([configuration.md](configuration.md#secrets-where-secrets-are-kept)) decides. The
+default is `SecretManagement`, as before: storing secrets without a vault (K20) is not decided yet. `Auto` and `File`
+can be chosen already:
+
+| System | `Auto` means | Why |
+|---|---|---|
+| Windows | a file per secret in your user folder, `secrets/<name>.clixml`, written with `Export-Clixml` | `Export-Clixml` encrypts a SecureString with DPAPI: only your Windows account on this computer can decrypt it. No extra module, no vault password. A copy of the file on another computer or account cannot be read |
+| Linux, macOS | SecretManagement, in its default vault | On these systems `Export-Clixml` does **not** encrypt a SecureString: the file would hold the secret as plain hex. NexusFleet never stores a secret there silently. Without SecretManagement, `Save-NexusStoredToken` refuses (`NexusFleet.SecretManagementMissing`) and you pass the secrets as parameters, or `Connect-NexusInfra` asks the token again in the next session |
+
+On Windows a secret stored earlier with SecretManagement is still found when there is no file. `Secrets.Store =
+'SecretManagement'` uses a vault on Windows too; `'File'` on Linux or macOS is refused
+(`NexusFleet.SecretFileUnsupported`). The open choice and its options: K20 in
+[ontwerpkeuzes.md](ontwerpkeuzes.md) (Dutch).
+
+To set up a vault on Linux or macOS:
+
+```powershell
+Install-Module Microsoft.PowerShell.SecretManagement, Microsoft.PowerShell.SecretStore -Scope CurrentUser
+Register-SecretVault -Name NexusFleet -ModuleName Microsoft.PowerShell.SecretStore -DefaultVault
+```
 
 Rules the code follows (and tests):
 
@@ -27,7 +51,7 @@ Rules the code follows (and tests):
   install run for the test secrets. A log line that cannot be written gives a warning; it never fails the run.
 - **Never in the repository.** Your config (`config/*.local.*`) and inventory (`config/inventory.json`) are
   git-ignored, and so are the lab keys (`lab/**/.keys/`). Being ignored is not secret storage, though: the secrets
-  themselves belong in SecretManagement.
+  themselves belong in the secret store.
 - **Never read back.** The check of the agent step reads only `NODE_ID` and `AGENT_URL` from the container on the
   host. The secrets never leave the host. That is also why a changed secret needs `Install-NexusNode -Force`.
 

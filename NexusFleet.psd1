@@ -27,6 +27,7 @@
         'Get-NexusServer'
         'Invoke-NexusFleetAction'
         'Sync-NexusFleet'
+        'Set-NexusAgentSecret'
         'Update-NexusNode'
     )
     CmdletsToExport      = @()

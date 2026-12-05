@@ -532,3 +532,57 @@ Format per keuze:
 - **Gevolg:** van platform wisselen is: `Platform` in `config/nexusinfra.local.psd1` aanpassen, en dan
   `Connect-NexusFleet`. Wie de config achteraf verandert zonder opnieuw te verbinden, krijgt de fouten van het nieuwe
   platform met de sessie van het oude; dat wordt niet apart gecontroleerd.
+
+## Keuzes na de eerste demo op de lab-VM's (fase 4f)
+
+### K19 — Waar config, inventaris, logs en geheimen staan (#189)
+
+- **Vraag:** de eigen bestanden van de gebruiker (`config/nexusinfra.local.psd1`, `config/inventory.json`, `logs/`)
+  staan vandaag in de clone van de repository. Zodra NexusFleet uit de PowerShell Gallery komt, is er geen clone:
+  de module staat dan in een map van PowerShell, die bij een update vervangen wordt. Waar komen ze dan?
+- **Opties:** (1) in de modulemap zelf (verdwijnt bij een update, en vraagt soms beheerdersrechten) · (2) in de
+  map waar je het commando start (elke map een andere config, logs verspreid over je schijf) · (3) een vaste map van
+  de gebruiker, zoals andere tools dat doen (`git`, `gh`, `az`).
+- **Keuze (voorstel van Claude Code, door Tom te bevestigen):** optie 3. `Get-NexusUserFolder` geeft de map:
+  Windows `%APPDATA%\NexusFleet`, Linux en macOS `$XDG_CONFIG_HOME/nexusfleet` of `~/.config/nexusfleet`.
+  `NEXUSFLEET_HOME` kiest een andere map (de tests gebruiken dat, zodat ze nooit aan je eigen bestanden komen).
+  - **Config:** `config.psd1` in die map. De volgorde, elk over het vorige heen: `config/nexusinfra.psd1` (de
+    standaard) → `config.psd1` in de gebruikersmap → `config/nexusinfra.local.psd1`, of het bestand dat
+    `NEXUSFLEET_CONFIG` noemt. Het meest specifieke wint, zoals bij `git config` (systeem → gebruiker → repository).
+    Zo blijft elk bestaand lokaal bestand van Tom werken en wint het zoals vroeger, en een sessievariabele
+    (`NEXUSFLEET_CONFIG`, het node-lab) wint van alles.
+  - **Logs:** `Log.Directory = ''` betekent nu `logs/` in de gebruikersmap, niet meer in de map waar je het commando
+    start. Een eigen pad blijft mogelijk. CI haalt de logs daar op (`collect-lab-logs`).
+  - **Geheimen:** `secrets/` in dezelfde map, zie K20.
+  - **Inventaris:** `inventory.json` in dezelfde map, voor hosts die `Add-NexusNode` toevoegt (K21).
+- **Verworpen:** optie 1 en 2, om de redenen hierboven. Ook verworpen: de gebruikersmap boven het lokale bestand
+  laten winnen. Dan zou een adres dat `Connect-NexusInfra` onthoudt stil een bestand overschrijven dat Tom zelf
+  schreef.
+- **Gevolg:** wie vroeger `logs/` in de repository opende, vindt ze nu in de gebruikersmap. Een bestand in de
+  repository dat een waarde zet, wint van wat `Connect-NexusInfra` onthoudt; `Connect-NexusInfra` zegt dat dan.
+
+### K20 — Geheimen bewaren zonder kluis (#190)
+
+- **Vraag:** bij de demo van 4 december waren voor het bewaren van drie geheimen twee extra modules, een kluis en
+  een kluiswachtwoord nodig dat elke sessie terugkwam (F5). Kan het eenvoudiger, zonder een geheim ooit als leesbare
+  tekst op schijf te zetten?
+- **Wat er bestaat:** `Export-Clixml` schrijft een `SecureString` naar een bestand. Op **Windows** versleutelt het
+  die met DPAPI: alleen hetzelfde Windows-account op dezelfde pc kan het terug lezen, zonder extra wachtwoord. Op
+  **Linux en macOS** versleutelt `Export-Clixml` een `SecureString` **niet**: het bestand bevat het geheim als hex,
+  dus gewoon leesbaar.
+- **Opties voor Linux en macOS:** (a) toch een bestand, met rechten `600` en een waarschuwing · (b) een eigen
+  versleuteling met een sleutel in een ander bestand (dan ligt de sleutel naast het slot) · (c) daar
+  SecretManagement gebruiken als het er is, en anders weigeren te bewaren: de gebruiker geeft het geheim dan per run
+  mee, of `Connect-NexusInfra` vraagt het token opnieuw.
+- **Nog niet beslist (Tom kiest).** Wat er nu staat: de standaard blijft `SecretManagement`, zoals vroeger, dus
+  niets verandert zolang Tom niet kiest. Het voorstel van Claude Code is gebouwd als keuze die je zelf aanzet:
+  een nieuwe sleutel `Secrets.Store` met de waarde `Auto`: op Windows een bestand per geheim in `secrets/` van de gebruikersmap (DPAPI), op Linux en macOS optie (c).
+  `File` en `SecretManagement` kiezen het zelf; `File` op Linux of macOS wordt geweigerd
+  (`NexusFleet.SecretFileUnsupported`). Op Windows wordt een geheim dat vroeger met SecretManagement bewaard werd nog
+  altijd gevonden als er geen bestand is, zodat niets van vroeger breekt. Alleen `Get-NexusStoredToken` en
+  `Save-NexusStoredToken` weten waar een geheim staat (via `Get-NexusSecretStore`).
+- **Verworpen:** (a), omdat "600 en een waarschuwing" nog altijd een leesbaar geheim op schijf is, in back-ups en
+  op elke schijf zonder versleuteling; (b), omdat het alleen het probleem verplaatst en moeilijk uit te leggen is.
+- **Gevolg als Tom het voorstel kiest** (de standaard wordt dan `Auto`): de doelgebruiker (Windows) heeft geen extra
+  module en geen kluiswachtwoord meer nodig. Wie op Linux of
+  macOS werkt, kiest bewust voor een kluis of voor geheimen per run.

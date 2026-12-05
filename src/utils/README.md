@@ -5,7 +5,8 @@ Small internal functions the rest of the module builds on. None is exported.
 | File | What it does |
 |---|---|
 | **Configuration** | |
-| `Get-NexusConfig.ps1` | Reads `config/nexusinfra.psd1` and your `nexusinfra.local.psd1`, checks every value against a rule, and reports every problem at once |
+| `Get-NexusUserFolder.ps1` | The folder of your user account for settings, secrets and logs (`%APPDATA%\NexusFleet`, `~/.config/nexusfleet`, or `NEXUSFLEET_HOME`; K19) |
+| `Get-NexusConfig.ps1` | Reads `config/nexusinfra.psd1`, your `config.psd1` in the user folder and `nexusinfra.local.psd1` (or `NEXUSFLEET_CONFIG`), checks every value against a rule, and reports every problem at once |
 | `Merge-NexusHashtable.ps1` | Puts your local config over the default (a deep merge). Warns about unknown keys, which are usually a typo |
 | **Runs and logging** | |
 | `Initialize-NexusRunContext.ps1` | Starts a run: a RunId, its log folder (`Log.Directory`), removing old runs (`Log.KeepRuns`), and the secrets to hide |
@@ -13,7 +14,11 @@ Small internal functions the rest of the module builds on. None is exported.
 | `Write-NexusLog.ps1` | One line per event, one file per host plus `run.log`. Secrets become `***`, longest first. A write that fails gives a warning, never an error |
 | **The connection and secrets** | |
 | `Get-NexusSession.ps1` | The connection of `Connect-NexusInfra`, or the error `NexusFleet.NotConnected` |
-| `Get-NexusStoredToken.ps1`, `Save-NexusStoredToken.ps1` | The only callers of SecretManagement, with clear errors when it or a vault is missing |
+| `Get-NexusSecretStore.ps1` | Where secrets are kept on this machine (`Secrets.Store`): a DPAPI file on Windows, SecretManagement on Linux and macOS (K20) |
+| `Get-NexusStoredToken.ps1`, `Save-NexusStoredToken.ps1` | The only two functions that read and store secrets, in a file or with SecretManagement, with clear errors when something is missing |
+| `Assert-NexusBrokerUrl.ps1` | Checks the broker URL before any host is touched (scheme, user, password, no `<` `>`), without ever showing it |
+| **Asking the user** | |
+| `Read-NexusAnswer.ps1` | The only caller of `Read-Host`: one question, with a default or hidden for a secret (the seam the tests mock) |
 | `Get-NexusUrlPassword.ps1` | The password inside the broker URL, so the log can hide it on its own too |
 | **Talking to hosts** | |
 | `Get-NexusSshParameter.ps1` | The ssh settings of one host (from the inventory and the config), as a splat for `Invoke-NexusHostCommand` |

@@ -220,5 +220,33 @@
       </TableControl>
     </View>
 
+    <!-- Set-NexusAgentSecret -->
+    <View>
+      <Name>NexusFleet.AgentSecret</Name>
+      <ViewSelectedBy>
+        <TypeName>NexusFleet.AgentSecret</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>BrokerHost</Label></TableColumnHeader>
+          <TableColumnHeader><Label>BrokerPort</Label></TableColumnHeader>
+          <TableColumnHeader><Label>BrokerUser</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Store</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Saved</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <Wrap />
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>BrokerHost</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>BrokerPort</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>BrokerUser</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Store</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Saved</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
   </ViewDefinitions>
 </Configuration>
