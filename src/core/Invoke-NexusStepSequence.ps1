@@ -31,7 +31,8 @@ function Invoke-NexusStepSequence {
     Only run Test and return the plan.
 
     .PARAMETER RunContext
-    Optional run context (Initialize-NexusRunContext): then every step outcome is logged for this host.
+    Optional run context (Initialize-NexusRunContext): then every step outcome is logged for this host, plus a line
+    when an Apply starts.
 
     .EXAMPLE
     Invoke-NexusStepSequence -HostName 'web01' -Step (Get-NexusStep) -Context $stepContext -RunContext $run
@@ -98,6 +99,10 @@ function Invoke-NexusStepSequence {
                 continue
             }
             $phase = 'Apply'
+            # A line before the Apply too: a step can take minutes (apt, an image pull), and the log should show
+            # what a host is busy with, not only what it finished.
+            $starting = if ($current.Description) { "applying: $($current.Description)" } else { 'applying' }
+            & $log $RunContext $current.Name $starting
             # $null = : output of a step must not end up next to the result object.
             $null = & $current.Apply $Context
             $outcomes[$i].Outcome = 'Applied'

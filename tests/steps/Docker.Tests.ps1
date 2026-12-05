@@ -56,6 +56,16 @@ Describe 'Step Docker' {
             }
         }
 
+        It 'logs before apt runs that it may wait for the apt lock' {
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-TestCommandResult -ExitCode 0 }
+            $context.RunContext = & $module { param($Root) Initialize-NexusRunContext -LogRoot $Root } $TestDrive
+
+            & $step.Apply $context
+
+            $log = (Get-Content -Path (Join-Path -Path $context.RunContext.LogDirectory -ChildPath 'node-web01.log')) -join "`n"
+            $log | Should -Match "step=Docker installing docker\.io with apt; waits up to 300 s .*holds the lock"
+        }
+
         It 'starts the daemon directly on a host without systemd (a container, WSL)' {
             Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-TestCommandResult -ExitCode 0 }
 
