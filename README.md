@@ -138,6 +138,7 @@ for each part and builds the URL), or passed as parameters. The [user guide](doc
 
 | Cmdlet | What it does |
 |---|---|
+| [`Start-NexusFleetSetup`](docs/user-guide.md#start-nexusfleetsetup) | The guided setup: asks one question at a time, checks each answer, explains every failed check, and installs after you saw the plan |
 | [`Connect-NexusInfra`](docs/user-guide.md#connect-nexusinfra) | Connects to the panel and checks, before anything else, that the token may manage nodes |
 | [`Connect-NexusFleet`](docs/user-guide.md#connect-nexusfleet) | The same for any platform with a connector (`-Platform`); `Connect-NexusInfra` is its short form |
 | [`Import-NexusInventory`](docs/user-guide.md#import-nexusinventory) | Reads and checks the list of hosts, and reports every problem at once |
