@@ -56,13 +56,18 @@ Base URL inside the compose network: `http://nexusfleet-runner:9500`. Every rout
 | `GET /health` | `200 {"ok": true}` |
 | `GET /ssh-key` | `200 {"publicKey": "ssh-ed25519 AAAA... nexusfleet-runner"}` |
 | `POST /jobs` | Body `{address, user, port?, name?, location?, apiToken}`. `202 {"id": "<job id>", "state": "queued"}`; `400 {"error": "...", "problems": ["..."]}` when a field is wrong (the same rules as `Import-NexusInventory`) |
-| `GET /jobs/{id}` | `200 {id, state, address, name, createdAt, startedAt, finishedAt, results, log, error}`; `404` for an unknown id |
+| `GET /jobs/{id}` | `200 {id, state, address, name, createdAt, startedAt, finishedAt, results, log, progress, error}`; `404` for an unknown id |
 
 - `state`: `queued`, `running`, `succeeded` (every host's `Success` is true), `failed`.
 - `results`: the `NexusFleet.InstallResult` objects of `Add-NexusNode`, as JSON (`Host`, `Success`, `Changed`,
   `Step`, `Error`, and the steps with their outcome).
-- `log`: the lines of the host's log file of that run (already without secrets: `Write-NexusLog` redacts them).
-- One job runs at a time; the others wait in order. Jobs live in memory: a restarted runner forgets them.
+- `log`: the lines of the host's log file of that run (already without secrets: `Write-NexusLog` redacts them),
+  **also while the job runs**, so the panel can show what NexusFleet is doing.
+- `progress`: `{at, step, message}` of the newest log line while the job runs (e.g. step `Docker`,
+  `applying: Docker Engine installed and running`), or `null` before the first line.
+- One job runs at a time; the others wait in order. A job that runs longer than 30 minutes is stopped and fails
+  with a `Fix:` sentence, so one hung host cannot block the queue. Jobs live in memory: a restarted runner forgets
+  them, and only the last 50 finished jobs are kept.
 - The `apiToken` is never written anywhere: not in the job, not in a log, not in an answer.
 
 ## The runner's environment

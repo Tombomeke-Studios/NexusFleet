@@ -186,7 +186,7 @@ Describe 'Invoke-NexusRunnerQueue' {
             param($Job, $ApiToken)
             $null = $ApiToken
             $started.Add($Job.id)
-            Start-ThreadJob -ScriptBlock { @{ Results = @([pscustomobject]@{ Host = 'node-a'; Success = $true }); Log = @('line'); Error = $null } }
+            Start-ThreadJob -ScriptBlock { @{ Results = @([pscustomobject]@{ Host = 'node-a'; Success = $true }); Error = $null } }
         }.GetNewClosure()
         $first = (Invoke-NexusRunnerRequest -State $state -Method POST -Path '/jobs' -Authorization "Bearer $internal" -Body $validBody).Body.id
         $second = (Invoke-NexusRunnerRequest -State $state -Method POST -Path '/jobs' -Authorization "Bearer $internal" -Body $validBody).Body.id
@@ -202,7 +202,6 @@ Describe 'Invoke-NexusRunnerQueue' {
         Invoke-NexusRunnerQueue -State $state
 
         $state.Jobs[$first].Job.state | Should -Be 'succeeded'
-        $state.Jobs[$first].Job.log | Should -Be @('line')
         $state.Jobs[$first].Job.finishedAt | Should -Not -BeNullOrEmpty
         $state.Jobs[$second].Job.state | Should -Be 'running'
         $null = Wait-Job -Job $state.Jobs[$second].Background -Timeout 30
@@ -213,7 +212,7 @@ Describe 'Invoke-NexusRunnerQueue' {
         $state = Get-TestState -StartJob {
             param($Job, $ApiToken)
             $null = $Job, $ApiToken
-            Start-ThreadJob -ScriptBlock { @{ Results = @([pscustomobject]@{ Host = 'node-a'; Success = $false }); Log = @(); Error = 'Fix: open port 22' } }
+            Start-ThreadJob -ScriptBlock { @{ Results = @([pscustomobject]@{ Host = 'node-a'; Success = $false }); Error = 'Fix: open port 22' } }
         }
         $id = (Invoke-NexusRunnerRequest -State $state -Method POST -Path '/jobs' -Authorization "Bearer $internal" -Body $validBody).Body.id
 
@@ -243,6 +242,101 @@ Describe 'Invoke-NexusRunnerQueue' {
     }
 }
 
+Describe 'Get-NexusRunnerLog and ConvertFrom-NexusRunnerLogLine' {
+    It 'reads the host log of the newest run since the job started, never run.log or an older run' {
+        $root = Join-Path -Path $TestDrive -ChildPath 'logs-read'
+        $old = New-Item -Path (Join-Path -Path $root -ChildPath 'old-run') -ItemType Directory -Force
+        Set-Content -Path (Join-Path -Path $old.FullName -ChildPath 'node-a.log') -Value 'old line'
+        $old.LastWriteTimeUtc = [DateTime]::UtcNow.AddHours(-1)
+        $connect = New-Item -Path (Join-Path -Path $root -ChildPath 'connect-run') -ItemType Directory -Force
+        Set-Content -Path (Join-Path -Path $connect.FullName -ChildPath 'run.log') -Value 'connected'
+        $install = New-Item -Path (Join-Path -Path $root -ChildPath 'install-run') -ItemType Directory -Force
+        Set-Content -Path (Join-Path -Path $install.FullName -ChildPath 'node-a.log') -Value 'first', 'second'
+
+        Get-NexusRunnerLog -LogRoot $root -Since ([DateTime]::UtcNow.AddMinutes(-5)) | Should -Be @('first', 'second')
+    }
+
+    It 'gives nothing when no run has a host log yet' {
+        Get-NexusRunnerLog -LogRoot (Join-Path -Path $TestDrive -ChildPath 'no-logs') -Since ([DateTime]::UtcNow) |
+            Should -BeNullOrEmpty
+    }
+
+    It 'takes the step and message of a log line, and nothing of a line in another shape' {
+        $line = '2026-12-05T18:00:00Z INFO    run=abc host=node-a step=Docker applying: Docker Engine installed and running'
+
+        $progress = ConvertFrom-NexusRunnerLogLine -Line $line
+
+        $progress.step | Should -Be 'Docker'
+        $progress.message | Should -Be 'applying: Docker Engine installed and running'
+        $progress.at | Should -Be '2026-12-05T18:00:00Z'
+        ConvertFrom-NexusRunnerLogLine -Line 'something else' | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Invoke-NexusRunnerQueue with a log and a time-out' {
+    It 'shows the log and the current step of a running job, before it ends' {
+        $root = Join-Path -Path $TestDrive -ChildPath 'logs-live'
+        $state = Get-TestState -StartJob {
+            param($Job, $ApiToken)
+            $null = $Job, $ApiToken
+            Start-ThreadJob -ScriptBlock { Start-Sleep -Seconds 30 }
+        }
+        $state.LogRoot = $root
+        $id = (Invoke-NexusRunnerRequest -State $state -Method POST -Path '/jobs' -Authorization "Bearer $internal" -Body $validBody).Body.id
+        Invoke-NexusRunnerQueue -State $state
+        $run = New-Item -Path (Join-Path -Path $root -ChildPath 'run-1') -ItemType Directory -Force
+        Set-Content -Path (Join-Path -Path $run.FullName -ChildPath 'node-a.log') -Value '2026-12-05T18:00:00Z INFO    run=r host=node-a step=Docker applying: Docker'
+
+        Invoke-NexusRunnerQueue -State $state
+
+        $state.Jobs[$id].Job.state | Should -Be 'running'
+        $state.Jobs[$id].Job.log.Count | Should -Be 1
+        $state.Jobs[$id].Job.progress.step | Should -Be 'Docker'
+        Stop-Job -Job $state.Jobs[$id].Background
+        Remove-Job -Job $state.Jobs[$id].Background -Force
+    }
+
+    It 'stops a job that runs past the time-out, so the next one can start' {
+        $state = Get-TestState -StartJob {
+            param($Job, $ApiToken)
+            $null = $Job, $ApiToken
+            Start-ThreadJob -ScriptBlock { Start-Sleep -Seconds 60 }
+        }
+        $first = (Invoke-NexusRunnerRequest -State $state -Method POST -Path '/jobs' -Authorization "Bearer $internal" -Body $validBody).Body.id
+        $second = (Invoke-NexusRunnerRequest -State $state -Method POST -Path '/jobs' -Authorization "Bearer $internal" -Body $validBody).Body.id
+        Invoke-NexusRunnerQueue -State $state
+
+        Invoke-NexusRunnerQueue -State $state -Now ([DateTime]::UtcNow.AddMinutes(31))
+
+        $state.Jobs[$first].Job.state | Should -Be 'failed'
+        $state.Jobs[$first].Job.error | Should -BeLike '*longer than 30 minutes*Fix:*'
+        $state.Jobs[$second].Job.state | Should -Be 'running'
+        Stop-Job -Job $state.Jobs[$second].Background
+        Remove-Job -Job $state.Jobs[$second].Background -Force
+    }
+
+    It 'forgets the oldest finished jobs beyond KeepFinished' {
+        $state = Get-TestState -StartJob {
+            param($Job, $ApiToken)
+            $null = $Job, $ApiToken
+            Start-ThreadJob -ScriptBlock { @{ Results = @([pscustomobject]@{ Host = 'node-a'; Success = $true }); Error = $null } }
+        }
+        $state.KeepFinished = 2
+        $ids = foreach ($n in 1..3) {
+            (Invoke-NexusRunnerRequest -State $state -Method POST -Path '/jobs' -Authorization "Bearer $internal" -Body $validBody).Body.id
+        }
+        foreach ($n in 1..3) {
+            Invoke-NexusRunnerQueue -State $state
+            $null = Wait-Job -Job $state.Jobs[$state.Running].Background -Timeout 30
+        }
+        Invoke-NexusRunnerQueue -State $state
+
+        $state.Jobs.Contains($ids[0]) | Should -BeFalse
+        $state.Jobs.Contains($ids[1]) | Should -BeTrue
+        $state.Jobs.Contains($ids[2]) | Should -BeTrue
+    }
+}
+
 Describe 'Invoke-NexusRunnerInstall' {
     BeforeAll {
         $settings = Get-NexusRunnerSetting -Environment $environment
@@ -253,18 +347,14 @@ Describe 'Invoke-NexusRunnerInstall' {
         Set-Content -Path $keyPath -Value 'not a real key'
     }
 
-    It 'connects with the job token, runs Add-NexusNode with the runner key and the agent secrets, and returns the host log' {
+    It 'connects with the job token, and runs Add-NexusNode with the runner key and the agent secrets' {
         Mock Connect-NexusInfra { }
         Mock Add-NexusNode { [pscustomobject]@{ Host = 'node-a'; Success = $true } }
-        $runFolder = Join-Path -Path $env:NEXUSFLEET_HOME -ChildPath 'logs/run-1'
-        $null = New-Item -Path $runFolder -ItemType Directory -Force
-        Set-Content -Path (Join-Path -Path $runFolder -ChildPath 'node-a.log') -Value 'step=Docker applied'
 
         $outcome = Invoke-NexusRunnerInstall -Job $job -ApiToken $token -Setting $settings -KeyPath $keyPath
 
         $outcome.Error | Should -BeNullOrEmpty
         $outcome.Results[0].Host | Should -Be 'node-a'
-        $outcome.Log | Should -Be @('step=Docker applied')
         Should -Invoke Connect-NexusInfra -Times 1 -Exactly -ParameterFilter {
             $BaseUrl -eq 'http://orchestrator:9200' -and $AllowUnencryptedHttp -and
             (ConvertFrom-SecureString -SecureString $Token -AsPlainText) -eq 'nxi_testtoken'

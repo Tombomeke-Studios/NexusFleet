@@ -62,7 +62,9 @@ $startJob = {
     }
 }.GetNewClosure()
 
-$state = Initialize-NexusRunnerState -InternalApiToken $settings.InternalApiToken -PublicKey $folder.PublicKey -StartJob $startJob
+$logRoot = Join-Path -Path $env:NEXUSFLEET_HOME -ChildPath 'logs'
+$state = Initialize-NexusRunnerState -InternalApiToken $settings.InternalApiToken -PublicKey $folder.PublicKey `
+    -StartJob $startJob -LogRoot $logRoot
 
 $listener = [System.Net.HttpListener]::new()
 $listener.Prefixes.Add("http://+:$Port/")

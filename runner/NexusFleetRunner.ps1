@@ -154,6 +154,17 @@ function Initialize-NexusRunnerState {
     A script block that starts one job in the background and returns the background job. The runner passes a block
     around Start-ThreadJob; the tests pass a fake.
 
+    .PARAMETER LogRoot
+    Where NexusFleet writes its run folders (the user folder's logs/). The queue reads a running job's log from there,
+    so the panel sees progress before the job ends. Empty: no live log.
+
+    .PARAMETER MaxRunMinutes
+    How long one job may run before it is stopped. An install takes minutes; this catches a job that hangs, which
+    would otherwise block every job after it.
+
+    .PARAMETER KeepFinished
+    How many finished jobs to remember; the oldest beyond this are forgotten.
+
     .EXAMPLE
     $state = Initialize-NexusRunnerState -InternalApiToken $settings.InternalApiToken -PublicKey $key.PublicKey -StartJob $start
     #>
@@ -167,16 +178,27 @@ function Initialize-NexusRunnerState {
         [string]$PublicKey,
 
         [Parameter(Mandatory)]
-        [scriptblock]$StartJob
+        [scriptblock]$StartJob,
+
+        [string]$LogRoot = '',
+
+        [ValidateRange(1, 1440)]
+        [int]$MaxRunMinutes = 30,
+
+        [ValidateRange(1, 1000)]
+        [int]$KeepFinished = 50
     )
 
     @{
-        Token     = $InternalApiToken
-        PublicKey = $PublicKey
-        StartJob  = $StartJob
-        Jobs      = [ordered]@{}
-        Queue     = [System.Collections.Generic.Queue[string]]::new()
-        Running   = $null
+        Token         = $InternalApiToken
+        PublicKey     = $PublicKey
+        StartJob      = $StartJob
+        LogRoot       = $LogRoot
+        MaxRunMinutes = $MaxRunMinutes
+        KeepFinished  = $KeepFinished
+        Jobs          = [ordered]@{}
+        Queue         = [System.Collections.Generic.Queue[string]]::new()
+        Running       = $null
     }
 }
 
@@ -286,6 +308,7 @@ function ConvertTo-NexusRunnerJob {
         finishedAt = $null
         results    = @()
         log        = @()
+        progress   = $null
         error      = $null
     }
     # The token stays next to the job, never in it: the job is what GET /jobs shows.
@@ -384,18 +407,100 @@ function Invoke-NexusRunnerRequest {
     @{ Status = 404; Body = @{ error = "no route $Method $Path" } }
 }
 
+function Get-NexusRunnerLog {
+    <#
+    .SYNOPSIS
+    The lines of the host log a job is writing, read while it runs and once it is done.
+
+    .DESCRIPTION
+    Every NexusFleet cmdlet run writes a folder <LogRoot>/<RunId>/ with run.log and one <host>.log. The runner runs one
+    job at a time, so the newest folder written since the job started that holds a host log is this job's install.
+    Write-NexusLog has already taken the secrets out of every line.
+
+    .PARAMETER LogRoot
+    The folder with the run folders.
+
+    .PARAMETER Since
+    When the job started (UTC). Older run folders belong to earlier jobs.
+
+    .EXAMPLE
+    Get-NexusRunnerLog -LogRoot /data/nexusfleet/logs -Since $started
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param(
+        [Parameter(Mandatory)]
+        [string]$LogRoot,
+
+        [Parameter(Mandatory)]
+        [datetime]$Since
+    )
+
+    # A second of slack: a folder's time and the job's start come from different calls.
+    $runs = Get-ChildItem -Path $LogRoot -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $_.LastWriteTimeUtc -ge $Since.AddSeconds(-1) } |
+        Sort-Object -Property LastWriteTimeUtc -Descending
+    foreach ($run in $runs) {
+        $hostLog = Get-ChildItem -Path $run.FullName -Filter '*.log' -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -ne 'run.log' } | Select-Object -First 1
+        if ($hostLog) {
+            return @(Get-Content -LiteralPath $hostLog.FullName -ErrorAction SilentlyContinue)
+        }
+    }
+    @()
+}
+
+function ConvertFrom-NexusRunnerLogLine {
+    <#
+    .SYNOPSIS
+    The step and message of one NexusFleet log line, for the panel's "now doing" line.
+
+    .DESCRIPTION
+    A line reads "<time> <LEVEL> run=<id> host=<name> step=<step> <message>" (Write-NexusLog). Returns $null for a
+    line in another shape, so a change in the log format shows no progress rather than a wrong one.
+
+    .PARAMETER Line
+    One log line.
+
+    .EXAMPLE
+    ConvertFrom-NexusRunnerLogLine -Line $job.log[-1]
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [AllowEmptyString()]
+        [AllowNull()]
+        [string]$Line
+    )
+
+    if ($Line -match '^(\S+)\s+\S+\s+run=\S+\s+host=\S+\s+step=(\S+)\s(.*)$') {
+        return [ordered]@{ at = $Matches[1]; step = $Matches[2]; message = $Matches[3] }
+    }
+    $null
+}
+
 function Invoke-NexusRunnerQueue {
     <#
     .SYNOPSIS
-    Moves the jobs along: collects the result of a finished job, and starts the next one when none runs.
+    Moves the jobs along: shows a running job's log, ends a finished or hung job, and starts the next one.
 
     .DESCRIPTION
     Start-NexusFleetRunner.ps1 calls this about once a second, between requests. One job runs at a time, the others
-    wait in order. A finished job gets state succeeded (every host succeeded) or failed, its results, its log and its
-    error. The API token of a job is dropped as soon as the job has started: it lives only in the background job.
+    wait in order.
+
+    - A running job gets the lines of its host log so far, and its last step as progress, so the panel shows what
+      NexusFleet is doing while it works (an install takes minutes).
+    - A job past MaxRunMinutes is stopped and fails with a Fix: sentence, so one hung host never blocks the queue.
+    - A finished job gets state succeeded (every host succeeded) or failed, its results, its log and its error.
+    - Beyond KeepFinished finished jobs, the oldest are forgotten.
+
+    The API token of a job is dropped as soon as the job has started: it lives only in the background job.
 
     .PARAMETER State
     The runner's state (Initialize-NexusRunnerState).
+
+    .PARAMETER Now
+    The current time (UTC). The tests pass their own, to reach the time-out without waiting.
 
     .EXAMPLE
     Invoke-NexusRunnerQueue -State $state
@@ -403,24 +508,51 @@ function Invoke-NexusRunnerQueue {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
-        [hashtable]$State
+        [hashtable]$State,
+
+        [datetime]$Now = [DateTime]::UtcNow
     )
 
-    # 1. A running job that is done: take its outcome.
+    # 1. The running job: its log so far, and whether it is done or hung.
     if ($State.Running) {
         $entry = $State.Jobs[$State.Running]
+        $job = $entry.Job
         $background = $entry.Background
-        if ($background.State -in 'Completed', 'Failed', 'Stopped') {
+        $started = [DateTime]::Parse($job.startedAt, [Globalization.CultureInfo]::InvariantCulture,
+            [Globalization.DateTimeStyles]::RoundtripKind)
+
+        if ($State.LogRoot) {
+            $job.log = @(Get-NexusRunnerLog -LogRoot $State.LogRoot -Since $started)
+            if ($job.log.Count -gt 0) {
+                $job.progress = ConvertFrom-NexusRunnerLogLine -Line $job.log[-1]
+            }
+        }
+
+        $finished = $background.State -in 'Completed', 'Failed', 'Stopped'
+        $hung = -not $finished -and ($Now - $started).TotalMinutes -ge $State.MaxRunMinutes
+        if ($hung) {
+            Stop-Job -Job $background
+            Remove-Job -Job $background -Force
+            $job.error = ("The install ran longer than $($State.MaxRunMinutes) minutes and was stopped. " +
+                'Fix: look at the log for the last step it reached, check that host, and start the install again.')
+            $job.state = 'failed'
+            $job.finishedAt = $Now.ToString('o')
+            $entry.Background = $null
+            $State.Running = $null
+        }
+        elseif ($finished) {
             $errors = @()
             $outcome = Receive-Job -Job $background -ErrorAction SilentlyContinue -ErrorVariable errors |
                 Select-Object -Last 1
             Remove-Job -Job $background -Force
 
-            $job = $entry.Job
-            $job.finishedAt = [DateTime]::UtcNow.ToString('o')
+            # Read the log once more: the job may have written its last lines after the read above.
+            if ($State.LogRoot) {
+                $job.log = @(Get-NexusRunnerLog -LogRoot $State.LogRoot -Since $started)
+            }
+            $job.finishedAt = $Now.ToString('o')
             if ($outcome) {
                 $job.results = @($outcome.Results)
-                $job.log = @($outcome.Log)
                 $job.error = $outcome.Error
             }
             elseif ($errors.Count -gt 0) {
@@ -441,12 +573,20 @@ function Invoke-NexusRunnerQueue {
         }
     }
 
-    # 2. Nothing runs and a job waits: start it.
+    # 2. Forget the oldest finished jobs beyond KeepFinished.
+    $done = @($State.Jobs.Keys | Where-Object { $State.Jobs[$_].Job.state -in 'succeeded', 'failed' })
+    if ($done.Count -gt $State.KeepFinished) {
+        foreach ($id in $done | Select-Object -First ($done.Count - $State.KeepFinished)) {
+            $State.Jobs.Remove($id)
+        }
+    }
+
+    # 3. Nothing runs and a job waits: start it.
     if (-not $State.Running -and $State.Queue.Count -gt 0) {
         $id = $State.Queue.Dequeue()
         $entry = $State.Jobs[$id]
         $entry.Job.state = 'running'
-        $entry.Job.startedAt = [DateTime]::UtcNow.ToString('o')
+        $entry.Job.startedAt = $Now.ToString('o')
         $entry.Background = & $State.StartJob $entry.Job $entry.Secret
         $entry.Secret = $null
         $State.Running = $id
@@ -460,8 +600,7 @@ function Invoke-NexusRunnerInstall {
 
     .DESCRIPTION
     Runs in the background job (a thread of the runner). It never throws: a failure comes back as Error, so the job
-    always gets an outcome. Log is the host's log file of this run: the newest run folder under the user folder's
-    logs/, because the runner runs one job at a time. Write-NexusLog has already taken the secrets out of it.
+    always gets an outcome. The log is not read here: the queue reads it, while the job runs and when it ends.
 
     .PARAMETER Job
     The job (address, user, port, name, location).
@@ -494,7 +633,7 @@ function Invoke-NexusRunnerInstall {
         [string]$KeyPath
     )
 
-    $outcome = @{ Results = @(); Log = @(); Error = $null }
+    $outcome = @{ Results = @(); Error = $null }
     try {
         Connect-NexusInfra -BaseUrl $Setting.PanelUrl -Token $ApiToken -AllowUnencryptedHttp -Confirm:$false -ErrorAction Stop |
             Out-Null
@@ -516,18 +655,6 @@ function Invoke-NexusRunnerInstall {
             $add.Location = $Job.location
         }
         $outcome.Results = @(Add-NexusNode @add)
-
-        # The log of this run for the host, so the panel can show what happened.
-        $logRoot = Join-Path -Path $env:NEXUSFLEET_HOME -ChildPath 'logs'
-        $run = Get-ChildItem -Path $logRoot -Directory -ErrorAction SilentlyContinue |
-            Sort-Object -Property LastWriteTimeUtc | Select-Object -Last 1
-        $hostName = $outcome.Results[0].Host
-        if ($run -and $hostName) {
-            $hostLog = Join-Path -Path $run.FullName -ChildPath "$hostName.log"
-            if (Test-Path -LiteralPath $hostLog) {
-                $outcome.Log = @(Get-Content -LiteralPath $hostLog)
-            }
-        }
     }
     catch {
         $outcome.Error = "$($_.Exception.Message)"
