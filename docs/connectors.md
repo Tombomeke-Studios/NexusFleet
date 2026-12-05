@@ -15,7 +15,7 @@ connector, not by changing the engine.
 (`Register-NexusStep -Connector`, `Get-NexusStep -Connector`), the config key `Platform`, and the platform operations
 `Connect`, `GetNodes`, `RemoveNode`, `GetServers` and `InvokeServerAction` (`Register-NexusConnector -Operation`,
 `Invoke-NexusPlatformOperation`), which `Connect-NexusFleet`, status, drift, removal and the server cmdlets use.
-`GetHostChecks` follows.
+and `GetHostChecks` (the preflight). Every operation of the contract exists now.
 
 A folder `src/connectors/<Name>/` with:
 
@@ -40,7 +40,7 @@ operation's own values. An operation talks to the platform's API; it never uses 
 | `RemoveNode` | `Session`, `Config`, `Id` | `Removed`; throws `NexusFleet.NodeInUse` when the platform refuses (for example: servers still run on it) | `Remove-NexusNode` |
 | `GetServers` | `Session`, `Config`, the filters `Node`, `Status`, `Name` (each may be empty) | `NexusFleet.Server` objects (`Id`, `Name`, `Status`, `Node`, `Type`) | `Get-NexusServer` |
 | `InvokeServerAction` | `Session`, `Config`, `Action` (`start`, `stop`, `restart`, `kill`), `Ids` | one answer per id: `Id`, `Name`, `Success`, `Status`, `Error`; never throws for one server or one failed request | `Invoke-NexusFleetAction`, which makes the `NexusFleet.ActionResult`s and handles `-WhatIf` |
-| `GetHostChecks` | `Config`, the host | extra preflight checks: name, a shell test that prints `yes` or `no`, the message and the fix | `Test-NexusHost` |
+| `GetHostChecks` | `Config`, `HostInfo`, `LinkUrl`, `LinkUnsupported` | extra preflight checks, each with `Name`, `Test` (a shell condition that succeeds when all is well, or `$null` for a check that fails without asking the host), `Pass` and `Fail` (the details), and `Fix` (the sentence that says what to do) | `Test-NexusHost`, `Install-NexusNode` (the preflight) |
 
 An operation the platform does not have is left out. The engine runs an operation with
 `Invoke-NexusPlatformOperation -Name <Operation> -Config $config -Context @{ ... }`: it picks the connector the config
@@ -57,6 +57,16 @@ Register-NexusConnector -Name 'NexusInfra' -ConfigSection 'Api', 'Agent' -Operat
     RemoveNode = { param([hashtable]$Context) ... }   # $Context.Id; 'Removed', or throws NexusFleet.NodeInUse
 }
 ```
+
+### The preflight: `GetHostChecks`
+
+The checks every host needs (Reachable, SshAuth, OS, Sudo, DiskSpace, Docker) are the engine's. A platform adds its
+own: `Invoke-NexusHostPreflight` puts each `Test` on a line of the facts script, as
+`if <Test> 2>/dev/null; then echo "<name>=yes"; else echo "<name>=no"; fi` (name in lower case), and the check
+passes when the host answered `yes`. A failed check ends with its `Fix`. A `Test` runs on the host as it is, so a
+connector only puts validated values in it (config values that `Get-NexusConfig` checked, a host name that matches
+a strict pattern). NexusInfra's checks: `Broker` (the host reaches `Broker.Host:Broker.Port`) and, for `reach:
+outbound`, `AgentLink`.
 
 ### Connecting: `Connect-NexusFleet`
 
@@ -122,5 +132,5 @@ can only register an environment whose agent already answers.
 
 | Name | Platform | Status |
 |---|---|---|
-| `NexusInfra` | [NexusInfra](https://github.com/Tombomeke-Studios/NexusInfra) | `src/connectors/NexusInfra/`: registered, with its four steps and the operations `GetNodes` (`GET /nodes`) `RemoveNode` (`DELETE /nodes/<id>`, `409` = `NexusFleet.NodeInUse`), `Connect` (`GET /me`, `GET /users`, `GET /config`), `GetServers` (`GET /deployments`) and `InvokeServerAction` (`POST /deployments/bulk`); its steps `RegisterNode`, `VerifyHealthy` and `AgentReachable` call its API directly, which is fine inside a connector; the other operations follow |
+| `NexusInfra` | [NexusInfra](https://github.com/Tombomeke-Studios/NexusInfra) | `src/connectors/NexusInfra/`: registered, with its four steps and the operations `GetNodes` (`GET /nodes`) `RemoveNode` (`DELETE /nodes/<id>`, `409` = `NexusFleet.NodeInUse`), `Connect` (`GET /me`, `GET /users`, `GET /config`), `GetHostChecks` (Broker, AgentLink), `GetServers` (`GET /deployments`) and `InvokeServerAction` (`POST /deployments/bulk`); its steps `RegisterNode`, `VerifyHealthy` and `AgentReachable` call its API directly, which is fine inside a connector; the other operations follow |
 | `Portainer` | [Portainer CE](https://www.portainer.io/) | planned, as the proof that the contract fits a second platform |

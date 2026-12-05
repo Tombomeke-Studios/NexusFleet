@@ -174,4 +174,49 @@ Register-NexusConnector -Name 'NexusInfra' -Description 'NexusInfra: self-hosted
             }
         }
     }
+
+    # The preflight checks only NexusInfra needs, for Test-NexusHost: each has a Name, a shell Test that succeeds when
+    # all is well (the engine runs it on the host), the Pass and Fail details, and the Fix for a failure.
+    #   Broker     the agent sends its heartbeats to the broker, so the host must reach it (config Broker)
+    #   AgentLink  only for reach outbound: the control plane must support the agent link, and the host must reach
+    #              the link's address, because that agent connects to the control plane itself (docs/agent-link.md)
+    GetHostChecks      = {
+        param([hashtable]$Context)
+        $config = $Context.Config
+        # Broker host and port were validated by Get-NexusConfig, so they are safe in a shell test.
+        $broker = "$($config.Broker.Host):$($config.Broker.Port)"
+        [pscustomobject]@{
+            Name = 'Broker'
+            Test = "timeout 3 bash -c '</dev/tcp/$($config.Broker.Host)/$($config.Broker.Port)'"
+            Pass = "broker $broker reachable from the host"
+            Fail = "broker $broker is not reachable from the host (the agent needs it for heartbeats)"
+            Fix  = "Fix: on the control plane, publish the broker on an address this host can reach (BROKER_BIND in NexusInfra's .env) and let port $($config.Broker.Port) through its firewall; Broker.Host in the config must be that address."
+        }
+
+        if ($Context.HostInfo.Reach -eq 'outbound') {
+            # The link's host and port. Only a plain host name or address goes into the shell test; anything else
+            # would be a way to run something else on the host.
+            $linkHost = $null
+            if ($Context.LinkUrl) {
+                $uri = [uri]$Context.LinkUrl
+                if ($uri.DnsSafeHost -match '^[A-Za-z0-9.:-]+$') {
+                    $linkHost = $uri.DnsSafeHost
+                    $linkPort = $uri.Port
+                }
+            }
+            $check = [pscustomobject]@{ Name = 'AgentLink'; Test = $null; Pass = $null; Fail = $null; Fix = $null }
+            if ($Context.LinkUnsupported) {
+                $check.Fail = 'the control plane does not support the agent link (it lists no agent-link feature); use reach direct, or a NexusInfra with the agent link'
+            }
+            elseif (-not $linkHost) {
+                $check.Fail = "no agent link URL to check (got '$($Context.LinkUrl)'); set Agent.Link.Url or Api.BaseUrl in the config"
+            }
+            else {
+                $check.Test = "timeout 3 bash -c '</dev/tcp/$linkHost/$linkPort'"
+                $check.Pass = "agent link $($linkHost):$linkPort reachable from the host"
+                $check.Fail = "agent link $($linkHost):$linkPort is not reachable from the host (the agent connects to the control plane there)"
+            }
+            $check
+        }
+    }
 }
