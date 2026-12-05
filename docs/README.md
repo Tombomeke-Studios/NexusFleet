@@ -19,6 +19,7 @@
 |---|---|
 | [architecture.md](architecture.md) | The parts, the contracts (step, transport, step context) and the data flow |
 | [connectors.md](connectors.md) | The connector contract: what is platform-specific, the platform operations, the steps per platform, how to write a connector |
+| [panel-integration.md](panel-integration.md) | Prototype (not merged): the panel's "New node" button runs NexusFleet through the `nexusfleet-runner` container; its HTTP contract (K22) |
 | [agent-link.md](agent-link.md) | Design of `reach: outbound`: agents that connect to the control plane themselves (with NexusInfra #416) |
 | [development.md](development.md) | Setup, layout, conventions, workflow, adding a step or a cmdlet, building and releasing |
 | [testing.md](testing.md) | The kinds of tests, how to run them, the labs, what CI shows |
