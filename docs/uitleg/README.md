@@ -30,3 +30,4 @@ Eén bestand per onderwerp. Elk bestand groeit mee wanneer de code van dat onder
 | Gedeelde hulpfuncties | [gedeelde-hulpfuncties.md](gedeelde-hulpfuncties.md) | De gedeelde lus per server (`Invoke-NexusHostLoop`), ssh- en API-parameters, `sleutel=waarde` lezen |
 | Weergave | [weergave.md](weergave.md) | De standaardtabellen voor de resultaten (`NexusFleet.format.ps1xml`): hoe PowerShell ze kiest, waarom de objecten heel blijven |
 | Connectoren | [connectoren.md](connectoren.md) | De extra "connectoren" (K15): het register van platformen, stappen per platform, de sleutel `Platform` |
+| Gebruikersmap en geheimen | [config-en-geheimen.md](config-en-geheimen.md) | De gebruikersmap (K18), geheimen zonder kluis (K19), de controle van de broker-URL, `Set-NexusAgentSecret`, `Read-NexusAnswer` |

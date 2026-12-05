@@ -2,10 +2,13 @@
 
 | File | What it proves |
 |---|---|
-| `Get-NexusConfig.Tests.ps1`, `Merge-NexusHashtable.Tests.ps1` | Reading and merging the config, warnings for unknown keys, every problem reported at once |
+| `Get-NexusConfig.Tests.ps1`, `Merge-NexusHashtable.Tests.ps1` | Reading and merging the config (defaults, user settings, local override, in that order), warnings for unknown keys, every problem reported at once |
 | `Initialize-NexusRunContext.Tests.ps1` | The RunId, the log folder (also under `-WhatIf`), `Log.Directory`, and removing old runs without ever touching anything else |
 | `Write-NexusLog.Tests.ps1` | The line format, one file per host, redaction (longest secret first, `nxi_` tokens), and a warning instead of an error when the file cannot be written |
-| `NexusStoredToken.Tests.ps1` | SecretManagement: storing and reading, and clear errors when it or a vault is missing |
+| `Get-NexusUserFolder.Tests.ps1` | The user folder per OS, and `NEXUSFLEET_HOME` |
+| `NexusStoredToken.Tests.ps1` | Storing and reading secrets in a file (round trip, never readable on Windows) and with SecretManagement, the choice per OS (`Get-NexusSecretStore`), and clear errors when something is missing |
+| `Assert-NexusBrokerUrl.Tests.ps1` | Every refused broker URL with its reason, a warning for another host, and never a secret in the error |
+| `Read-NexusAnswer.Tests.ps1` | The question as the prompt, the default, and a hidden answer as a SecureString |
 | `Get-NexusSession.Tests.ps1` | The error when you are not connected |
 | `Get-NexusSshParameter.Tests.ps1`, `Get-NexusApiParameter.Tests.ps1` | The splats for ssh and the API |
 | `Get-NexusAgentLinkUrl.Tests.ps1` | The link URL derived from the panel address, or the one from the config |
