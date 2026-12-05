@@ -3,7 +3,7 @@
 # Connectoren: NexusFleet voor meer dan één platform
 
 Dit bestand groeit mee met de extra "connectoren" (K15, `docs/connectors.md`). Deze versie gaat over het register
-van connectoren, de stappen per platform, en de **platform-operaties** `GetNodes` en `RemoveNode` (K16).
+van connectoren, de stappen per platform, en de **platform-operaties** `GetNodes` en `RemoveNode` (K17).
 
 ## 1. Wat het doet
 
@@ -114,7 +114,7 @@ status, drift en verwijderen niets van NexusInfra hoeven te weten.
 - **Operaties als scriptblokken in een hashtable**, net zoals een stap zijn `Test`, `Apply` en `Rollback` meegeeft.
   Het alternatief, een functie per platform met een vaste naam (`Get-NexusInfraNode`, `Get-PortainerNode`) en die
   naam opbouwen uit de config, is moeilijker te volgen en te testen.
-- **`PlatformNode` met algemene velden en een `Problem`-lijst (K16, voorstel).** Zo leest de status nergens nog een
+- **`PlatformNode` met algemene velden en een `Problem`-lijst (K17, voorstel).** Zo leest de status nergens nog een
   veldnaam van NexusInfra. Verworpen: alles in `Raw` laten en daar de NexusInfra-namen lezen (dan blijft de motor
   NexusInfra kennen), of elke connector zijn eigen statusobject laten maken (dan schrijft elk platform dezelfde
   logica opnieuw).

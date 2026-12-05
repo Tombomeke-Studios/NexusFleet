@@ -455,7 +455,7 @@ Format per keuze:
   NexusInfra niet verandert: de bestaande tests en de CI-demo moeten ongewijzigd groen blijven. Het ontwerp in het
   Engels, en hoe je een connector schrijft: [connectors.md](connectors.md).
 
-### K16 — Wat een platform over een node zegt: `NexusFleet.PlatformNode` (#177)
+### K17 — Wat een platform over een node zegt: `NexusFleet.PlatformNode` (#177)
 
 - **Vraag:** status, drift en verwijderen lazen de velden van NexusInfra zelf (`id`, `health`, `lastHeartbeat`,
   `connection`, `linked`, `maintenance`, `cpuPercent`, ...). Achter een connector mag de motor die namen niet meer

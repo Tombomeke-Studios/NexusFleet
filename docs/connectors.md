@@ -78,7 +78,7 @@ The one shape in which every connector reports a node, so the engine never reads
 
 The status (`ConvertTo-NexusNodeStatus`) reads only these fields. It adds the generic problems (not registered, not
 healthy, the inventory's `reach` against `Connection`, the host and its agent container) to the connector's `Problem`.
-Why these fields and not just `Raw`: K16 in [ontwerpkeuzes.md](ontwerpkeuzes.md) (a proposal for Tom to confirm).
+Why these fields and not just `Raw`: K17 in [ontwerpkeuzes.md](ontwerpkeuzes.md) (a proposal for Tom to confirm).
 
 ## The steps of a connector
 
