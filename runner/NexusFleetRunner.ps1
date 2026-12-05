@@ -160,7 +160,7 @@ function Initialize-NexusRunnerState {
 
     .PARAMETER MaxRunMinutes
     How long one job may run before it is stopped. An install takes minutes; this catches a job that hangs, which
-    would otherwise block every job after it.
+    would otherwise block every job after it. 15 stays under the 20 minutes the panel's token for a job lives.
 
     .PARAMETER KeepFinished
     How many finished jobs to remember; the oldest beyond this are forgotten.
@@ -183,7 +183,7 @@ function Initialize-NexusRunnerState {
         [string]$LogRoot = '',
 
         [ValidateRange(1, 1440)]
-        [int]$MaxRunMinutes = 30,
+        [int]$MaxRunMinutes = 15,
 
         [ValidateRange(1, 1000)]
         [int]$KeepFinished = 50

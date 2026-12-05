@@ -40,7 +40,7 @@ dat in een terminal zou doen, en geeft het resultaat terug aan het panel.
    wordt uit de wachtrij gewist. Is de thread klaar, dan haalt de functie het resultaat op en zet de job op
    `succeeded` of `failed`. Terwijl een job loopt, leest dezelfde functie het hostlog van die run
    (`Get-NexusRunnerLog`) en haalt de stap uit de laatste regel (`ConvertFrom-NexusRunnerLogLine`), zodat het panel
-   al tijdens de installatie toont waar NexusFleet mee bezig is. Een job die langer dan 30 minuten loopt, wordt
+   al tijdens de installatie toont waar NexusFleet mee bezig is. Een job die langer dan 15 minuten loopt, wordt
    gestopt en mislukt met een `Fix:`-zin; zo blokkeert één hangende host de wachtrij niet.
 5. **Het werk.** In de thread doet `Invoke-NexusRunnerInstall` twee dingen: `Connect-NexusInfra` met het token van de
    job, en `Add-NexusNode` met de sleutel van de runner en de agentgeheimen. Daarna leest het de logregels van die host.
@@ -95,4 +95,4 @@ Invoke-RestMethod http://localhost:9501/ssh-key
 3. Waarom blijft de API bereikbaar terwijl een installatie minutenlang loopt?
 4. Hoe zorgt de runner ervoor dat er geen tweede manier is om een node te installeren?
 5. Wat test `tests/runner/NexusFleetRunner.Tests.ps1` zonder netwerk, en wat bewijst alleen de CI-stap "Runner image"?
-6. Waarom leest de wachtrij het log al terwijl de job loopt, en waarom stopt ze een job na 30 minuten?
+6. Waarom leest de wachtrij het log al terwijl de job loopt, en waarom stopt ze een job na 15 minuten, en waarom precies 15?

@@ -65,8 +65,9 @@ Base URL inside the compose network: `http://nexusfleet-runner:9500`. Every rout
   **also while the job runs**, so the panel can show what NexusFleet is doing.
 - `progress`: `{at, step, message}` of the newest log line while the job runs (e.g. step `Docker`,
   `applying: Docker Engine installed and running`), or `null` before the first line.
-- One job runs at a time; the others wait in order. A job that runs longer than 30 minutes is stopped and fails
-  with a `Fix:` sentence, so one hung host cannot block the queue. Jobs live in memory: a restarted runner forgets
+- One job runs at a time; the others wait in order. A job that runs longer than 15 minutes is stopped and fails
+  with a `Fix:` sentence, so one hung host cannot block the queue (15 stays under the token's 20 minutes; a job that
+  waited long behind another may still find its token expired, and then fails at `Connect-NexusInfra` with a 401). Jobs live in memory: a restarted runner forgets
   them, and only the last 50 finished jobs are kept.
 - The `apiToken` is never written anywhere: not in the job, not in a log, not in an answer.
 

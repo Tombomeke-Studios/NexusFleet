@@ -306,10 +306,10 @@ Describe 'Invoke-NexusRunnerQueue with a log and a time-out' {
         $second = (Invoke-NexusRunnerRequest -State $state -Method POST -Path '/jobs' -Authorization "Bearer $internal" -Body $validBody).Body.id
         Invoke-NexusRunnerQueue -State $state
 
-        Invoke-NexusRunnerQueue -State $state -Now ([DateTime]::UtcNow.AddMinutes(31))
+        Invoke-NexusRunnerQueue -State $state -Now ([DateTime]::UtcNow.AddMinutes(16))
 
         $state.Jobs[$first].Job.state | Should -Be 'failed'
-        $state.Jobs[$first].Job.error | Should -BeLike '*longer than 30 minutes*Fix:*'
+        $state.Jobs[$first].Job.error | Should -BeLike '*longer than 15 minutes*Fix:*'
         $state.Jobs[$second].Job.state | Should -Be 'running'
         Stop-Job -Job $state.Jobs[$second].Background
         Remove-Job -Job $state.Jobs[$second].Background -Force
