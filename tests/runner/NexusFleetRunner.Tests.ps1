@@ -49,6 +49,14 @@ Describe 'Get-NexusRunnerSetting' {
         ConvertFrom-SecureString -SecureString $settings.InternalApiToken -AsPlainText | Should -Be $internal
     }
 
+    It 'refuses a broker address that only works on the control plane itself, and says what to set' {
+        foreach ($address in '127.0.0.1', '0.0.0.0') {
+            $wrong = @{} + $environment
+            $wrong.NEXUSFLEET_BROKER_HOST = $address
+            { Get-NexusRunnerSetting -Environment $wrong } | Should -Throw '*cannot use to reach the broker*Fix: set NEXUSFLEET_BROKER_HOST*'
+        }
+    }
+
     It 'takes BROKER_PORT when it is set' {
         $settings = Get-NexusRunnerSetting -Environment ($environment + @{ BROKER_PORT = '5673' })
 

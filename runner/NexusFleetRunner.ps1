@@ -42,6 +42,13 @@ function Get-NexusRunnerSetting {
         throw "The runner needs these environment variables: $($missing -join ', ')."
     }
 
+    # The broker as a node on another machine reaches it: a loopback or "every address" bind is not such an address.
+    $brokerHost = $Environment['NEXUSFLEET_BROKER_HOST']
+    if ($brokerHost -in '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::') {
+        throw ("NEXUSFLEET_BROKER_HOST is '$brokerHost', which a node on another machine cannot use to reach the broker. " +
+            "Fix: set NEXUSFLEET_BROKER_HOST in the control plane's .env to the address the nodes reach it on (for example its LAN or public IP).")
+    }
+
     $port = 5672
     if ($Environment['BROKER_PORT']) {
         $port = [int]$Environment['BROKER_PORT']
