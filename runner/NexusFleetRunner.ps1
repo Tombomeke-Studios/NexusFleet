@@ -1,0 +1,529 @@
+# The functions of the NexusFleet runner: the small HTTP service that lets the NexusInfra panel run Add-NexusNode
+# (docs/panel-integration.md, K22). Start-NexusFleetRunner.ps1 dot-sources this file and runs the HTTP loop; the tests
+# dot-source it too and call every function directly.
+#
+# The runner is not part of the module: it is a caller of the module, like a person in a terminal. It only ever
+# calls Connect-NexusInfra and Add-NexusNode, so there is no second install path.
+
+function Get-NexusRunnerSetting {
+    <#
+    .SYNOPSIS
+    Reads the runner's settings from its environment, and reports every missing one at once.
+
+    .DESCRIPTION
+    The runner runs in the control plane's compose project and gets the same values the orchestrator gets:
+    INTERNAL_API_TOKEN, the broker user and password, and how a node reaches the broker. The secrets are returned as
+    SecureString, so they are never printed by accident.
+
+    .PARAMETER Environment
+    The variables to read, as a hashtable. Default: the process environment. The tests pass their own.
+
+    .EXAMPLE
+    $settings = Get-NexusRunnerSetting
+    #>
+    [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '',
+        Justification = 'The secrets arrive as environment variables (plain text by nature); they become SecureString at once.')]
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [hashtable]$Environment
+    )
+
+    if (-not $Environment) {
+        $Environment = @{}
+        foreach ($item in Get-ChildItem -Path Env:) {
+            $Environment[$item.Name] = $item.Value
+        }
+    }
+
+    $required = 'INTERNAL_API_TOKEN', 'NEXUSFLEET_PANEL_URL', 'NEXUSFLEET_BROKER_HOST', 'RABBITMQ_USER', 'RABBITMQ_PASS'
+    $missing = @($required | Where-Object { -not $Environment[$_] })
+    if ($missing.Count -gt 0) {
+        throw "The runner needs these environment variables: $($missing -join ', ')."
+    }
+
+    $port = 5672
+    if ($Environment['BROKER_PORT']) {
+        $port = [int]$Environment['BROKER_PORT']
+    }
+
+    # The broker URL a node's agent gets, with user and password encoded (a password may hold @ or :).
+    $user = [uri]::EscapeDataString($Environment['RABBITMQ_USER'])
+    $password = [uri]::EscapeDataString($Environment['RABBITMQ_PASS'])
+    $brokerUrl = "amqp://${user}:${password}@$($Environment['NEXUSFLEET_BROKER_HOST']):$port"
+
+    @{
+        PanelUrl         = $Environment['NEXUSFLEET_PANEL_URL'].TrimEnd('/')
+        BrokerHost       = $Environment['NEXUSFLEET_BROKER_HOST']
+        BrokerPort       = $port
+        InternalApiToken = ConvertTo-SecureString -String $Environment['INTERNAL_API_TOKEN'] -AsPlainText -Force
+        RabbitMqUrl      = ConvertTo-SecureString -String $brokerUrl -AsPlainText -Force
+    }
+}
+
+function Initialize-NexusRunnerFolder {
+    <#
+    .SYNOPSIS
+    Prepares the runner's data folder: its own SSH key and the NexusFleet config it runs with.
+
+    .DESCRIPTION
+    The folder is the runner's volume, so the key survives a restart (the hosts trust that key). The config file
+    points NexusFleet at the panel inside the compose network, over plain HTTP that never leaves the machine
+    (Api.AllowUnencryptedHttp), sets the broker as the nodes reach it, and keeps known hosts in the volume.
+
+    Returns the path of the private key and the public key's text.
+
+    .PARAMETER Folder
+    The data folder (the volume, /data in the container).
+
+    .PARAMETER Setting
+    The settings of Get-NexusRunnerSetting.
+
+    .EXAMPLE
+    $key = Initialize-NexusRunnerFolder -Folder /data -Setting $settings
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Folder,
+
+        [Parameter(Mandatory)]
+        [hashtable]$Setting
+    )
+
+    $null = New-Item -Path $Folder -ItemType Directory -Force
+    $keyPath = Join-Path -Path $Folder -ChildPath 'id_ed25519'
+
+    # The key is made once; after that every start reuses it.
+    if (-not (Test-Path -LiteralPath $keyPath)) {
+        $output = & ssh-keygen -q -t ed25519 -N '' -C 'nexusfleet-runner' -f $keyPath 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            throw "ssh-keygen could not make the runner's key: $($output -join ' ')"
+        }
+    }
+
+    # Single quotes in a .psd1 string are written twice.
+    $panelUrl = $Setting.PanelUrl -replace "'", "''"
+    $brokerHost = $Setting.BrokerHost -replace "'", "''"
+    $knownHosts = (Join-Path -Path $Folder -ChildPath 'known_hosts') -replace "'", "''"
+    $config = @"
+@{
+    Api    = @{
+        BaseUrl              = '$panelUrl'
+        AllowUnencryptedHttp = `$true
+    }
+    Broker = @{
+        Host = '$brokerHost'
+        Port = $($Setting.BrokerPort)
+    }
+    Ssh    = @{
+        KnownHostsFile = '$knownHosts'
+    }
+}
+"@
+    $configPath = Join-Path -Path $Folder -ChildPath 'runner.psd1'
+    Set-Content -Path $configPath -Value $config -Encoding utf8
+
+    @{
+        KeyPath    = $keyPath
+        PublicKey  = (Get-Content -LiteralPath "$keyPath.pub" -Raw).Trim()
+        ConfigPath = $configPath
+    }
+}
+
+function Initialize-NexusRunnerState {
+    <#
+    .SYNOPSIS
+    Makes the runner's in-memory state: the jobs, the queue and the job that runs.
+
+    .PARAMETER InternalApiToken
+    The token every caller must send (the control plane's INTERNAL_API_TOKEN).
+
+    .PARAMETER PublicKey
+    The runner's public SSH key, for GET /ssh-key.
+
+    .PARAMETER StartJob
+    A script block that starts one job in the background and returns the background job. The runner passes a block
+    around Start-ThreadJob; the tests pass a fake.
+
+    .EXAMPLE
+    $state = Initialize-NexusRunnerState -InternalApiToken $settings.InternalApiToken -PublicKey $key.PublicKey -StartJob $start
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [Parameter(Mandatory)]
+        [securestring]$InternalApiToken,
+
+        [Parameter(Mandatory)]
+        [string]$PublicKey,
+
+        [Parameter(Mandatory)]
+        [scriptblock]$StartJob
+    )
+
+    @{
+        Token     = $InternalApiToken
+        PublicKey = $PublicKey
+        StartJob  = $StartJob
+        Jobs      = [ordered]@{}
+        Queue     = [System.Collections.Generic.Queue[string]]::new()
+        Running   = $null
+    }
+}
+
+function Test-NexusRunnerAuthorization {
+    <#
+    .SYNOPSIS
+    Is the Authorization header "Bearer <the internal token>"?
+
+    .DESCRIPTION
+    The comparison takes the same time whether the first or the last character differs, so the answer time gives
+    nothing away about the token.
+
+    .PARAMETER Header
+    The request's Authorization header (may be empty).
+
+    .PARAMETER Token
+    The token it must carry.
+
+    .EXAMPLE
+    Test-NexusRunnerAuthorization -Header $request.Headers['Authorization'] -Token $state.Token
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [AllowEmptyString()]
+        [AllowNull()]
+        [string]$Header,
+
+        [Parameter(Mandatory)]
+        [securestring]$Token
+    )
+
+    if (-not $Header -or -not $Header.StartsWith('Bearer ')) {
+        return $false
+    }
+    $given = [Text.Encoding]::UTF8.GetBytes($Header.Substring(7))
+    $expected = [Text.Encoding]::UTF8.GetBytes((ConvertFrom-SecureString -SecureString $Token -AsPlainText))
+    [System.Security.Cryptography.CryptographicOperations]::FixedTimeEquals($given, $expected)
+}
+
+function ConvertTo-NexusRunnerJob {
+    <#
+    .SYNOPSIS
+    Turns the body of POST /jobs into a job, or into the list of what is wrong with it.
+
+    .DESCRIPTION
+    Only the shape is checked here (the fields that must be there, and their types). The rules for a host (a valid
+    name, address, user) are NexusFleet's own: Add-NexusNode applies them, and a host it refuses fails the job with
+    every problem in its error. So there is one set of rules, not a second copy in the runner.
+
+    .PARAMETER Body
+    The request body, parsed from JSON into a hashtable.
+
+    .EXAMPLE
+    $parsed = ConvertTo-NexusRunnerJob -Body $body
+    #>
+    [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '',
+        Justification = 'The API token arrives in a JSON body (plain text by nature); it becomes SecureString at once.')]
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [hashtable]$Body
+    )
+
+    $problems = [System.Collections.Generic.List[string]]::new()
+    foreach ($field in 'address', 'user') {
+        if ($Body[$field] -isnot [string] -or -not $Body[$field].Trim()) {
+            $problems.Add("$field is required (text)")
+        }
+    }
+    $port = 22
+    if ($null -ne $Body['port']) {
+        if ($Body['port'] -isnot [int] -and $Body['port'] -isnot [long]) {
+            $problems.Add('port must be a whole number')
+        }
+        elseif ($Body['port'] -lt 1 -or $Body['port'] -gt 65535) {
+            $problems.Add('port must be 1-65535')
+        }
+        else {
+            $port = [int]$Body['port']
+        }
+    }
+    foreach ($field in 'name', 'location') {
+        if ($null -ne $Body[$field] -and $Body[$field] -isnot [string]) {
+            $problems.Add("$field must be text")
+        }
+    }
+    if ($Body['apiToken'] -isnot [string] -or -not $Body['apiToken'].StartsWith('nxi_')) {
+        $problems.Add('apiToken is required (an nxi_ API token)')
+    }
+    if ($problems.Count -gt 0) {
+        return @{ Job = $null; Problems = @($problems) }
+    }
+
+    $job = [ordered]@{
+        id         = [guid]::NewGuid().ToString('n')
+        state      = 'queued'
+        address    = $Body['address'].Trim()
+        user       = $Body['user'].Trim()
+        port       = $port
+        name       = $Body['name']
+        location   = $Body['location']
+        createdAt  = [DateTime]::UtcNow.ToString('o')
+        startedAt  = $null
+        finishedAt = $null
+        results    = @()
+        log        = @()
+        error      = $null
+    }
+    # The token stays next to the job, never in it: the job is what GET /jobs shows.
+    @{ Job = $job; Secret = (ConvertTo-SecureString -String $Body['apiToken'] -AsPlainText -Force); Problems = @() }
+}
+
+function Invoke-NexusRunnerRequest {
+    <#
+    .SYNOPSIS
+    Answers one HTTP request of the runner's API: returns the status code and the body to send as JSON.
+
+    .DESCRIPTION
+    The routes of docs/panel-integration.md: GET /health (open), GET /ssh-key, POST /jobs, GET /jobs/<id> (all with
+    the internal token). Nothing here touches the network: Start-NexusFleetRunner.ps1 reads the request from the
+    HttpListener and writes this answer back, so the tests can check every route without a server.
+
+    .PARAMETER State
+    The runner's state (Initialize-NexusRunnerState).
+
+    .PARAMETER Method
+    GET or POST.
+
+    .PARAMETER Path
+    The request path, e.g. /jobs/1a2b.
+
+    .PARAMETER Authorization
+    The request's Authorization header.
+
+    .PARAMETER Body
+    The request body as text (JSON), for POST.
+
+    .EXAMPLE
+    $answer = Invoke-NexusRunnerRequest -State $state -Method GET -Path /health
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [Parameter(Mandatory)]
+        [hashtable]$State,
+
+        [Parameter(Mandatory)]
+        [string]$Method,
+
+        [Parameter(Mandatory)]
+        [string]$Path,
+
+        [AllowEmptyString()]
+        [AllowNull()]
+        [string]$Authorization,
+
+        [AllowEmptyString()]
+        [AllowNull()]
+        [string]$Body
+    )
+
+    $Path = $Path.TrimEnd('/')
+    if ($Method -eq 'GET' -and $Path -eq '/health') {
+        return @{ Status = 200; Body = @{ ok = $true } }
+    }
+    if (-not (Test-NexusRunnerAuthorization -Header $Authorization -Token $State.Token)) {
+        return @{ Status = 401; Body = @{ error = 'missing or wrong token' } }
+    }
+
+    if ($Method -eq 'GET' -and $Path -eq '/ssh-key') {
+        return @{ Status = 200; Body = @{ publicKey = $State.PublicKey } }
+    }
+
+    if ($Method -eq 'POST' -and $Path -eq '/jobs') {
+        try {
+            $parsed = $Body | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+        }
+        catch {
+            return @{ Status = 400; Body = @{ error = 'the body is not valid JSON'; problems = @() } }
+        }
+        if ($parsed -isnot [hashtable]) {
+            return @{ Status = 400; Body = @{ error = 'the body must be a JSON object'; problems = @() } }
+        }
+        $request = ConvertTo-NexusRunnerJob -Body $parsed
+        if ($request.Problems.Count -gt 0) {
+            return @{ Status = 400; Body = @{ error = 'the job is not valid'; problems = $request.Problems } }
+        }
+        $id = $request.Job.id
+        $State.Jobs[$id] = @{ Job = $request.Job; Secret = $request.Secret; Background = $null }
+        $State.Queue.Enqueue($id)
+        return @{ Status = 202; Body = @{ id = $id; state = 'queued' } }
+    }
+
+    if ($Method -eq 'GET' -and $Path -match '^/jobs/([0-9a-f]{32})$') {
+        $entry = $State.Jobs[$Matches[1]]
+        if (-not $entry) {
+            return @{ Status = 404; Body = @{ error = 'no such job' } }
+        }
+        return @{ Status = 200; Body = $entry.Job }
+    }
+
+    @{ Status = 404; Body = @{ error = "no route $Method $Path" } }
+}
+
+function Invoke-NexusRunnerQueue {
+    <#
+    .SYNOPSIS
+    Moves the jobs along: collects the result of a finished job, and starts the next one when none runs.
+
+    .DESCRIPTION
+    Start-NexusFleetRunner.ps1 calls this about once a second, between requests. One job runs at a time, the others
+    wait in order. A finished job gets state succeeded (every host succeeded) or failed, its results, its log and its
+    error. The API token of a job is dropped as soon as the job has started: it lives only in the background job.
+
+    .PARAMETER State
+    The runner's state (Initialize-NexusRunnerState).
+
+    .EXAMPLE
+    Invoke-NexusRunnerQueue -State $state
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [hashtable]$State
+    )
+
+    # 1. A running job that is done: take its outcome.
+    if ($State.Running) {
+        $entry = $State.Jobs[$State.Running]
+        $background = $entry.Background
+        if ($background.State -in 'Completed', 'Failed', 'Stopped') {
+            $errors = @()
+            $outcome = Receive-Job -Job $background -ErrorAction SilentlyContinue -ErrorVariable errors |
+                Select-Object -Last 1
+            Remove-Job -Job $background -Force
+
+            $job = $entry.Job
+            $job.finishedAt = [DateTime]::UtcNow.ToString('o')
+            if ($outcome) {
+                $job.results = @($outcome.Results)
+                $job.log = @($outcome.Log)
+                $job.error = $outcome.Error
+            }
+            elseif ($errors.Count -gt 0) {
+                $job.error = "$($errors[0])"
+            }
+            else {
+                $job.error = 'the job ended without a result'
+            }
+            $allSucceeded = $job.results.Count -gt 0 -and -not ($job.results | Where-Object { -not $_.Success })
+            if ($allSucceeded -and -not $job.error) {
+                $job.state = 'succeeded'
+            }
+            else {
+                $job.state = 'failed'
+            }
+            $entry.Background = $null
+            $State.Running = $null
+        }
+    }
+
+    # 2. Nothing runs and a job waits: start it.
+    if (-not $State.Running -and $State.Queue.Count -gt 0) {
+        $id = $State.Queue.Dequeue()
+        $entry = $State.Jobs[$id]
+        $entry.Job.state = 'running'
+        $entry.Job.startedAt = [DateTime]::UtcNow.ToString('o')
+        $entry.Background = & $State.StartJob $entry.Job $entry.Secret
+        $entry.Secret = $null
+        $State.Running = $id
+    }
+}
+
+function Invoke-NexusRunnerInstall {
+    <#
+    .SYNOPSIS
+    The work of one job: connect to the panel with the job's token and run Add-NexusNode for its host.
+
+    .DESCRIPTION
+    Runs in the background job (a thread of the runner). It never throws: a failure comes back as Error, so the job
+    always gets an outcome. Log is the host's log file of this run: the newest run folder under the user folder's
+    logs/, because the runner runs one job at a time. Write-NexusLog has already taken the secrets out of it.
+
+    .PARAMETER Job
+    The job (address, user, port, name, location).
+
+    .PARAMETER ApiToken
+    The job's short-lived nxi_ token.
+
+    .PARAMETER Setting
+    The settings of Get-NexusRunnerSetting (panel URL and the agent's secrets).
+
+    .PARAMETER KeyPath
+    The runner's private SSH key.
+
+    .EXAMPLE
+    Invoke-NexusRunnerInstall -Job $job -ApiToken $token -Setting $settings -KeyPath /data/id_ed25519
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]$Job,
+
+        [Parameter(Mandatory)]
+        [securestring]$ApiToken,
+
+        [Parameter(Mandatory)]
+        [hashtable]$Setting,
+
+        [Parameter(Mandatory)]
+        [string]$KeyPath
+    )
+
+    $outcome = @{ Results = @(); Log = @(); Error = $null }
+    try {
+        Connect-NexusInfra -BaseUrl $Setting.PanelUrl -Token $ApiToken -AllowUnencryptedHttp -Confirm:$false -ErrorAction Stop |
+            Out-Null
+
+        $add = @{
+            Address          = $Job.address
+            User             = $Job.user
+            Port             = $Job.port
+            KeyFile          = $KeyPath
+            RabbitMqUrl      = $Setting.RabbitMqUrl
+            InternalApiToken = $Setting.InternalApiToken
+            Confirm          = $false
+            ErrorAction      = 'Stop'
+        }
+        if ($Job.name) {
+            $add.Name = $Job.name
+        }
+        if ($Job.location) {
+            $add.Location = $Job.location
+        }
+        $outcome.Results = @(Add-NexusNode @add)
+
+        # The log of this run for the host, so the panel can show what happened.
+        $logRoot = Join-Path -Path $env:NEXUSFLEET_HOME -ChildPath 'logs'
+        $run = Get-ChildItem -Path $logRoot -Directory -ErrorAction SilentlyContinue |
+            Sort-Object -Property LastWriteTimeUtc | Select-Object -Last 1
+        $hostName = $outcome.Results[0].Host
+        if ($run -and $hostName) {
+            $hostLog = Join-Path -Path $run.FullName -ChildPath "$hostName.log"
+            if (Test-Path -LiteralPath $hostLog) {
+                $outcome.Log = @(Get-Content -LiteralPath $hostLog)
+            }
+        }
+    }
+    catch {
+        $outcome.Error = "$($_.Exception.Message)"
+    }
+    $outcome
+}

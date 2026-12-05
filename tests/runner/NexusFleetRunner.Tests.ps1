@@ -1,0 +1,279 @@
+# The runner's functions (runner/NexusFleetRunner.ps1), each called directly: the routes without a server, the queue
+# with real thread jobs, and the install with Connect-NexusInfra and Add-NexusNode mocked.
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '',
+    Justification = 'Pester: variables set in BeforeAll/BeforeEach are used in It blocks and mocks; the analyzer does not look across script blocks.')]
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '',
+    Justification = 'Tests: fake tokens made on the spot.')]
+param()
+
+BeforeAll {
+    $null = Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../NexusFleet.psd1') -Force -PassThru
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../../runner/NexusFleetRunner.ps1')
+    $savedUserFolder = $env:NEXUSFLEET_HOME
+    $env:NEXUSFLEET_HOME = Join-Path -Path $TestDrive -ChildPath 'user-folder'
+
+    $internal = 'internal-test-token-1234567890'
+    $environment = @{
+        INTERNAL_API_TOKEN     = $internal
+        NEXUSFLEET_PANEL_URL   = 'http://orchestrator:9200/'
+        NEXUSFLEET_BROKER_HOST = '10.0.0.2'
+        RABBITMQ_USER          = 'agents'
+        RABBITMQ_PASS          = 'p@ss:word'
+    }
+    $validBody = '{"address":"10.0.0.5","user":"fleet","port":2222,"name":"node-a","location":"home","apiToken":"nxi_testtoken"}'
+
+    function Get-TestState {
+        param([scriptblock]$StartJob = { param($Job, $ApiToken) $null = $Job, $ApiToken })
+        Initialize-NexusRunnerState -InternalApiToken (ConvertTo-SecureString -String $internal -AsPlainText -Force) `
+            -PublicKey 'ssh-ed25519 AAAAtest nexusfleet-runner' -StartJob $StartJob
+    }
+}
+
+AfterAll {
+    $env:NEXUSFLEET_HOME = $savedUserFolder
+    Remove-Module -Name NexusFleet -Force -ErrorAction SilentlyContinue
+}
+
+Describe 'Get-NexusRunnerSetting' {
+    It 'names every missing variable at once' {
+        { Get-NexusRunnerSetting -Environment @{ INTERNAL_API_TOKEN = 'x' } } |
+            Should -Throw '*NEXUSFLEET_PANEL_URL, NEXUSFLEET_BROKER_HOST, RABBITMQ_USER, RABBITMQ_PASS*'
+    }
+
+    It 'builds the broker URL the nodes get, with the password encoded, and port 5672 by default' {
+        $settings = Get-NexusRunnerSetting -Environment $environment
+
+        ConvertFrom-SecureString -SecureString $settings.RabbitMqUrl -AsPlainText |
+            Should -Be 'amqp://agents:p%40ss%3Aword@10.0.0.2:5672'
+        $settings.PanelUrl | Should -Be 'http://orchestrator:9200'
+        ConvertFrom-SecureString -SecureString $settings.InternalApiToken -AsPlainText | Should -Be $internal
+    }
+
+    It 'takes BROKER_PORT when it is set' {
+        $settings = Get-NexusRunnerSetting -Environment ($environment + @{ BROKER_PORT = '5673' })
+
+        $settings.BrokerPort | Should -Be 5673
+    }
+}
+
+Describe 'Initialize-NexusRunnerFolder' {
+    It 'makes the key once, and writes a config NexusFleet can read' {
+        Mock ssh-keygen {
+            $path = $args[[array]::IndexOf($args, '-f') + 1]
+            Set-Content -Path $path -Value 'private'
+            Set-Content -Path "$path.pub" -Value 'ssh-ed25519 AAAAnew nexusfleet-runner'
+            $global:LASTEXITCODE = 0
+        }
+        $folder = Join-Path -Path $TestDrive -ChildPath 'data'
+        $settings = Get-NexusRunnerSetting -Environment $environment
+
+        $first = Initialize-NexusRunnerFolder -Folder $folder -Setting $settings
+        $null = Initialize-NexusRunnerFolder -Folder $folder -Setting $settings
+
+        Should -Invoke ssh-keygen -Times 1 -Exactly
+        $first.PublicKey | Should -Be 'ssh-ed25519 AAAAnew nexusfleet-runner'
+        $config = Import-PowerShellDataFile -Path $first.ConfigPath
+        $config.Api.BaseUrl | Should -Be 'http://orchestrator:9200'
+        $config.Api.AllowUnencryptedHttp | Should -BeTrue
+        $config.Broker.Host | Should -Be '10.0.0.2'
+        $config.Ssh.KnownHostsFile | Should -BeLike '*known_hosts'
+    }
+}
+
+Describe 'Test-NexusRunnerAuthorization' {
+    BeforeAll {
+        $token = ConvertTo-SecureString -String $internal -AsPlainText -Force
+    }
+
+    It 'accepts "Bearer <the token>" and nothing else' {
+        Test-NexusRunnerAuthorization -Header "Bearer $internal" -Token $token | Should -BeTrue
+        Test-NexusRunnerAuthorization -Header 'Bearer wrong' -Token $token | Should -BeFalse
+        Test-NexusRunnerAuthorization -Header $internal -Token $token | Should -BeFalse
+        Test-NexusRunnerAuthorization -Header '' -Token $token | Should -BeFalse
+    }
+}
+
+Describe 'ConvertTo-NexusRunnerJob' {
+    It 'keeps the API token next to the job, never in it' {
+        $parsed = ConvertTo-NexusRunnerJob -Body ($validBody | ConvertFrom-Json -AsHashtable)
+
+        $parsed.Problems | Should -BeNullOrEmpty
+        $parsed.Job.state | Should -Be 'queued'
+        $parsed.Job.port | Should -Be 2222
+        ($parsed.Job | ConvertTo-Json) | Should -Not -Match 'nxi_'
+        ConvertFrom-SecureString -SecureString $parsed.Secret -AsPlainText | Should -Be 'nxi_testtoken'
+    }
+
+    It 'lists every problem of a wrong body at once' {
+        $parsed = ConvertTo-NexusRunnerJob -Body @{ address = ''; port = 70000; name = 5; apiToken = 'secret' }
+
+        $parsed.Job | Should -BeNullOrEmpty
+        $parsed.Problems | Should -Contain 'address is required (text)'
+        $parsed.Problems | Should -Contain 'user is required (text)'
+        $parsed.Problems | Should -Contain 'port must be 1-65535'
+        $parsed.Problems | Should -Contain 'name must be text'
+        $parsed.Problems | Should -Contain 'apiToken is required (an nxi_ API token)'
+    }
+
+    It 'uses port 22 when none is given' {
+        (ConvertTo-NexusRunnerJob -Body @{ address = 'h'; user = 'u'; apiToken = 'nxi_x' }).Job.port | Should -Be 22
+    }
+}
+
+Describe 'Invoke-NexusRunnerRequest' {
+    BeforeEach {
+        $state = Get-TestState
+        $auth = "Bearer $internal"
+    }
+
+    It 'answers /health without a token' {
+        (Invoke-NexusRunnerRequest -State $state -Method GET -Path '/health').Status | Should -Be 200
+    }
+
+    It 'refuses every other route without the right token' {
+        (Invoke-NexusRunnerRequest -State $state -Method GET -Path '/ssh-key').Status | Should -Be 401
+        (Invoke-NexusRunnerRequest -State $state -Method GET -Path '/ssh-key' -Authorization 'Bearer x').Status | Should -Be 401
+    }
+
+    It 'gives the public key' {
+        $answer = Invoke-NexusRunnerRequest -State $state -Method GET -Path '/ssh-key' -Authorization $auth
+
+        $answer.Body.publicKey | Should -Be 'ssh-ed25519 AAAAtest nexusfleet-runner'
+    }
+
+    It 'queues a valid job and shows it without its token' {
+        $created = Invoke-NexusRunnerRequest -State $state -Method POST -Path '/jobs' -Authorization $auth -Body $validBody
+        $shown = Invoke-NexusRunnerRequest -State $state -Method GET -Path "/jobs/$($created.Body.id)" -Authorization $auth
+
+        $created.Status | Should -Be 202
+        $state.Queue.Count | Should -Be 1
+        $shown.Status | Should -Be 200
+        $shown.Body.address | Should -Be '10.0.0.5'
+        ($shown.Body | ConvertTo-Json -Depth 8) | Should -Not -Match 'nxi_'
+    }
+
+    It 'answers 400 with the problems for a wrong job, and for a body that is not JSON' {
+        $wrong = Invoke-NexusRunnerRequest -State $state -Method POST -Path '/jobs' -Authorization $auth -Body '{"address":"h"}'
+        $broken = Invoke-NexusRunnerRequest -State $state -Method POST -Path '/jobs' -Authorization $auth -Body '{not json'
+        $list = Invoke-NexusRunnerRequest -State $state -Method POST -Path '/jobs' -Authorization $auth -Body '[1]'
+
+        $wrong.Status | Should -Be 400
+        $wrong.Body.problems | Should -Contain 'user is required (text)'
+        $broken.Status | Should -Be 400
+        $list.Status | Should -Be 400
+        $state.Queue.Count | Should -Be 0
+    }
+
+    It 'answers 404 for an unknown job and an unknown route' {
+        (Invoke-NexusRunnerRequest -State $state -Method GET -Path "/jobs/$('0' * 32)" -Authorization $auth).Status |
+            Should -Be 404
+        (Invoke-NexusRunnerRequest -State $state -Method DELETE -Path '/jobs' -Authorization $auth).Status | Should -Be 404
+    }
+}
+
+Describe 'Invoke-NexusRunnerQueue' {
+    It 'runs one job at a time, in order, and drops the token once the job has started' {
+        $started = [System.Collections.Generic.List[string]]::new()
+        $state = Get-TestState -StartJob {
+            param($Job, $ApiToken)
+            $null = $ApiToken
+            $started.Add($Job.id)
+            Start-ThreadJob -ScriptBlock { @{ Results = @([pscustomobject]@{ Host = 'node-a'; Success = $true }); Log = @('line'); Error = $null } }
+        }.GetNewClosure()
+        $first = (Invoke-NexusRunnerRequest -State $state -Method POST -Path '/jobs' -Authorization "Bearer $internal" -Body $validBody).Body.id
+        $second = (Invoke-NexusRunnerRequest -State $state -Method POST -Path '/jobs' -Authorization "Bearer $internal" -Body $validBody).Body.id
+
+        Invoke-NexusRunnerQueue -State $state
+
+        $started | Should -Be @($first)
+        $state.Jobs[$first].Job.state | Should -Be 'running'
+        $state.Jobs[$first].Secret | Should -BeNullOrEmpty
+        $state.Jobs[$second].Job.state | Should -Be 'queued'
+
+        $null = Wait-Job -Job $state.Jobs[$first].Background -Timeout 30
+        Invoke-NexusRunnerQueue -State $state
+
+        $state.Jobs[$first].Job.state | Should -Be 'succeeded'
+        $state.Jobs[$first].Job.log | Should -Be @('line')
+        $state.Jobs[$first].Job.finishedAt | Should -Not -BeNullOrEmpty
+        $state.Jobs[$second].Job.state | Should -Be 'running'
+        $null = Wait-Job -Job $state.Jobs[$second].Background -Timeout 30
+        Invoke-NexusRunnerQueue -State $state
+    }
+
+    It 'marks a job failed when a host failed, and keeps the error' {
+        $state = Get-TestState -StartJob {
+            param($Job, $ApiToken)
+            $null = $Job, $ApiToken
+            Start-ThreadJob -ScriptBlock { @{ Results = @([pscustomobject]@{ Host = 'node-a'; Success = $false }); Log = @(); Error = 'Fix: open port 22' } }
+        }
+        $id = (Invoke-NexusRunnerRequest -State $state -Method POST -Path '/jobs' -Authorization "Bearer $internal" -Body $validBody).Body.id
+
+        Invoke-NexusRunnerQueue -State $state
+        $null = Wait-Job -Job $state.Jobs[$id].Background -Timeout 30
+        Invoke-NexusRunnerQueue -State $state
+
+        $state.Jobs[$id].Job.state | Should -Be 'failed'
+        $state.Jobs[$id].Job.error | Should -Be 'Fix: open port 22'
+        $state.Running | Should -BeNullOrEmpty
+    }
+
+    It 'marks a job failed when its thread gave no result' {
+        $state = Get-TestState -StartJob {
+            param($Job, $ApiToken)
+            $null = $Job, $ApiToken
+            Start-ThreadJob -ScriptBlock { $null = 1 }
+        }
+        $id = (Invoke-NexusRunnerRequest -State $state -Method POST -Path '/jobs' -Authorization "Bearer $internal" -Body $validBody).Body.id
+
+        Invoke-NexusRunnerQueue -State $state
+        $null = Wait-Job -Job $state.Jobs[$id].Background -Timeout 30
+        Invoke-NexusRunnerQueue -State $state
+
+        $state.Jobs[$id].Job.state | Should -Be 'failed'
+        $state.Jobs[$id].Job.error | Should -Be 'the job ended without a result'
+    }
+}
+
+Describe 'Invoke-NexusRunnerInstall' {
+    BeforeAll {
+        $settings = Get-NexusRunnerSetting -Environment $environment
+        $token = ConvertTo-SecureString -String 'nxi_testtoken' -AsPlainText -Force
+        $job = (ConvertTo-NexusRunnerJob -Body ($validBody | ConvertFrom-Json -AsHashtable)).Job
+        # A real file: Add-NexusNode checks that -KeyFile exists, and its mock keeps that check.
+        $keyPath = Join-Path -Path $TestDrive -ChildPath 'id_ed25519'
+        Set-Content -Path $keyPath -Value 'not a real key'
+    }
+
+    It 'connects with the job token, runs Add-NexusNode with the runner key and the agent secrets, and returns the host log' {
+        Mock Connect-NexusInfra { }
+        Mock Add-NexusNode { [pscustomobject]@{ Host = 'node-a'; Success = $true } }
+        $runFolder = Join-Path -Path $env:NEXUSFLEET_HOME -ChildPath 'logs/run-1'
+        $null = New-Item -Path $runFolder -ItemType Directory -Force
+        Set-Content -Path (Join-Path -Path $runFolder -ChildPath 'node-a.log') -Value 'step=Docker applied'
+
+        $outcome = Invoke-NexusRunnerInstall -Job $job -ApiToken $token -Setting $settings -KeyPath $keyPath
+
+        $outcome.Error | Should -BeNullOrEmpty
+        $outcome.Results[0].Host | Should -Be 'node-a'
+        $outcome.Log | Should -Be @('step=Docker applied')
+        Should -Invoke Connect-NexusInfra -Times 1 -Exactly -ParameterFilter {
+            $BaseUrl -eq 'http://orchestrator:9200' -and $AllowUnencryptedHttp -and
+            (ConvertFrom-SecureString -SecureString $Token -AsPlainText) -eq 'nxi_testtoken'
+        }
+        Should -Invoke Add-NexusNode -Times 1 -Exactly -ParameterFilter {
+            $Address -eq '10.0.0.5' -and $User -eq 'fleet' -and $Port -eq 2222 -and $Name -eq 'node-a' -and
+            $Location -eq 'home' -and $KeyFile -eq $keyPath -and $null -ne $RabbitMqUrl -and $null -ne $InternalApiToken
+        }
+    }
+
+    It 'never throws: a failure comes back as the error' {
+        Mock Connect-NexusInfra { throw 'The token was refused (401).' }
+        Mock Add-NexusNode { }
+
+        $outcome = Invoke-NexusRunnerInstall -Job $job -ApiToken $token -Setting $settings -KeyPath $keyPath
+
+        $outcome.Error | Should -Be 'The token was refused (401).'
+        Should -Invoke Add-NexusNode -Times 0 -Exactly
+    }
+}
