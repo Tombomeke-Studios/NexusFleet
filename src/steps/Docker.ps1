@@ -9,6 +9,12 @@ Register-NexusStep -Name 'Docker' -Order 10 -Description 'Docker Engine installe
     param($Context)
     $package = ConvertTo-NexusShellArgument -Value $Context.Config.Docker.Package
     $lockTimeout = $Context.Config.Docker.AptLockTimeoutSeconds
+    # Say in the log why this step may wait: on a fresh VM unattended-upgrades often holds the apt lock for minutes.
+    if ($Context.RunContext) {
+        Write-NexusLog -Context $Context.RunContext -HostName $Context.HostInfo.Name -Step 'Docker' -Message (
+            "installing $($Context.Config.Docker.Package) with apt; waits up to $lockTimeout s when another apt " +
+            'process (often unattended-upgrades on a fresh VM) holds the lock')
+    }
     # Ubuntu's own package: no extra apt repository or key to trust. DEBIAN_FRONTEND keeps apt from asking
     # questions; the lock time-out waits for unattended-upgrades, which often runs on a fresh VM.
     # Hosts without systemd (a container, WSL) have no service manager for Docker: Ubuntu's package ships no init
