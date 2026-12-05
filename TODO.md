@@ -136,7 +136,7 @@ Portainer connector, nothing changes for NexusInfra: existing tests and the CI d
 - [ ] **[Tom]** Confirm K17 (what a `NexusFleet.PlatformNode` carries, and that the connector adds its own problems), a proposal in `docs/ontwerpkeuzes.md`
 - [x] `Connect-NexusFleet -Platform` with `Connect-NexusInfra` as its short form; `GetServers` and `InvokeServerAction` for the server cmdlets (#178)
 - [ ] **[Tom]** Confirm K18 (`-Platform` must be the config's platform, `NexusFleet.PlatformMismatch`), a proposal in `docs/ontwerpkeuzes.md`
-- [ ] The Broker and AgentLink preflight checks come from the NexusInfra connector (`GetHostChecks`) (#179)
+- [x] The Broker and AgentLink preflight checks come from the NexusInfra connector (`GetHostChecks`) (#179)
 - [ ] Portainer connector: operations, steps (agent container, register environment, verify up), tests, a lab for the integration test (#180)
 - [ ] A test that no cmdlet prompts when every parameter is given, so other tools can call NexusFleet (#181)
 - [ ] `docs/connectors.md` complete with both connectors, and `docs/uitleg/connectoren.md` (#182)
