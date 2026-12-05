@@ -29,7 +29,7 @@ runs:
             }
         }
         if (Test-Path -Path ./logs) { Copy-Item -Path ./logs -Destination ./TestResults/nexusfleet-logs -Recurse -Force }
-        # Since K18 the run logs go to logs/ in the user folder (ubuntu: ~/.config/nexusfleet); ./logs for older runs.
+        # Since K19 the run logs go to logs/ in the user folder (ubuntu: ~/.config/nexusfleet); ./logs for older runs.
         $userLogs = Join-Path -Path $HOME -ChildPath '.config/nexusfleet/logs'
         if (Test-Path -Path $userLogs) { Copy-Item -Path $userLogs -Destination ./TestResults/nexusfleet-user-logs -Recurse -Force }
         exit 0

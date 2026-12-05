@@ -19,6 +19,10 @@ function Invoke-NexusPlatformOperation {
     .PARAMETER Config
     The NexusFleet config (Get-NexusConfig). Its key Platform chooses the connector; the operation gets it as Config.
 
+    .PARAMETER Platform
+    The platform whose connector to use, instead of the config's Platform. Only for Connect-NexusFleet, which checks
+    that the two agree.
+
     .PARAMETER Context
     The operation's own values, e.g. @{ Session = $session; Id = 'node-web01' }. Not changed.
 
@@ -38,10 +42,16 @@ function Invoke-NexusPlatformOperation {
         [Parameter(Mandatory)]
         [hashtable]$Config,
 
+        [ValidateNotNullOrEmpty()]
+        [string]$Platform,
+
         [hashtable]$Context = @{}
     )
 
-    $connector = Get-NexusConnector -Name $Config.Platform
+    if (-not $Platform) {
+        $Platform = $Config.Platform
+    }
+    $connector = Get-NexusConnector -Name $Platform
     $operation = $connector.Operation[$Name]
     if (-not $operation) {
         $exception = [System.NotSupportedException]::new(

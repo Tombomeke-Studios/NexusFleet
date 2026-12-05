@@ -13,8 +13,9 @@ connector, not by changing the engine.
 
 **Built so far:** the connector registry (`Register-NexusConnector`, `Get-NexusConnector`), steps per platform
 (`Register-NexusStep -Connector`, `Get-NexusStep -Connector`), the config key `Platform`, and the platform operations
-`GetNodes` and `RemoveNode` (`Register-NexusConnector -Operation`, `Invoke-NexusPlatformOperation`), which status,
-drift and removal use. The other operations follow.
+`Connect`, `GetNodes`, `RemoveNode`, `GetServers` and `InvokeServerAction` (`Register-NexusConnector -Operation`,
+`Invoke-NexusPlatformOperation`), which `Connect-NexusFleet`, status, drift, removal and the server cmdlets use.
+`GetHostChecks` follows.
 
 A folder `src/connectors/<Name>/` with:
 
@@ -34,11 +35,11 @@ operation's own values. An operation talks to the platform's API; it never uses 
 
 | Operation | Gets | Returns | Used by |
 |---|---|---|---|
-| `Connect` | `BaseUrl`, `Token`, `Config` | `User`, `Role`, `Features`; throws a clear error when the token may not manage nodes | `Connect-NexusFleet` |
+| `Connect` | `Api` (the `Invoke-NexusApi` splat: `BaseUrl`, `Token`, time-out, retries, `AllowUnencryptedHttp`), `Config` | an object with `User`, `Role`, `Features`; throws a clear error when the token may not manage nodes | `Connect-NexusFleet` |
 | `GetNodes` | `Session`, `Config` | `NexusFleet.PlatformNode` objects (below) | status, drift, removal, `VerifyHealthy`-like steps |
-| `RemoveNode` | `Session`, `Config`, `Id` | `Removed` or `Absent`; throws `NexusFleet.NodeInUse` when the platform refuses (for example: servers still run on it) | `Remove-NexusNode` |
-| `GetServers` | `Session`, `Config`, filters | `NexusFleet.Server` objects | `Get-NexusServer` |
-| `InvokeServerAction` | `Session`, `Config`, `Action`, `Ids` | one `NexusFleet.ActionResult` per id | `Invoke-NexusFleetAction` |
+| `RemoveNode` | `Session`, `Config`, `Id` | `Removed`; throws `NexusFleet.NodeInUse` when the platform refuses (for example: servers still run on it) | `Remove-NexusNode` |
+| `GetServers` | `Session`, `Config`, the filters `Node`, `Status`, `Name` (each may be empty) | `NexusFleet.Server` objects (`Id`, `Name`, `Status`, `Node`, `Type`) | `Get-NexusServer` |
+| `InvokeServerAction` | `Session`, `Config`, `Action` (`start`, `stop`, `restart`, `kill`), `Ids` | one answer per id: `Id`, `Name`, `Success`, `Status`, `Error`; never throws for one server or one failed request | `Invoke-NexusFleetAction`, which makes the `NexusFleet.ActionResult`s and handles `-WhatIf` |
 | `GetHostChecks` | `Config`, the host | extra preflight checks: name, a shell test that prints `yes` or `no`, the message and the fix | `Test-NexusHost` |
 
 An operation the platform does not have is left out. The engine runs an operation with
@@ -56,6 +57,14 @@ Register-NexusConnector -Name 'NexusInfra' -ConfigSection 'Api', 'Agent' -Operat
     RemoveNode = { param([hashtable]$Context) ... }   # $Context.Id; 'Removed', or throws NexusFleet.NodeInUse
 }
 ```
+
+### Connecting: `Connect-NexusFleet`
+
+`Connect-NexusFleet -Platform <Name>` runs the connector's `Connect` and keeps the session, with its `Platform`, for
+the rest of the PowerShell session. `-Platform` must be the platform the config chooses (the key `Platform`), because
+every cmdlet after it uses the config's connector: another one stops with `NexusFleet.PlatformMismatch` before
+anything is sent (K18, a proposal). `Connect-NexusInfra` is the short form: `Connect-NexusFleet -Platform NexusInfra`
+with the same parameters.
 
 ### `NexusFleet.PlatformNode`
 
@@ -113,5 +122,5 @@ can only register an environment whose agent already answers.
 
 | Name | Platform | Status |
 |---|---|---|
-| `NexusInfra` | [NexusInfra](https://github.com/Tombomeke-Studios/NexusInfra) | `src/connectors/NexusInfra/`: registered, with its four steps and the operations `GetNodes` (`GET /nodes`) and `RemoveNode` (`DELETE /nodes/<id>`, `409` = `NexusFleet.NodeInUse`); its steps `RegisterNode`, `VerifyHealthy` and `AgentReachable` call its API directly, which is fine inside a connector; the other operations follow |
+| `NexusInfra` | [NexusInfra](https://github.com/Tombomeke-Studios/NexusInfra) | `src/connectors/NexusInfra/`: registered, with its four steps and the operations `GetNodes` (`GET /nodes`) `RemoveNode` (`DELETE /nodes/<id>`, `409` = `NexusFleet.NodeInUse`), `Connect` (`GET /me`, `GET /users`, `GET /config`), `GetServers` (`GET /deployments`) and `InvokeServerAction` (`POST /deployments/bulk`); its steps `RegisterNode`, `VerifyHealthy` and `AgentReachable` call its API directly, which is fine inside a connector; the other operations follow |
 | `Portainer` | [Portainer CE](https://www.portainer.io/) | planned, as the proof that the contract fits a second platform |

@@ -488,9 +488,28 @@ Format per keuze:
   NexusInfra (`RegisterNode`, `VerifyHealthy`, `AgentReachable`) blijven de API van NexusInfra zelf aanroepen: ze
   zitten in de connector, dus daar mag dat.
 
+### K18 — `Connect-NexusFleet -Platform` moet het platform van de config zijn (#178)
+
+- **Vraag:** `Connect-NexusFleet` krijgt `-Platform`. Maar elke cmdlet daarna (`Install-NexusNode`,
+  `Get-NexusFleetStatus`, ...) kiest zijn connector uit de config (`Platform`). Wat als die twee verschillen?
+- **Opties:**
+  1. de sessie bepaalt het platform: elke cmdlet leest het platform uit de sessie in plaats van uit de config;
+  2. `-Platform` moet gelijk zijn aan `Platform` in de config; anders stopt `Connect-NexusFleet` met
+     `NexusFleet.PlatformMismatch`, nog voor er iets verstuurd is. Zonder `-Platform` geldt de config.
+- **Keuze (voorstel van Claude Code, door Tom te bevestigen):** optie 2. De config blijft de enige plek die het
+  platform kiest, zoals voor elke andere waarde. De sessie onthoudt het platform wel (`Platform`), zodat je ziet waarmee
+  je verbonden bent. `Connect-NexusInfra` blijft bestaan als verkorte vorm (`Connect-NexusFleet -Platform NexusInfra`,
+  met dezelfde parameters), zodat geen script of document breekt.
+- **Verworpen:** optie 1: dan zouden sessie en config elk een deel van de keuze maken (de stappen komen uit de config,
+  de verbinding uit de sessie), en moet elke cmdlet het platform uit twee plaatsen halen. Een verschil tussen de twee
+  zou pas halverwege een installatie opvallen.
+- **Gevolg:** van platform wisselen is: `Platform` in `config/nexusinfra.local.psd1` aanpassen, en dan
+  `Connect-NexusFleet`. Wie de config achteraf verandert zonder opnieuw te verbinden, krijgt de fouten van het nieuwe
+  platform met de sessie van het oude; dat wordt niet apart gecontroleerd.
+
 ## Keuzes na de eerste demo op de lab-VM's (fase 4f)
 
-### K18 — Waar config, inventaris, logs en geheimen staan (#189)
+### K19 — Waar config, inventaris, logs en geheimen staan (#189)
 
 - **Vraag:** de eigen bestanden van de gebruiker (`config/nexusinfra.local.psd1`, `config/inventory.json`, `logs/`)
   staan vandaag in de clone van de repository. Zodra NexusFleet uit de PowerShell Gallery komt, is er geen clone:
@@ -508,15 +527,15 @@ Format per keuze:
     (`NEXUSFLEET_CONFIG`, het node-lab) wint van alles.
   - **Logs:** `Log.Directory = ''` betekent nu `logs/` in de gebruikersmap, niet meer in de map waar je het commando
     start. Een eigen pad blijft mogelijk. CI haalt de logs daar op (`collect-lab-logs`).
-  - **Geheimen:** `secrets/` in dezelfde map, zie K19.
-  - **Inventaris:** `inventory.json` in dezelfde map, voor hosts die `Add-NexusNode` toevoegt (K20).
+  - **Geheimen:** `secrets/` in dezelfde map, zie K20.
+  - **Inventaris:** `inventory.json` in dezelfde map, voor hosts die `Add-NexusNode` toevoegt (K21).
 - **Verworpen:** optie 1 en 2, om de redenen hierboven. Ook verworpen: de gebruikersmap boven het lokale bestand
   laten winnen. Dan zou een adres dat `Connect-NexusInfra` onthoudt stil een bestand overschrijven dat Tom zelf
   schreef.
 - **Gevolg:** wie vroeger `logs/` in de repository opende, vindt ze nu in de gebruikersmap. Een bestand in de
   repository dat een waarde zet, wint van wat `Connect-NexusInfra` onthoudt; `Connect-NexusInfra` zegt dat dan.
 
-### K19 — Geheimen bewaren zonder kluis (#190)
+### K20 — Geheimen bewaren zonder kluis (#190)
 
 - **Vraag:** bij de demo van 4 december waren voor het bewaren van drie geheimen twee extra modules, een kluis en
   een kluiswachtwoord nodig dat elke sessie terugkwam (F5). Kan het eenvoudiger, zonder een geheim ooit als leesbare

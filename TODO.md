@@ -79,8 +79,8 @@ VM as a node in at most three commands, without writing a file or opening NexusI
 a group starts. One group = one branch, in this order.
 
 ### `feature/config-and-secrets`
-- [x] Decide (K-keuze) where config, inventory, logs and secrets live outside the repository clone (#189) — K18: the user folder
-- [x] Store secrets without SecretManagement (DPAPI on Windows; a deliberate choice for Linux/macOS); SecretManagement stays optional (#190) — K19
+- [x] Decide (K-keuze) where config, inventory, logs and secrets live outside the repository clone (#189) — K19: the user folder
+- [x] Store secrets without SecretManagement (DPAPI on Windows; a deliberate choice for Linux/macOS); SecretManagement stays optional (#190) — K20
 - [x] Validate the broker URL before anything runs on a host (scheme, user, password, no `<` `>`, host matches `Broker.Host`) (#191)
 - [x] `Set-NexusAgentSecret`: asks user, password and `INTERNAL_API_TOKEN` separately and builds the broker URL itself (#192)
 
@@ -134,7 +134,8 @@ Portainer connector, nothing changes for NexusInfra: existing tests and the CI d
 - [x] Connector registry (`Register-NexusConnector`, `Get-NexusConnector`), config key `Platform`, steps with `-Connector`; the NexusInfra steps move to `src/connectors/NexusInfra/` (#176)
 - [x] Platform operations `GetNodes` and `RemoveNode` (`NexusFleet.PlatformNode`); status, drift and removal use them. `VerifyHealthy`, `RegisterNode` and `AgentReachable` are NexusInfra's own steps and keep calling its API directly (#177)
 - [ ] **[Tom]** Confirm K17 (what a `NexusFleet.PlatformNode` carries, and that the connector adds its own problems), a proposal in `docs/ontwerpkeuzes.md`
-- [ ] `Connect-NexusFleet -Platform` with `Connect-NexusInfra` as its short form; `GetServers` and `InvokeServerAction` for the server cmdlets (#178)
+- [x] `Connect-NexusFleet -Platform` with `Connect-NexusInfra` as its short form; `GetServers` and `InvokeServerAction` for the server cmdlets (#178)
+- [ ] **[Tom]** Confirm K18 (`-Platform` must be the config's platform, `NexusFleet.PlatformMismatch`), a proposal in `docs/ontwerpkeuzes.md`
 - [ ] The Broker and AgentLink preflight checks come from the NexusInfra connector (`GetHostChecks`) (#179)
 - [ ] Portainer connector: operations, steps (agent container, register environment, verify up), tests, a lab for the integration test (#180)
 - [ ] A test that no cmdlet prompts when every parameter is given, so other tools can call NexusFleet (#181)

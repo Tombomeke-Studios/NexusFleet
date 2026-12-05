@@ -24,7 +24,7 @@ Only two internal functions know where a stored secret lives: `Get-NexusStoredTo
 
 On Windows a secret stored earlier with SecretManagement is still found when there is no file. `Secrets.Store =
 'SecretManagement'` uses a vault on Windows too; `'File'` on Linux or macOS is refused
-(`NexusFleet.SecretFileUnsupported`). The decision and the rejected options: K19 in
+(`NexusFleet.SecretFileUnsupported`). The decision and the rejected options: K20 in
 [ontwerpkeuzes.md](ontwerpkeuzes.md) (Dutch).
 
 To set up a vault on Linux or macOS:

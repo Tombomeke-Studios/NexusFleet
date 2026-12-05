@@ -19,7 +19,7 @@ function Set-NexusAgentSecret {
     of an example, a user and a password) before anything is stored.
 
     Only what is not given as a parameter is asked. With all three parameters it never asks anything, so scripts and
-    other tools can call it. The secrets are stored where Secrets.Store in the config says (K19): on Windows in a file
+    other tools can call it. The secrets are stored where Secrets.Store in the config says (K20): on Windows in a file
     in your user folder that only your Windows account can decrypt (DPAPI), on Linux and macOS with SecretManagement.
     They never appear in the output or in a log. -WhatIf checks everything and stores nothing.
 

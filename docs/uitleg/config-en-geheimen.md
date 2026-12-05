@@ -27,7 +27,7 @@ server gebeurt.
 | `src/public/Install-NexusNode.ps1` | Roept `Assert-NexusBrokerUrl` aan vóór de lus over de hosts |
 | `config/nexusinfra.psd1` | Nieuwe sectie `Secrets` met `Store = 'Auto'` |
 | `tests/utils/*.Tests.ps1`, `tests/public/Set-NexusAgentSecret.Tests.ps1` | De tests van alles hierboven |
-| `docs/ontwerpkeuzes.md` | K18 (waar alles staat) en K19 (geheimen zonder kluis) |
+| `docs/ontwerpkeuzes.md` | K19 (waar alles staat) en K20 (geheimen zonder kluis) |
 
 ## 3. Hoe het werkt
 
@@ -108,12 +108,12 @@ hosts. Een fout stopt de run dus voordat er een host aangeraakt wordt.
 ## 4. Waarom zo
 
 - **Een gebruikersmap, geen modulemap.** Een module uit de Gallery wordt bij een update vervangen; de map waar je het
-  commando start, verschilt elke keer. Tools als `git` en `gh` doen het ook zo (K18).
+  commando start, verschilt elke keer. Tools als `git` en `gh` doen het ook zo (K19).
 - **Het lokale bestand wint van de gebruikersmap.** Anders zou een adres dat NexusFleet onthoudt stil een bestand
   overschrijven dat je zelf schreef.
 - **DPAPI op Windows, geen bestand op Linux/macOS.** Op Linux en macOS versleutelt `Export-Clixml` een `SecureString`
   niet. Een "beveiligd" bestand met rechten `600` is nog altijd een leesbaar geheim op schijf (ook in back-ups).
-  Daarom weigert NexusFleet daar en gebruikt het SecretManagement (K19).
+  Daarom weigert NexusFleet daar en gebruikt het SecretManagement (K20).
 - **Twee functies die weten waar een geheim staat.** De rest van de module vraagt een geheim op naam. Een andere
   opslag kiezen is daardoor één wijziging op één plek.
 - **De URL zelf bouwen.** Tom typte bij de demo de `<` en `>` van een voorbeeld mee in de URL (F6). Wie de delen

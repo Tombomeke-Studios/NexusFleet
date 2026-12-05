@@ -11,7 +11,7 @@ function Initialize-NexusRunContext {
 
     .PARAMETER LogRoot
     The folder that holds one subfolder per run (config Log.Directory). Empty or not given: logs/ in the user folder
-    (Get-NexusUserFolder, K18). It is created when it does not exist yet.
+    (Get-NexusUserFolder, K19). It is created when it does not exist yet.
 
     .PARAMETER KeepRuns
     How many run folders to keep in the log root, this run included (config Log.KeepRuns). Older ones are removed.
@@ -41,7 +41,7 @@ function Initialize-NexusRunContext {
     )
 
     # Empty (the default of Log.Directory) means logs/ in the user folder, so the logs do not depend on the folder you
-    # run NexusFleet from (K18).
+    # run NexusFleet from (K19).
     if ([string]::IsNullOrWhiteSpace($LogRoot)) {
         $LogRoot = Join-Path -Path (Get-NexusUserFolder) -ChildPath 'logs'
     }

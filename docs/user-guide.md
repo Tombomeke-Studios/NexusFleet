@@ -7,6 +7,7 @@ reference is in its help: `Get-Help <cmdlet> -Full`, and the overview is in `Get
 - [Before you start](#before-you-start)
 - [Install the module](#install-the-module)
 - [Connect-NexusInfra](#connect-nexusinfra)
+- [Connect-NexusFleet](#connect-nexusfleet)
 - [Import-NexusInventory](#import-nexusinventory)
 - [Test-NexusHost](#test-nexushost)
 - [Install-NexusNode](#install-nexusnode)
@@ -154,6 +155,19 @@ Where the secrets go depends on `Secrets.Store` ([configuration.md](configuratio
 on Windows a file in your user folder that only your Windows account can decrypt, on Linux and macOS SecretManagement.
 `Install-NexusNode` reads them from there. The broker URL is checked before any host is touched: no `<` or `>` of an
 example, a user and a password, `amqp://` or `amqps://` (`NexusFleet.BrokerUrlInvalid` otherwise).
+## Connect-NexusFleet
+
+The general form of `Connect-NexusInfra`, for any platform NexusFleet has a connector for
+([connectors.md](connectors.md)). `Connect-NexusInfra` is exactly `Connect-NexusFleet -Platform NexusInfra`.
+
+```powershell
+Connect-NexusFleet -Platform NexusInfra -Token (Read-Host -AsSecureString 'API token') -Save
+```
+
+The platform's own check of the token runs (for NexusInfra the one above), and the connection remembers the
+platform. `-Platform` must be the platform the config chooses (the key `Platform`), because every cmdlet after it
+uses that platform's connector: another one stops with `NexusFleet.PlatformMismatch`. Without `-Platform`, the
+config's platform is used.
 
 ## Import-NexusInventory
 
