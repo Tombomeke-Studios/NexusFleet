@@ -1,6 +1,7 @@
 # User guide
 
-This guide takes you from a fresh admin machine to a fleet of healthy NexusInfra nodes. Each cmdlet's full
+This guide takes you from a fresh admin machine to a fleet of healthy NexusInfra nodes. For a first node with the
+guided setup, [getting started](getting-started.md) is shorter. Each cmdlet's full
 reference is in its help: `Get-Help <cmdlet> -Full`, and the overview is in `Get-Help about_NexusFleet`.
 
 - [What NexusFleet does](#what-nexusfleet-does)
@@ -49,9 +50,8 @@ inventory.json ─► Import-NexusInventory ─► Test-NexusHost ─► Install
 
 - PowerShell 7.6 or later (`pwsh`).
 - The OpenSSH client (`ssh`), with a key the hosts accept.
-- On Windows nothing else: secrets are stored in your user folder, encrypted for your Windows account.
-- On Linux and macOS, to store secrets: SecretManagement and a vault (there a file would not be encrypted; without a
-  vault, pass the secrets on every run).
+- To store secrets: SecretManagement and a vault (the default store, `Secrets.Store`; storing without a vault is
+  still an open choice, K20). Without one, pass the secrets on every run, or let the cmdlets ask for them.
 
   ```powershell
   Install-Module Microsoft.PowerShell.SecretManagement, Microsoft.PowerShell.SecretStore -Scope CurrentUser
