@@ -119,7 +119,7 @@ Tom, 2026-12-05: the panel's "Add node" button runs NexusFleet, as the demo of r
 - [ ] `lab/demo/README.md` section 2: Bridged network, 1 vCPU per node on Hyper-V, a snapshot `fresh` before the first run, `node-broken` as a closed port
 
 ### Later, after agreement
-- [x] A log line when a step starts (`applying: <description>`), and the Docker step says it may wait for the apt lock (F10)
+- [x] A log line when a step starts (`applying: <description>`), and the Docker step says it may wait for the apt lock (F10) (#211)
 - [ ] Progress per step per host in the terminal
 - [ ] A time-out per host for the whole installation
 - [ ] `Get-NexusFleetConfig` / `Set-NexusFleetConfig` and inventory cmdlets (e.g. remove a host from the user inventory, K21)
