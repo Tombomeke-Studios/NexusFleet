@@ -19,6 +19,7 @@ and the demo prove that the module works. The results and decisions are in
 |---|---|---|
 | **Node lab** | A NexusInfra control plane and three fresh Ubuntu hosts in Docker, on your machine. The integration tests run here, locally and in CI | [node-lab/](node-lab/README.md) |
 | **Control planes** | The NexusInfra versions CI tests against (`control-planes.json`): a published version (`version`), or a branch built from source (`nexusinfra-ref`). One entry per control plane; every lab job in `integration.yml` runs once per entry | [control-planes.json](control-planes.json) |
+| **Lab VMs** | A VirtualBox template and linked clones of it, for the demo on real VMs | [vm-template/](vm-template/README.md) |
 | **Demo** | The whole flow on an inventory, timed per phase, with the three MVP criteria checked. Also: what real lab VMs need | [demo/](demo/README.md) |
 
 ```powershell
