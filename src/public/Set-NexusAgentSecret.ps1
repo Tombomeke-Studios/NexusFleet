@@ -107,12 +107,13 @@ function Set-NexusAgentSecret {
     }
 
     # The URL, with user and password encoded: a password with @, : or / would otherwise break it in two.
-    $password = [System.Net.NetworkCredential]::new('', $BrokerPassword).Password
-    $hostPart = if ($brokerHost -match ':') { "[$brokerHost]" } else { $brokerHost }
-    $url = 'amqp://{0}:{1}@{2}:{3}' -f [uri]::EscapeDataString($BrokerUser), [uri]::EscapeDataString($password), $hostPart, $brokerPort
-    # NetworkCredential turns the text into a SecureString (the reverse of .Password above).
-    $secureUrl = [System.Net.NetworkCredential]::new('', $url).SecurePassword
+    $secureUrl = ConvertTo-NexusBrokerUrl -User $BrokerUser -Password $BrokerPassword -BrokerHost $brokerHost -Port $brokerPort
     Assert-NexusBrokerUrl -Url $secureUrl -ExpectedHost $brokerHost
+
+    # The plain texts are only used so the log can redact them.
+    $password = [System.Net.NetworkCredential]::new('', $BrokerPassword).Password
+    $url = [System.Net.NetworkCredential]::new('', $secureUrl).Password
+    $hostPart = if ($brokerHost -match ':') { "[$brokerHost]" } else { $brokerHost }
 
     $store = Get-NexusSecretStore -Store $config.Secrets.Store
     $plainToken = [System.Net.NetworkCredential]::new('', $InternalApiToken).Password
