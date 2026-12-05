@@ -5,7 +5,7 @@ function Invoke-NexusHostCommand {
 
     .DESCRIPTION
     The SSH transport (choice from experiment E1). ssh never waits for input: BatchMode=yes (no password
-    prompts), a connect time-out, and stdin closed (-n) when nothing is sent. A new host key is accepted
+    prompts, except with -Password), a connect time-out, and stdin closed (-n) when nothing is sent. A new host key is accepted
     once (StrictHostKeyChecking=accept-new); a changed key is refused.
 
     A secret (for example the agent's INTERNAL_API_TOKEN) is sent on stdin as bytes, so it never appears on
@@ -38,6 +38,11 @@ function Invoke-NexusHostCommand {
 
     .PARAMETER ConnectTimeoutSeconds
     How long ssh waits for the connection.
+
+    .PARAMETER Password
+    Optional login password, only for preparing a host that does not know the key yet (Invoke-NexusHostBootstrap).
+    ssh may then ask for a password (BatchMode=no, one attempt), and gets it through Invoke-NexusSshClient -AskPass,
+    never on a command line. A key that already works is still tried first. Never use it from parallel runspaces.
 
     .PARAMETER ServerAliveIntervalSeconds
     Optional keepalive: every this many seconds without traffic, ssh asks the host whether it is still there.
@@ -82,6 +87,8 @@ function Invoke-NexusHostCommand {
         [ValidateNotNullOrEmpty()]
         [string]$KnownHostsFile,
 
+        [securestring]$Password,
+
         [ValidateRange(1, 300)]
         [int]$ConnectTimeoutSeconds = 10,
 
@@ -93,13 +100,23 @@ function Invoke-NexusHostCommand {
     )
 
     $sshArgs = [System.Collections.Generic.List[string]]::new()
+    # BatchMode=yes: ssh never asks for anything. Only a password login (preparing a host) lets it ask, once, and
+    # Invoke-NexusSshClient answers through SSH_ASKPASS.
+    if ($Password) {
+        $sshArgs.AddRange([string[]]@('-o', 'BatchMode=no', '-o', 'NumberOfPasswordPrompts=1'))
+    }
+    else {
+        $sshArgs.AddRange([string[]]@('-o', 'BatchMode=yes'))
+    }
     $sshArgs.AddRange([string[]]@(
-            '-o', 'BatchMode=yes',
             '-o', "ConnectTimeout=$ConnectTimeoutSeconds",
             '-o', 'StrictHostKeyChecking=accept-new',
             '-o', 'LogLevel=INFO',
             '-p', "$Port"))
     if ($KeyFile) { $sshArgs.AddRange([string[]]@('-i', $KeyFile)) }
+    # With a password: only this key before the password, or many keys in an ssh agent use up the host's MaxAuthTries
+    # ("Too many authentication failures") before the password is tried.
+    if ($Password -and $KeyFile) { $sshArgs.AddRange([string[]]@('-o', 'IdentitiesOnly=yes')) }
     if ($KnownHostsFile) { $sshArgs.AddRange([string[]]@('-o', "UserKnownHostsFile=$KnownHostsFile")) }
     if ($ServerAliveIntervalSeconds -gt 0) {
         $sshArgs.AddRange([string[]]@(
@@ -123,7 +140,12 @@ function Invoke-NexusHostCommand {
         $inputBytes = [System.Text.Encoding]::UTF8.GetBytes(-join $lines)
     }
 
-    $raw = Invoke-NexusSshClient -ArgumentList $sshArgs -InputBytes $inputBytes
+    $raw = if ($Password) {
+        Invoke-NexusSshClient -ArgumentList $sshArgs -InputBytes $inputBytes -AskPass $Password
+    }
+    else {
+        Invoke-NexusSshClient -ArgumentList $sshArgs -InputBytes $inputBytes
+    }
     if ($inputBytes) {
         [array]::Clear($inputBytes, 0, $inputBytes.Length)   # do not leave the secret in memory longer than needed
     }

@@ -16,7 +16,9 @@ function Start-NexusFleetSetup {
                         resort. The broker URL is built and checked for you.
       4. The machines   one by one: address, SSH user, port, key file, name, location, direct or outbound; each field
                         checked with the inventory's rules. Test-NexusHost checks the machine; for every failed check
-                        you see its Fix: sentence and can try again or skip the machine.
+                        you see its Fix: sentence and can try again or skip the machine. A freshly installed machine
+                        whose user needs a password for ssh or sudo can be prepared right there (K24): with that
+                        user's password, NexusFleet puts its key on it and sets up sudo without a password.
       5. The plan       Install-NexusNode -WhatIf shows what will happen; nothing changes before you say yes.
       6. Install        Install-NexusNode, then Get-NexusFleetStatus. At the end it offers to save the machines in
                         inventory.json of your NexusFleet user folder, so the next time
@@ -253,6 +255,8 @@ function Start-NexusFleetSetup {
     Write-NexusSetupMessage -Message ''
     Write-NexusSetupMessage -Message 'Step 4 of 6: the machines that become nodes'
     $entries = [System.Collections.Generic.List[hashtable]]::new()
+    # The login password of fresh machines (K24), asked once and only used in this run.
+    $setupPassword = $null
     $hosts = [System.Collections.Generic.List[object]]::new()
     $previous = @{}
     $more = 'yes'
@@ -264,8 +268,35 @@ function Start-NexusFleetSetup {
         $previous = $entry
         $hostInfo = (ConvertTo-NexusHostList -Entry @($entry) -AgentPort $config.Agent.Port).Hosts[0]
 
+        # A machine prepared before took NexusFleet's own key: use it when no key file was given.
+        if (-not $hostInfo.KeyFile) {
+            $readiness = Get-NexusHostReadiness -HostInfo $hostInfo -Config $config
+            if ($readiness.KeyFile) {
+                $hostInfo.KeyFile = $readiness.KeyFile
+                $entry.keyFile = $readiness.KeyFile
+            }
+        }
+
         $next = 'retry'
-        while ($next -eq 'retry') {
+        while ($next -in 'retry', 'prepare') {
+            if ($next -eq 'prepare') {
+                if (-not $setupPassword) {
+                    $setupPassword = Read-NexusAnswer -Prompt "Password of $($hostInfo.User) on $($hostInfo.Address)" -AsSecureString
+                }
+                $key = if ($hostInfo.KeyFile) { Get-NexusSshKey -KeyFile $hostInfo.KeyFile } else { Get-NexusSshKey }
+                $hostInfo.KeyFile = $key.KeyFile
+                $entry.keyFile = $key.KeyFile
+                Write-NexusSetupMessage -Message "  Preparing $($hostInfo.Name) ..."
+                $prepared = Invoke-NexusHostBootstrap -HostInfo $hostInfo -Config $config -Password $setupPassword -PublicKey $key.PublicKey
+                if ($prepared.Success) {
+                    Write-NexusSetupMessage -Message "  Prepared: $($prepared.Detail)."
+                }
+                else {
+                    Write-NexusSetupMessage -Message "  Could not prepare it: $($prepared.Error)"
+                    # A wrong password is asked again the next time.
+                    $setupPassword = $null
+                }
+            }
             Write-NexusSetupMessage -Message "  Checking $($hostInfo.Name) ($($hostInfo.Address)) ..."
             $check = Test-NexusHost -InputObject $hostInfo
             if ($check.Success) {
@@ -281,7 +312,15 @@ function Start-NexusFleetSetup {
             if ($failed.Count -eq 0) {
                 Write-NexusSetupMessage -Message "  FAILED  $($check.Error)"
             }
-            $next = Read-NexusAnswer -Prompt 'Fix it and try again, or skip this machine' -Choice 'retry', 'skip' -Default 'retry'
+            # Only the key or sudo missing: a freshly installed machine, which NexusFleet can prepare itself.
+            $fresh = $failed.Count -gt 0 -and -not @($failed | Where-Object Name -NotIn 'SshAuth', 'Sudo')
+            if ($fresh) {
+                Write-NexusSetupMessage -Message "  This looks like a freshly installed machine. NexusFleet can prepare it with the password of $($hostInfo.User): it puts its key on it and lets $($hostInfo.User) use sudo without a password. The password is not stored."
+                $next = Read-NexusAnswer -Prompt 'Prepare it now, try again, or skip this machine' -Choice 'prepare', 'retry', 'skip' -Default 'prepare'
+            }
+            else {
+                $next = Read-NexusAnswer -Prompt 'Fix it and try again, or skip this machine' -Choice 'retry', 'skip' -Default 'retry'
+            }
         }
 
         $defaultMore = if ($hosts.Count -eq 0) { 'yes' } else { 'no' }

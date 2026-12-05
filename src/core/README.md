@@ -19,6 +19,8 @@ The heart of the module. Nothing here is exported: the cmdlets in [`../public/`]
 | `Invoke-NexusStepApi.ps1` | Calls the NexusInfra API with the connection of the step context |
 | **Per-host engines** (each never throws) | |
 | `Invoke-NexusHostPreflight.ps1` | Is one host ready? Two ssh calls: a login, then one script that prints every fact as `key=value`. The platform's own checks (NexusInfra: Broker, AgentLink) come from the connector's `GetHostChecks` |
+| `Get-NexusHostReadiness.ps1` | Is a host ready for NexusFleet, or must it be prepared first (K24)? One ssh call, `sudo -n true`: Ready, NeedsKey, NeedsSudo or Unreachable; tries NexusFleet's own key when the host refuses ssh's own |
+| `Invoke-NexusHostBootstrap.ps1` | Prepares a fresh host over a password login (K24): the key in `authorized_keys`, sudo without a password (checked with `visudo`), sudo installed for root. Never stores a password; never throws |
 | `Invoke-NexusHostInstall.ps1` | Turns one host into a node: the preflight, then the step runner with the full step context |
 | `Get-NexusHostStatus.ps1` | What one host says about itself: uptime, disk, Docker, the agent container. One ssh call, changes nothing |
 | `Invoke-NexusHostMaintenance.ps1` | Upgrades the agent of one node in maintenance: drain, optionally stop its servers and wait, `Install-NexusNode -Force`, undrain, start the servers again. A node already in maintenance is skipped; on a failure the node is undrained and stopped servers are listed |

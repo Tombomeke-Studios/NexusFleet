@@ -10,6 +10,7 @@ them, and what it deliberately does not do.
 | API token (`nxi_...`) | NexusInfra token of a platform administrator, with the scopes `write` and `admin` | The secret store (`Api.SecretName`, see below) or the `-Token` parameter |
 | Broker URL | `amqp://user:password@host:5672`, so it contains the broker's password | Nowhere by default: built on every run from NexusInfra's own `.env` (`ControlPlane`, K23). A value set by hand: the secret store (`Agent.SecretNames.RabbitMqUrl`) or `-RabbitMqUrl`. Checked before any host is touched |
 | `INTERNAL_API_TOKEN` | NexusInfra's shared token between the orchestrator and the agents | Nowhere by default: read on every run from NexusInfra's `.env`. A value set by hand: the secret store (`Agent.SecretNames.InternalApiToken`) or `-InternalApiToken` |
+| Login and sudo password of a fresh host | Only to prepare a freshly installed machine once (K24): the password of its user | Nowhere: typed (or `-Password`), handed to ssh through a small `SSH_ASKPASS` program that prints an environment variable set only while that one ssh runs, and to `sudo -S` over stdin. Never on a command line, in a log or on disk |
 | Link token | Only for a host with `reach: outbound`: the credential of that one node's agent link | Nowhere: minted with `POST /nodes/<id>/link-token` while the agent is (re)created, sent over stdin into the env file, and never kept. NexusInfra stores only its hash; a new install rotates it |
 
 ### Reading NexusInfra's `.env` (K23)
@@ -82,15 +83,19 @@ touching anything else.
 
 ## SSH
 
-- **Keys only.** ssh runs with `BatchMode=yes`, so it never asks for a password and never waits for input.
+- **Keys only.** ssh runs with `BatchMode=yes`, so it never asks for a password and never waits for input. The one
+  exception is preparing a freshly installed machine (K24): one login with the user's password, which puts NexusFleet's
+  key on it. After that, the machine is reached with the key only.
 - **Host keys:** `StrictHostKeyChecking=accept-new`. A host seen for the first time is trusted and remembered. A
   **changed** host key is refused, which is what protects against a machine that pretends to be your host. Never use
   `no`.
 - **Input is validated** before it reaches ssh. Host names, addresses and user names have strict patterns (a host
   name starting with `-` would become an ssh option), and every value put into a remote command goes through
   `ConvertTo-NexusShellArgument`, which single-quotes it for bash.
-- The host user needs `sudo` without a password: NexusFleet installs packages and runs Docker. Give that right to a
-  dedicated user (for example `fleet`) with an SSH key only.
+- The host user needs `sudo` without a password: NexusFleet installs packages and runs Docker. Preparing a fresh
+  machine gives that right to the user you log in with (`/etc/sudoers.d/nexusfleet-<user>`, checked with `visudo`),
+  as a cloud VM's `ubuntu` or `azureuser` has it. That user then is as powerful as root: protect its key. On a machine
+  that also has other uses, a dedicated user (for example `fleet`) with an SSH key only is safer.
 
 ## The network
 

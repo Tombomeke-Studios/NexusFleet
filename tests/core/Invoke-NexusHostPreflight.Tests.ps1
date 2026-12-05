@@ -165,12 +165,12 @@ Describe 'Invoke-NexusHostPreflight' {
 
             $result.Step | Should -Be 'SshAuth'
             ($result.Checks | Where-Object Name -EQ 'Reachable').Status | Should -Be 'Pass'
-            $result.Error | Should -BeLike '*Fix: check the user and keyFile in the inventory*authorized_keys of fleet*'
+            $result.Error | Should -BeLike '*Fix: check the user and keyFile in the inventory*authorized_keys of fleet*Add-NexusNode -Address 10.0.0.5 -User fleet prepares it*'
         }
 
         It 'fails <Check> when <Fact> is <Value>' -ForEach @(
             @{ Check = 'OS'; Fact = 'os'; Value = 'centos'; Detail = '*centos*ubuntu*Fix: use a supported OS*' }
-            @{ Check = 'Sudo'; Fact = 'sudo'; Value = 'no'; Detail = '*sudo*password*Fix: on the host, as root:*NOPASSWD:ALL*/etc/sudoers.d/*' }
+            @{ Check = 'Sudo'; Fact = 'sudo'; Value = 'no'; Detail = '*sudo*password*Fix: Add-NexusNode -Address 10.0.0.5 -User fleet sets it up*or on the host, as root:*NOPASSWD:ALL*/etc/sudoers.d/*' }
             @{ Check = 'DiskSpace'; Fact = 'diskfreemb'; Value = '500'; Detail = '*500 MB*2048 MB*Fix: free up or add disk space*' }
             @{ Check = 'Broker'; Fact = 'broker'; Value = 'no'; Detail = '*broker.example.com:5672*Fix: on the control plane*BROKER_BIND*' }
         ) {

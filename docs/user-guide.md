@@ -77,14 +77,17 @@ inventory.json ─► Import-NexusInventory ─► Test-NexusHost ─► Install
 
 - Ubuntu (tested on 24.04), with at least 2 GB free on `/`, and internet access for `apt` and `ghcr.io`. Docker is
   installed by NexusFleet when it is missing.
-- A user that logs in with an SSH key and may use `sudo` without a password.
+- A user that logs in with an SSH key and may use `sudo` without a password. A cloud VM has one from the start
+  (`azureuser` on Azure, `ubuntu` on AWS). A freshly installed Ubuntu does not, but you do not have to change it by
+  hand: `Add-NexusNode` and the guided setup prepare it with that user's password (see
+  [a freshly installed machine](#a-freshly-installed-machine)). For an inventory and `Install-NexusNode`, the user
+  must be ready; by hand, as root:
 
   ```bash
-  useradd --create-home --shell /bin/bash fleet
-  echo 'fleet ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/fleet && chmod 440 /etc/sudoers.d/fleet
-  install -d -m 700 -o fleet -g fleet /home/fleet/.ssh
-  echo '<your public key>' > /home/fleet/.ssh/authorized_keys
-  chown fleet:fleet /home/fleet/.ssh/authorized_keys && chmod 600 /home/fleet/.ssh/authorized_keys
+  echo 'tom ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/tom && chmod 440 /etc/sudoers.d/tom
+  install -d -m 700 -o tom -g tom /home/tom/.ssh
+  echo '<your public key>' >> /home/tom/.ssh/authorized_keys
+  chown tom:tom /home/tom/.ssh/authorized_keys && chmod 600 /home/tom/.ssh/authorized_keys
   ```
 
 ## Install the module
@@ -250,6 +253,39 @@ node-20-31-4-5     True    True    False
   Import-NexusInventory | Get-NexusFleetStatus
   Import-NexusInventory | Sync-NexusFleet -WhatIf
   ```
+
+### A freshly installed machine
+
+Install Ubuntu (Server or Desktop) with OpenSSH on, and add it right away with the user you made during the
+installation:
+
+```powershell
+Add-NexusNode -Address 192.168.0.50 -User tom
+```
+
+```text
+node-192-168-0-50 is not prepared for NexusFleet yet (it does not know the key yet). Prepare it now with the password of tom (yes/no) [yes]:
+Password of tom on 192.168.0.50: ********
+```
+
+Add-NexusNode first asks each machine, in one quick ssh call, whether it is ready (`sudo -n true` with the key). A
+machine that refuses the key, or where `sudo` asks for a password, is prepared once with that user's password
+(K24 in [ontwerpkeuzes.md](ontwerpkeuzes.md)):
+
+- NexusFleet's key goes into `~/.ssh/authorized_keys`. Without `-KeyFile` that is NexusFleet's own key,
+  `ssh/nexusfleet_ed25519` in your [user folder](configuration.md#your-user-folder), made the first time.
+- `/etc/sudoers.d/nexusfleet-<user>` lets the user use `sudo` without a password, after `visudo` checked the rule.
+  Logged in as root on an image without `sudo`, `sudo` is installed.
+
+Then the installation runs as usual, with the key, and the host is recorded with that key. The password is asked once
+per call, is never stored, logged or put on a command line, and is never needed again for that machine.
+
+- `-Password` (a SecureString) prepares without asking; `-SudoPassword` when sudo's password differs.
+- Where nobody can answer (a script, CI, the panel's runner without a password), Add-NexusNode does not ask: the
+  preflight then fails on `SshAuth` or `Sudo`, with a `Fix:`.
+- With `-WhatIf` it only says which machines it would prepare.
+- The machine must allow password logins (`PasswordAuthentication yes`, the default on Ubuntu Server), and this
+  computer needs OpenSSH 8.4 or newer.
 
 ## Import-NexusInventory
 

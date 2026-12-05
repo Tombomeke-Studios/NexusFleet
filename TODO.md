@@ -109,6 +109,11 @@ Tom, 2026-12-05: the panel's "Add node" button runs NexusFleet, as the demo of r
 - [x] `lab/vm-template/`: the template script (netplan on `en*`, hostname from the machine-id, IP on the console, user `fleet`), the linked-clone script and a README (#213)
 - [x] `lab/demo/README.md` section 2: Bridged network, 1 vCPU per node on Hyper-V, a snapshot `fresh` before the first run, `node-broken` as a closed port (#214)
 
+### `feature/host-bootstrap`
+Tom, 2026-12-05: install Ubuntu with SSH on, and add it as a node right away, without preparing the user by hand.
+- [x] Prepare a fresh host over a password login: key in `authorized_keys`, `/etc/sudoers.d/nexusfleet`, sudo for root; `Add-NexusNode` and the guided setup offer it (K24) (#220)
+- [ ] The panel's New node form: login and sudo password fields, through the runner (on `feature/panel-add-node`) (#221)
+
 ### Later, after agreement
 - [x] A log line when a step starts (`applying: <description>`), and the Docker step says it may wait for the apt lock (F10) (#211)
 - [ ] Progress per step per host in the terminal
