@@ -14,7 +14,9 @@
 **A PowerShell 7 module that turns fresh Linux machines into healthy [NexusInfra](https://github.com/Tombomeke-Studios/NexusInfra) nodes,
 and keeps an eye on them as a fleet.**
 
-[Quick start](#quick-start) · [What it does](#what-it-does) · [User guide](docs/user-guide.md) · [Documentation](#documentation) · [Development](#development)
+**New here? [Getting started](docs/getting-started.md): your first node on an Azure VM, with the guided setup.**
+
+[Getting started](docs/getting-started.md) · [Quick start](#quick-start) · [What it does](#what-it-does) · [User guide](docs/user-guide.md) · [Documentation](#documentation) · [Development](#development)
 
 </div>
 
