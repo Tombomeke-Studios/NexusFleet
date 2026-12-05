@@ -37,8 +37,12 @@ sequenceDiagram
 - **The runner** is a container of its own next to the control plane: PowerShell 7, the ssh client, and the NexusFleet
   module. It lives on the control plane's internal network only; nothing publishes its port.
 - **The SSH key** is the runner's own, made at its first start in its volume. The panel shows its public half; you
-  add it to the new machine's `~/.ssh/authorized_keys` (one line to paste). No private key ever leaves the runner,
-  and no password goes through the panel.
+  add it to the new machine's `~/.ssh/authorized_keys` (one line to paste). No private key ever leaves the runner.
+- **A freshly installed machine** (K24): instead of pasting the key, you type the password of its user in the form
+  (and the sudo password when it differs). The runner hands it to `Add-NexusNode -Password`, which logs in once with
+  it, puts the runner's key on the machine and sets up sudo without a password; after that the key is enough. The
+  password goes from the browser over the panel's HTTPS to the orchestrator, then over the internal network to the
+  runner. It is never stored, logged, put in a job or a log, and dropped when the job starts.
 - **The agent's secrets** (`INTERNAL_API_TOKEN`, the broker user and password) are already in the control plane's
   `.env`. The runner gets them from its environment, as the orchestrator does. Nobody types or copies them.
 - **The API token**: the orchestrator mints an `nxi_` token for the administrator who pressed the button, with the
@@ -55,7 +59,7 @@ Base URL inside the compose network: `http://nexusfleet-runner:9500`. Every rout
 |---|---|
 | `GET /health` | `200 {"ok": true}` |
 | `GET /ssh-key` | `200 {"publicKey": "ssh-ed25519 AAAA... nexusfleet-runner"}` |
-| `POST /jobs` | Body `{address, user, port?, name?, location?, apiToken}`. `202 {"id": "<job id>", "state": "queued"}`; `400 {"error": "...", "problems": ["..."]}` when a field is wrong (the same rules as `Import-NexusInventory`) |
+| `POST /jobs` | Body `{address, user, port?, name?, location?, apiToken, password?, sudoPassword?}`. `202 {"id": "<job id>", "state": "queued"}`; `400 {"error": "...", "problems": ["..."]}` when a field is wrong (the same rules as `Import-NexusInventory`) |
 | `GET /jobs/{id}` | `200 {id, state, address, name, createdAt, startedAt, finishedAt, results, log, progress, error}`; `404` for an unknown id |
 
 - `state`: `queued`, `running`, `succeeded` (every host's `Success` is true), `failed`.
@@ -69,7 +73,8 @@ Base URL inside the compose network: `http://nexusfleet-runner:9500`. Every rout
   with a `Fix:` sentence, so one hung host cannot block the queue (15 stays under the token's 20 minutes; a job that
   waited long behind another may still find its token expired, and then fails at `Connect-NexusInfra` with a 401). Jobs live in memory: a restarted runner forgets
   them, and only the last 50 finished jobs are kept.
-- The `apiToken` is never written anywhere: not in the job, not in a log, not in an answer.
+- The `apiToken`, `password` and `sudoPassword` are never written anywhere: not in the job, not in a log, not in an
+  answer. They stay next to the job in memory and are dropped once it has started.
 
 ## The runner's environment
 
