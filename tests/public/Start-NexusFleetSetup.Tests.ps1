@@ -43,7 +43,7 @@ BeforeAll {
     }
 
     # Turns the answers into one queue per question, for the mock of Read-NexusAnswer.
-    function Set-Answer {
+    function Initialize-Answer {
         param([hashtable]$Answer)
         $queues.Clear()
         foreach ($key in $Answer.Keys) {
@@ -64,7 +64,7 @@ AfterAll {
 
 Describe 'Start-NexusFleetSetup' {
     BeforeEach {
-        Set-Answer -Answer (Get-HappyAnswer)
+        Initialize-Answer -Answer (Get-HappyAnswer)
         $messages.Clear()
         $checkCount = @{ Value = 0 }
 
@@ -145,7 +145,7 @@ Describe 'Start-NexusFleetSetup' {
         }
         $answers = Get-HappyAnswer
         $answers['Fix it and try again'] = @('retry')
-        Set-Answer -Answer $answers
+        Initialize-Answer -Answer $answers
 
         $null = Start-NexusFleetSetup
 
@@ -160,7 +160,7 @@ Describe 'Start-NexusFleetSetup' {
         }
         $answers = Get-HappyAnswer
         $answers['Fix it and try again'] = @('skip')
-        Set-Answer -Answer $answers
+        Initialize-Answer -Answer $answers
 
         $result = @(Start-NexusFleetSetup)
 
@@ -173,7 +173,7 @@ Describe 'Start-NexusFleetSetup' {
     It 'installs nothing when the plan is answered with no (the user cancels)' {
         $answers = Get-HappyAnswer
         $answers['Install now'] = @('no')
-        Set-Answer -Answer $answers
+        Initialize-Answer -Answer $answers
 
         $result = @(Start-NexusFleetSetup)
 
@@ -198,7 +198,7 @@ Describe 'Start-NexusFleetSetup' {
         $answers['API token'] = @($token, $token)
         $answers['Store the token'] = @('yes', 'yes')
         $answers['Try again or stop'] = @('retry')
-        Set-Answer -Answer $answers
+        Initialize-Answer -Answer $answers
 
         $null = Start-NexusFleetSetup
 
@@ -211,7 +211,7 @@ Describe 'Start-NexusFleetSetup' {
         Mock -ModuleName NexusFleet -CommandName Connect-NexusInfra -MockWith { throw 'cannot reach the panel' }
         $answers = Get-HappyAnswer
         $answers['Try again or stop'] = @('stop')
-        Set-Answer -Answer $answers
+        Initialize-Answer -Answer $answers
 
         $result = @(Start-NexusFleetSetup)
 
@@ -225,7 +225,7 @@ Describe 'Start-NexusFleetSetup' {
         $answers = Get-HappyAnswer
         $answers['Address of the panel'] = @('panel.test', 'https://panel.test', 'https://panel.test')
         $answers['API token'] = @([securestring]::new(), $token)
-        Set-Answer -Answer $answers
+        Initialize-Answer -Answer $answers
 
         $null = Start-NexusFleetSetup
 
@@ -238,7 +238,7 @@ Describe 'Start-NexusFleetSetup' {
         $answers = Get-HappyAnswer
         $answers['Address of the panel'] = @('http://192.168.0.117:9400', 'http://192.168.0.117:9400')
         $answers['Is this a lab'] = @('no', 'yes')
-        Set-Answer -Answer $answers
+        Initialize-Answer -Answer $answers
 
         $null = Start-NexusFleetSetup
 
@@ -253,7 +253,7 @@ Describe 'Start-NexusFleetSetup' {
         $answers['Broker user'] = @('<RABBITMQ_USER>', 'nexusinfra')
         $answers['Broker password'] = @($secret, $secret)
         $answers['INTERNAL_API_TOKEN'] = @($secret, $secret)
-        Set-Answer -Answer $answers
+        Initialize-Answer -Answer $answers
 
         $null = Start-NexusFleetSetup
 
@@ -266,7 +266,7 @@ Describe 'Start-NexusFleetSetup' {
         $answers['Broker user'] = @('nexusinfra', 'nexusinfra')
         $answers['Broker password'] = @([securestring]::new(), $secret)
         $answers['INTERNAL_API_TOKEN'] = @($secret, $secret)
-        Set-Answer -Answer $answers
+        Initialize-Answer -Answer $answers
 
         $null = Start-NexusFleetSetup
 
@@ -278,7 +278,7 @@ Describe 'Start-NexusFleetSetup' {
         $answers = Get-HappyAnswer
         $answers.Remove('Store the token')
         $answers.Remove('Store these secrets')
-        Set-Answer -Answer $answers
+        Initialize-Answer -Answer $answers
 
         $null = Start-NexusFleetSetup
 
@@ -297,7 +297,7 @@ Describe 'Start-NexusFleetSetup' {
         $answers['Location'] = @('azure', 'azure')
         $answers['How does the panel'] = @('direct', 'outbound')
         $answers['Add another machine'] = @('yes', 'no')
-        Set-Answer -Answer $answers
+        Initialize-Answer -Answer $answers
 
         $null = Start-NexusFleetSetup
 
@@ -324,7 +324,7 @@ Describe 'Start-NexusFleetSetup' {
         }
         $answers = Get-HappyAnswer
         $answers.Remove('Save these machines')
-        Set-Answer -Answer $answers
+        Initialize-Answer -Answer $answers
 
         $null = Start-NexusFleetSetup
 
@@ -338,7 +338,7 @@ Describe 'Start-NexusFleetSetup' {
         }
         $answers = Get-HappyAnswer
         $answers['Install now'] = @('no')
-        Set-Answer -Answer $answers
+        Initialize-Answer -Answer $answers
 
         $null = Start-NexusFleetSetup
 

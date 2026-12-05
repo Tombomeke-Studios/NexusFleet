@@ -10,7 +10,7 @@ BeforeAll {
     Set-Content -Path $keyFile -Value 'not a real key'
 
     # One queue of answers per question (the start of the prompt).
-    function Set-HostAnswer {
+    function Initialize-HostAnswer {
         param([hashtable]$Answer)
         $queues.Clear()
         foreach ($key in $Answer.Keys) {
@@ -35,7 +35,7 @@ Describe 'Read-NexusSetupHost' {
             }
             throw "unexpected question: $Prompt"
         }
-        Set-HostAnswer -Answer @{
+        Initialize-HostAnswer -Answer @{
             'Address of the machine' = @('20.31.4.5')
             'SSH user'               = @('azureuser')
             'SSH port'               = @('22')
