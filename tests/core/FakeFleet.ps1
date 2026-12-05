@@ -4,6 +4,8 @@
 # fail, and then look at what "happened" on the host and in NexusInfra. Nothing here reaches a network.
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '',
     Justification = 'Test data: fake secrets, never real ones.')]
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', '',
+    Justification = 'Test data: the fake login password of a fake host.')]
 param()
 
 function Get-FakeFleet {
@@ -23,8 +25,11 @@ function Get-FakeFleet {
 }
 
 function Add-FakeHost {
-    param([hashtable]$Fake, [string]$Address, [switch]$Docker, [switch]$Agent, [string]$NodeId)
-    $Fake.Hosts[$Address] = @{ Docker = [bool]$Docker; Agent = [bool]$Agent; NodeId = $NodeId }
+    # -Readiness: a fresh host (K24). NeedsKey refuses every login without the password; NeedsSudo lets the key in, but
+    # sudo -n fails. The bootstrap (a command with visudo) with the right -Password makes it ready.
+    param([hashtable]$Fake, [string]$Address, [switch]$Docker, [switch]$Agent, [string]$NodeId,
+        [ValidateSet('', 'NeedsKey', 'NeedsSudo')][string]$Readiness = '', [string]$Password = 'fake-login')
+    $Fake.Hosts[$Address] = @{ Docker = [bool]$Docker; Agent = [bool]$Agent; NodeId = $NodeId; Readiness = $Readiness; Password = $Password }
     if ($Agent) { $Fake.Heartbeating[$NodeId] = $true }
 }
 
@@ -64,14 +69,29 @@ function Get-FakeCommandResult {
 }
 
 function Invoke-FakeHostCommand {
-    param([hashtable]$Fake, [string]$HostName, [string]$Command)
+    param([hashtable]$Fake, [string]$HostName, [string]$Command, [securestring]$Password)
     $state = $Fake.Hosts[$HostName]
     if (-not $state) {
         return Get-FakeCommandResult -HostName $HostName -ExitCode 255 -StdErr 'Connection timed out'
     }
+    $passwordOk = $Password -and [System.Net.NetworkCredential]::new('', $Password).Password -eq $state.Password
+    if ($Password -and -not $passwordOk) {
+        return Get-FakeCommandResult -HostName $HostName -ExitCode 255 -StdErr "fleet@${HostName}: Permission denied (publickey,password)."
+    }
+    if ($state.Readiness -eq 'NeedsKey' -and -not $passwordOk) {
+        return Get-FakeCommandResult -HostName $HostName -ExitCode 255 -StdErr "fleet@${HostName}: Permission denied (publickey,password)."
+    }
     $fail = { param($Kind) $Fake.FailAt -eq $Kind -or $Fake.FailAt -eq "$Kind@$HostName" }
 
     switch -Regex ($Command) {
+        'visudo' {
+            $Fake.Changes.Add("$HostName prepare")
+            $state.Readiness = ''
+            return Get-FakeCommandResult -HostName $HostName -StdOut 'key=added', 'sudo=configured'
+        }
+        '^sudo -n true$' {
+            return Get-FakeCommandResult -HostName $HostName -ExitCode $(if ($state.Readiness -eq 'NeedsSudo') { 1 } else { 0 })
+        }
         'command -v docker' {
             return Get-FakeCommandResult -HostName $HostName -ExitCode $(if ($state.Docker) { 0 } else { 1 })
         }

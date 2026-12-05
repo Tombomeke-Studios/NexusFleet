@@ -23,15 +23,23 @@ function Add-NexusNode {
     (K21), so Import-NexusInventory (without -Path) gives it to Get-NexusFleetStatus, Sync-NexusFleet and
     Remove-NexusNode later. Adding the same host again updates its entry.
 
-    -WhatIf shows the plan per host and changes nothing (nothing is recorded either). The agent's secrets come from
-    Set-NexusAgentSecret, or from -RabbitMqUrl and -InternalApiToken.
+    A freshly installed machine (K24): Ubuntu with SSH on, a user who logs in with a password and may use sudo only
+    with a password. Add-NexusNode sees that first (one quick ssh call per host) and prepares the machine before the
+    installation, with the user's password: NexusFleet's key goes into ~/.ssh/authorized_keys (its own key in the
+    user folder when -KeyFile is not given) and sudo without a password is set up for that user, after visudo checked
+    the rule. In a terminal it asks first, and asks for the password; with -Password it does not ask. The password is
+    never stored, logged or put on a command line, and a prepared machine never needs it again.
+
+    -WhatIf shows the plan per host and changes nothing (nothing is prepared or recorded either). The agent's secrets
+    come from -RabbitMqUrl and -InternalApiToken, Set-NexusAgentSecret, or NexusInfra's own .env (K23).
 
     .PARAMETER Address
     The IP address or host name of each machine, as this computer reaches it over SSH. Several with commas:
     -Address 20.31.4.5, 20.31.4.6.
 
     .PARAMETER User
-    The SSH user on the machines, which may use sudo without a password (e.g. azureuser on Azure, ubuntu on AWS).
+    The SSH user on the machines: the user your cloud gives you (azureuser on Azure, ubuntu on AWS), or the user you
+    made when you installed Ubuntu. A user who still needs a password for ssh or sudo is prepared first (see -Password).
 
     .PARAMETER KeyFile
     The SSH private key for the machines, e.g. ~/.ssh/azure.pem. Default: ssh's own keys and agent.
@@ -56,6 +64,13 @@ function Add-NexusNode {
     .PARAMETER InternalApiToken
     NexusInfra's INTERNAL_API_TOKEN, as a SecureString. Default: the one stored by Set-NexusAgentSecret.
 
+    .PARAMETER Password
+    The login password of -User on machines that are not prepared yet, as a SecureString. Only used for such a machine;
+    without it Add-NexusNode asks in the terminal. Not stored anywhere.
+
+    .PARAMETER SudoPassword
+    The sudo password of -User, when it differs from the login password. Default: -Password.
+
     .PARAMETER ThrottleLimit
     How many machines are installed at the same time (1-256). Default: Install.ThrottleLimit from the config.
 
@@ -70,9 +85,10 @@ function Add-NexusNode {
     Shows per machine what would be done, and changes nothing.
 
     .EXAMPLE
-    Add-NexusNode -Address 192.168.0.50 -User fleet -Name node-home01 -Location home
+    Add-NexusNode -Address 192.168.0.50 -User tom -Name node-home01 -Location home
 
-    One machine on the home network, with a name of your own.
+    A machine on the home network, just installed with Ubuntu and SSH. Add-NexusNode says it is not prepared yet, asks
+    whether to do that now and asks for tom's password; then it installs the node as usual.
 
     .INPUTS
     None. Add-NexusNode does not take pipeline input; for many hosts use an inventory and Install-NexusNode.
@@ -82,7 +98,8 @@ function Add-NexusNode {
     One per machine, as Install-NexusNode returns it: Host, Success, Changed, PlanOnly, Step, Error, Steps, Preflight.
 
     .NOTES
-    Needs Connect-NexusInfra first and the agent's secrets (Set-NexusAgentSecret). Error ids: NexusFleet.HostInvalid
+    Needs Connect-NexusInfra first and the agent's secrets. Preparing a machine needs OpenSSH 8.4 or newer on this
+    computer (SSH_ASKPASS_REQUIRE), and a host that allows password logins. Error ids: NexusFleet.HostInvalid
     (an address, user, port or name that is not valid, every problem at once; nothing is touched), and those of
     Install-NexusNode (NexusFleet.NotConnected, NexusFleet.BrokerUrlInvalid, NexusFleet.TokenNotStored).
 
@@ -127,6 +144,10 @@ function Add-NexusNode {
 
         [securestring]$InternalApiToken,
 
+        [securestring]$Password,
+
+        [securestring]$SudoPassword,
+
         [ValidateRange(1, 256)]
         [int]$ThrottleLimit
     )
@@ -159,6 +180,54 @@ function Add-NexusNode {
         $message = "Add-NexusNode cannot add these hosts; nothing was touched:`n- " + ($problems -join "`n- ")
         $PSCmdlet.ThrowTerminatingError([System.Management.Automation.ErrorRecord]::new(
                 [System.ArgumentException]::new($message), 'NexusFleet.HostInvalid', 'InvalidArgument', $Address))
+    }
+
+    # Fresh machines first (K24): one at a time, because a password login cannot run in parallel runspaces.
+    $loginPassword = $Password
+    foreach ($hostInfo in $list.Hosts) {
+        $readiness = Get-NexusHostReadiness -HostInfo $hostInfo -Config $config
+        if ($readiness.KeyFile) {
+            $hostInfo.KeyFile = $readiness.KeyFile
+        }
+        # Unreachable: preparing cannot help; the preflight of Install-NexusNode reports it with a Fix.
+        if ($readiness.State -in 'Ready', 'Unreachable') {
+            continue
+        }
+
+        $missing = if ($readiness.State -eq 'NeedsKey') { 'it does not know the key yet' } else { "sudo asks $($hostInfo.User) for a password" }
+        if ($WhatIfPreference) {
+            Write-Warning "$($hostInfo.Name) is not prepared yet ($missing): Add-NexusNode would first prepare it with the password of $($hostInfo.User)."
+            continue
+        }
+        if (-not $loginPassword) {
+            # The panel's runner, CI or a script: nobody can answer. The preflight then says what is missing.
+            if (-not (Test-NexusInteractive)) {
+                continue
+            }
+            $answer = Read-NexusAnswer -Prompt "$($hostInfo.Name) is not prepared for NexusFleet yet ($missing). Prepare it now with the password of $($hostInfo.User)" -Choice 'yes', 'no' -Default 'yes'
+            if ($answer -ne 'yes') {
+                continue
+            }
+            # Asked once: the same password is used for the other machines of this call.
+            $loginPassword = Read-NexusAnswer -Prompt "Password of $($hostInfo.User) on $($hostInfo.Address)" -AsSecureString
+        }
+        if (-not $PSCmdlet.ShouldProcess($hostInfo.Name, "Prepare for NexusFleet: add the key, sudo without a password for $($hostInfo.User)")) {
+            continue
+        }
+
+        $key = if ($hostInfo.KeyFile) { Get-NexusSshKey -KeyFile $hostInfo.KeyFile } else { Get-NexusSshKey }
+        $hostInfo.KeyFile = $key.KeyFile
+        $bootstrap = @{ HostInfo = $hostInfo; Config = $config; Password = $loginPassword; PublicKey = $key.PublicKey }
+        if ($SudoPassword) {
+            $bootstrap.SudoPassword = $SudoPassword
+        }
+        $prepared = Invoke-NexusHostBootstrap @bootstrap
+        if ($prepared.Success) {
+            Write-Verbose "Prepared $($hostInfo.Name): $($prepared.Detail)"
+        }
+        else {
+            Write-Warning "Could not prepare $($hostInfo.Name): $($prepared.Error)"
+        }
     }
 
     # Exactly Install-NexusNode, with only the parameters that were given. -WhatIf and -Confirm reach it by themselves
