@@ -73,6 +73,7 @@ Describe 'NexusFleet module' {
         @{ Type = 'NexusFleet.RemoveResult'; Columns = 'Host', 'Success', 'Changed', 'Node', 'Agent', 'Error'; Hidden = 'PlanOnly' }
         @{ Type = 'NexusFleet.SyncResult'; Columns = 'Host', 'InSync', 'Repaired', 'Success', 'Differences', 'Error'; Hidden = 'Repairable' }
         @{ Type = 'NexusFleet.ActionResult'; Columns = 'Name', 'Action', 'Success', 'PlanOnly', 'Status', 'Error'; Hidden = 'Id' }
+        @{ Type = 'NexusFleet.AgentSecret'; Columns = 'BrokerHost', 'BrokerPort', 'BrokerUser', 'Store', 'Saved'; Hidden = 'RunId' }
     ) {
         $null = Import-Module -Name $script:manifestPath -Force -PassThru
         # An object of that type with every column and every hidden property, as the cmdlets return it.
