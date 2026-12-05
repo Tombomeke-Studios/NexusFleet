@@ -125,8 +125,25 @@ The test `tests/Quality.Tests.ps1` makes sure every key below has such a rule.
 | `Host` | `''` | host name or IP, or `''` | The broker's address **as seen from the hosts**. `''` means the host of `Api.BaseUrl`: NexusInfra runs the broker on the control plane, so with a panel at `https://panel.example.com` the hosts use `panel.example.com:5672`. Set it only when the hosts reach the broker under another name (a private address, say). `Test-NexusHost` checks it from each host; `Set-NexusAgentSecret` builds the broker URL with it. |
 | `Port` | `5672` | 1-65535 | The AMQP port. |
 
-The full broker URL contains a password, so it is not here. It is a secret, passed at install time (see
-[security.md](security.md)).
+The full broker URL contains a password, so it is not here. It is built at install time from NexusInfra's `.env`
+(`ControlPlane`), or from what you stored (see [security.md](security.md)).
+
+### `ControlPlane`: where NexusInfra's `.env` is
+
+NexusFleet reads the agent's three values (`RABBITMQ_USER`, `RABBITMQ_PASS`, `INTERNAL_API_TOKEN`) from NexusInfra's
+own `.env`, on every install, so nobody types or stores them (K23). `Start-NexusFleetSetup` asks for the place once and
+saves it in your user folder. Values passed to `Install-NexusNode`, or stored with `Set-NexusAgentSecret`, win over
+the `.env`: that is how you set a value by hand.
+
+| Key | Default | Rule | Meaning |
+|---|---|---|---|
+| `EnvFile` | `''` | `''` or a path | The `.env` of the NexusInfra installation (in the folder where its installer put the stack). `''`: not used. |
+| `Host` | `''` | `''`, a host name or IP | `''`: the file is on this computer. Otherwise the control plane, read over ssh with `cat` (or `sudo -n cat` when the user may not read it). |
+| `User` | `''` | `''` or a Linux user name | The SSH user on the control plane (needed when `Host` is set). |
+| `Port` | `22` | 1-65535 | The SSH port of the control plane. |
+| `KeyFile` | `''` | `''` or a path | The SSH key for the control plane; `''` = ssh's default key. |
+
+The values are never written to your settings, a log or a command line: only where the file is.
 
 ### `Ssh`: the connection to the hosts
 

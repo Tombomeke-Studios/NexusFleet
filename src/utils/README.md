@@ -38,6 +38,9 @@ Small internal functions the rest of the module builds on. None is exported.
 | `ConvertTo-NexusShellArgument.ps1` | Single-quotes a value for bash, so no value can break out of a remote command |
 | `ConvertFrom-NexusFactLine.ps1` | Reads the `key=value` lines a host prints into a hashtable |
 | **The per-host loop** | |
+| `ConvertFrom-NexusEnvFile.ps1` | The text of a `.env` file as a hashtable: comments and `export` skipped, one pair of quotes taken off |
+| `Get-NexusControlPlaneSecret.ps1` | The agent's values from NexusInfra's own `.env` (K23), on this computer or on the control plane over ssh; each failure with a `Fix:` |
+| `Get-NexusAgentSecret.ps1` | Where a run's agent secrets come from: parameters, else stored by `Set-NexusAgentSecret`, else the `.env` |
 | `Invoke-NexusHostLoop.ps1` | Runs a per-host function for every host, one after the other or in parallel. In parallel, the module is loaded in each runspace. It shows a progress bar, and every host gets a result, also when its work fails |
 
 Tests: [`tests/utils/`](../../tests/utils/README.md). The design of the loop and of the logging:

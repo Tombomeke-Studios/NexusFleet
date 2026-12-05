@@ -8,9 +8,19 @@ them, and what it deliberately does not do.
 | Secret | What it is | Where NexusFleet keeps it |
 |---|---|---|
 | API token (`nxi_...`) | NexusInfra token of a platform administrator, with the scopes `write` and `admin` | The secret store (`Api.SecretName`, see below) or the `-Token` parameter |
-| Broker URL | `amqp://user:password@host:5672`, so it contains the broker's password | The secret store (`Agent.SecretNames.RabbitMqUrl`) or `-RabbitMqUrl`; checked before any host is touched |
-| `INTERNAL_API_TOKEN` | NexusInfra's shared token between the orchestrator and the agents | The secret store (`Agent.SecretNames.InternalApiToken`) or `-InternalApiToken` |
+| Broker URL | `amqp://user:password@host:5672`, so it contains the broker's password | Nowhere by default: built on every run from NexusInfra's own `.env` (`ControlPlane`, K23). A value set by hand: the secret store (`Agent.SecretNames.RabbitMqUrl`) or `-RabbitMqUrl`. Checked before any host is touched |
+| `INTERNAL_API_TOKEN` | NexusInfra's shared token between the orchestrator and the agents | Nowhere by default: read on every run from NexusInfra's `.env`. A value set by hand: the secret store (`Agent.SecretNames.InternalApiToken`) or `-InternalApiToken` |
 | Link token | Only for a host with `reach: outbound`: the credential of that one node's agent link | Nowhere: minted with `POST /nodes/<id>/link-token` while the agent is (re)created, sent over stdin into the env file, and never kept. NexusInfra stores only its hash; a new install rotates it |
+
+### Reading NexusInfra's `.env` (K23)
+
+The agent's values already live in one place, NexusInfra's `.env` on the control plane. NexusFleet reads them there on
+every install instead of keeping copies: on this computer with `Get-Content`, or over ssh with `cat` (and `sudo -n cat`
+when the SSH user may not read the file). The file's text comes back as the output of that command: no secret is put
+on a command line, and the values become SecureStrings at once and are redacted from every log like the others.
+Only the place of the file (`ControlPlane`) is saved in your user folder. Reading it needs SSH access to the control
+plane; whoever has that can read the `.env` anyway, so this gives NexusFleet nothing a person with that access does not
+already have.
 
 ### The secret store
 

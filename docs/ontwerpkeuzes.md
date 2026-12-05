@@ -606,3 +606,25 @@ Format per keuze:
   `Import-NexusInventory`, naar daar verhuisd) dezelfde `NexusFleet.Host`-objecten en geeft ze aan
   `Install-NexusNode`. Een host weghalen uit de inventaris van de gebruiker gebeurt voorlopig met de hand (later:
   inventaris-cmdlets, "Later" in TODO.md).
+
+### K23 — De agent-geheimen uit de `.env` van NexusInfra lezen (#218, Tom, 2026-12-05)
+
+**Vraag.** Elke node-agent heeft drie waarden nodig (`RABBITMQ_USER`, `RABBITMQ_PASS`, `INTERNAL_API_TOKEN`). Die
+moest je overtypen uit de `.env` van NexusInfra en daarna bewaren, wat zonder kluis niet lukte (K20). Kan het
+eenvoudiger?
+
+**Keuze (Tom).** De waarden staan altijd in de `.env` van de NexusInfra-installatie. NexusFleet leest ze daar zelf,
+bij elke installatie: op deze computer, of op de control plane over ssh (`cat`, of `sudo -n cat` als de gebruiker het
+bestand niet mag lezen). Alleen **waar** het bestand staat wordt onthouden (configsectie `ControlPlane`, in de
+gebruikersmap); de waarden zelf nooit. De volgorde: parameters, dan wat `Set-NexusAgentSecret` bewaarde (een waarde
+die je met de hand instelt), dan de `.env`. De begeleide setup vraagt de plaats één keer.
+
+**Verworpen.**
+- *De waarden laten overtypen en bewaren*: dat was de oude weg; ze verouderen als het wachtwoord verandert en ze
+  hebben een kluis nodig.
+- *Een API-route in NexusInfra die de geheimen teruggeeft*: dan kan elk API-token de broker- en agent-geheimen lezen,
+  terwijl de `.env` alleen leesbaar is voor wie al op de control plane kan inloggen.
+
+**Gevolg.** Voor de agent-geheimen is K20 (bewaren zonder kluis) niet meer nodig; voor het API-token blijft K20 open.
+Leest NexusFleet de `.env` over ssh, dan heeft het SSH-toegang tot de control plane nodig.
+
