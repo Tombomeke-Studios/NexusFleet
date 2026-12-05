@@ -28,6 +28,7 @@
         'Invoke-NexusFleetAction'
         'Sync-NexusFleet'
         'Set-NexusAgentSecret'
+        'Update-NexusNode'
     )
     CmdletsToExport      = @()
     # Default table views for the result objects (Host, Success, Step, Error ...), so no Format-Table is needed.

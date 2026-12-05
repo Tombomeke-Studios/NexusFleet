@@ -99,6 +99,18 @@ Klein, meteen merkbaar, zonder nieuwe ontwerpkeuze.
 - `Add-NexusNode -Address` voor één of enkele hosts, zonder inventory-bestand. Geen tweede installatiepad: dezelfde
   preflight en dezelfde stappen, alleen een andere ingang (F3).
 
+### 3b. De begeleide setup — `feature/guided-setup`
+
+Tom, 2026-12-05: deel van de bruikbaarheid van de MVP, geen wijziging aan het voorstel.
+
+- `Start-NexusFleetSetup` (#93): een wizard in de gewone terminal, geen volledig scherm en geen externe bibliotheek.
+  Hij roept alleen de bestaande cmdlets aan: de vereisten nakijken (PowerShell, ssh) → het panel en het token
+  (`Connect-NexusInfra`) → de hosts één voor één, met `Test-NexusHost` en bij elke gefaalde controle de zin met wat je
+  moet doen → het plan (`-WhatIf`) → bevestigen → installeren → `Get-NexusFleetStatus`. Op het einde bewaart hij de
+  hosts als inventaris, zodat een volgende run de gewone pipeline kan gebruiken.
+- Hij bouwt op groep 2 en 3: geen tweede installatiepad, geen nieuwe logica. De andere cmdlets blijven het
+  niet-interactieve pad.
+
 ### 4. De control plane geeft de agent-gegevens — `feature/enrollment`
 
 De grootste winst: de gebruiker raakt `RABBITMQ_URL` en `INTERNAL_API_TOKEN` nooit meer aan (F4, F6).
@@ -159,5 +171,4 @@ geen cmdlet vraagt iets interactief als alle parameters gegeven zijn, en alle ui
 ### 7. Later, in overleg
 
 Voortgang per stap per host, een time-out per host voor de hele installatie, een logregel tijdens het wachten op het
-apt-slot, cmdlets om config en inventory te bekijken en aan te passen, de begeleide setup (#93, eerst voorleggen aan de
-docent), publicatie op de PowerShell Gallery, en in NexusInfra een installer die een bestaande `.env` aanvult.
+apt-slot, cmdlets om config en inventory te bekijken en aan te passen, publicatie op de PowerShell Gallery, en in NexusInfra een installer die een bestaande `.env` aanvult.

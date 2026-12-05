@@ -455,6 +455,32 @@ Format per keuze:
   NexusInfra niet verandert: de bestaande tests en de CI-demo moeten ongewijzigd groen blijven. Het ontwerp in het
   Engels, en hoe je een connector schrijft: [connectors.md](connectors.md).
 
+### K16 — Rolling onderhoud: de upgrade is een installatie met `-Force` (#187)
+
+- **Vraag:** het voorstel zegt "per node: in onderhoud zetten, servers verplaatsen, agent upgraden, terugzetten, en
+  stoppen zodra er iets misloopt". Wat doet NexusInfra zelf al, en wat moet NexusFleet toevoegen?
+- **Gevonden (NexusInfra, ook in 0.4.0):** `PATCH /nodes/:id/maintenance` betekent "laat draaien wat er draait, neem
+  niets nieuws aan"; het stopt geen servers. Een server op een node in onderhoud kan niet starten (409). Een agent die
+  opnieuw start, stopt de servers niet: dat zijn eigen containers, en de nieuwe agent meldt bij het starten wat er
+  draait (#244). Verplaatsen bestaat (`POST /deployments/:id/migrate`), maar alleen voor een gestopte server, zonder
+  databases, en het kopiëren loopt op de achtergrond.
+- **Keuze:** een nieuwe cmdlet `Update-NexusNode`. Hij doet de nodes één na één, nooit tegelijk, en per node:
+  onderhoud aan, eventueel de servers stoppen (`-Servers Stop`), `Install-NexusNode -Force` voor die ene server
+  (image ophalen, agent opnieuw maken, wachten op healthy en bereikbaar), onderhoud uit, de gestopte servers weer
+  starten. De eerste node die mislukt, stopt de run; de nodes erna krijgen `NotRun`. Standaard blijven de servers
+  draaien (`Keep`): dan merkt geen enkele server iets van de upgrade.
+- **Wat er na een fout overblijft:** de node gaat weer uit onderhoud, want hij stond er voor de run ook niet in. Na
+  een mislukte upgrade is hij offline, en NexusInfra zet niets op een node die niet healthy is. Gestopte servers
+  blijven gestopt en staan in het resultaat. Een node die al in onderhoud stond toen de run begon, wordt overgeslagen
+  (`Skipped`): iemand heeft hem bewust uit de pool gehaald, en de run mag dat niet terugdraaien.
+- **Verworpen:** een eigen upgradestap naast de installatie. Dan bestaan er twee manieren om een agent te maken, die
+  uit elkaar kunnen groeien; nu maakt de upgrade de agent met precies de instellingen die `Install-NexusNode` en
+  `Sync-NexusFleet` controleren. Ook verworpen: de nodes parallel doen met een limiet. Dan kan een slechte versie
+  meerdere nodes tegelijk breken, en "stoppen bij de eerste fout" is niet meer eenduidig.
+- **Nog niet:** servers verplaatsen (`-Servers Move`, #188). Dat vraagt een keuze van doelnode, wachten op een
+  kopie op de achtergrond, en servers in het node-lab om het echt te bewijzen. Het hoort bij dezelfde cmdlet; de
+  vraag voor Tom is of het voor de oplevering nodig is, of dat `Keep` en `Stop` volstaan.
+
 ### K17 — Wat een platform over een node zegt: `NexusFleet.PlatformNode` (#177)
 
 - **Vraag:** status, drift en verwijderen lazen de velden van NexusInfra zelf (`id`, `health`, `lastHeartbeat`,

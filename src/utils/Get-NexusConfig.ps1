@@ -130,6 +130,8 @@ function Get-NexusConfig {
         @{ Key = 'Health.OfflineAfterSeconds'; Expect = 'a whole number 1-300'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 300 } }
         @{ Key = 'Health.VerifyTimeoutSeconds'; Expect = 'a whole number 1-3600'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 3600 } }
         @{ Key = 'Health.PollIntervalSeconds'; Expect = 'a whole number 1-60'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 60 } }
+        @{ Key = 'Maintenance.Servers'; Expect = "'Keep' or 'Stop'"; Test = { param($v) $v -is [string] -and $v -in 'Keep', 'Stop' } }
+        @{ Key = 'Maintenance.StopTimeoutSeconds'; Expect = 'a whole number 1-3600'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 3600 } }
         @{ Key = 'Log.Directory'; Expect = "a folder path or ''"; Test = { param($v) $v -is [string] } }
         @{ Key = 'Log.KeepRuns'; Expect = 'a whole number 0-10000 (0 keeps every run)'; Test = { param($v) $v -is [int] -and $v -ge 0 -and $v -le 10000 } }
         @{ Key = 'Servers.PageSize'; Expect = 'a whole number 1-200 (NexusInfra gives at most 200 per page)'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 200 } }

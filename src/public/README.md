@@ -14,6 +14,7 @@ when the two do not match.
 | `Export-NexusFleetStatus.ps1` | `Export-NexusFleetStatus` | Writes that status to JSON or CSV |
 | `Get-NexusServer.ps1` | `Get-NexusServer` | Lists NexusInfra's servers (`GET /deployments`, every page), filtered by node, status or name |
 | `Invoke-NexusFleetAction.ps1` | `Invoke-NexusFleetAction` | One action for a group of servers (`POST /deployments/bulk`), in batches of at most 100, with a result per server |
+| `Update-NexusNode.ps1` | `Update-NexusNode` | Rolling maintenance: one node after the other, `Invoke-NexusHostMaintenance` per node, stops at the first failure (the rest `NotRun`) |
 | `Sync-NexusFleet.ps1` | `Sync-NexusFleet` | Drift detection: the install's dry run per host, the differences in words, unmanaged nodes, and the repair through `Install-NexusNode` |
 | `Set-NexusAgentSecret.ps1` | `Set-NexusAgentSecret` | Asks the broker user, password and `INTERNAL_API_TOKEN` (only what is not passed), builds and checks the broker URL, stores both agent secrets |
 | `Remove-NexusNode.ps1` | `Remove-NexusNode` | Deregisters nodes and removes the agent from their hosts, in parallel; asks per host, `-WhatIf` shows the plan |
