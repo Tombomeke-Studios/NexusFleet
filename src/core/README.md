@@ -18,7 +18,7 @@ The heart of the module. Nothing here is exported: the cmdlets in [`../public/`]
 | `Invoke-NexusStepCommand.ps1` | Runs a command on the step's host, with the ssh settings of the step context. Throws on a failure, naming the host |
 | `Invoke-NexusStepApi.ps1` | Calls the NexusInfra API with the connection of the step context |
 | **Per-host engines** (each never throws) | |
-| `Invoke-NexusHostPreflight.ps1` | Is one host ready? Two ssh calls: a login, then one script that prints every fact as `key=value` |
+| `Invoke-NexusHostPreflight.ps1` | Is one host ready? Two ssh calls: a login, then one script that prints every fact as `key=value`. The platform's own checks (NexusInfra: Broker, AgentLink) come from the connector's `GetHostChecks` |
 | `Invoke-NexusHostInstall.ps1` | Turns one host into a node: the preflight, then the step runner with the full step context |
 | `Get-NexusHostStatus.ps1` | What one host says about itself: uptime, disk, Docker, the agent container. One ssh call, changes nothing |
 | `Invoke-NexusHostMaintenance.ps1` | Upgrades the agent of one node in maintenance: drain, optionally stop its servers and wait, `Install-NexusNode -Force`, undrain, start the servers again. A node already in maintenance is skipped; on a failure the node is undrained and stopped servers are listed |

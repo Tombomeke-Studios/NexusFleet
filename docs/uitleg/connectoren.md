@@ -4,7 +4,8 @@
 
 Dit bestand groeit mee met de extra "connectoren" (K15, `docs/connectors.md`). Deze versie gaat over het register
 van connectoren, de stappen per platform, de **platform-operaties** `GetNodes` en `RemoveNode` (K17), en
-`Connect-NexusFleet` met de operaties `Connect`, `GetServers` en `InvokeServerAction` (K18).
+`Connect-NexusFleet` met de operaties `Connect`, `GetServers` en `InvokeServerAction` (K18), en de preflight-controles
+van het platform (`GetHostChecks`).
 
 ## 1. Wat het doet
 
@@ -36,6 +37,7 @@ status, drift en verwijderen niets van NexusInfra hoeven te weten.
 | `src/public/Get-NexusFleetStatus.ps1`, `src/public/Sync-NexusFleet.ps1`, `src/core/Invoke-NexusHostRemoval.ps1` | Vragen de nodes op en verwijderen ze via de operaties |
 | `src/public/Connect-NexusFleet.ps1` | Verbinden met het platform van de config; de controle van het token is de operatie `Connect` |
 | `src/public/Connect-NexusInfra.ps1` | De verkorte vorm: `Connect-NexusFleet -Platform 'NexusInfra' @PSBoundParameters` |
+| `src/core/Invoke-NexusHostPreflight.ps1` | Voert de controles van het platform (`GetHostChecks`) mee uit in hetzelfde ssh-script |
 | `src/public/Get-NexusServer.ps1`, `src/public/Invoke-NexusFleetAction.ps1` | Vragen servers op en sturen een actie via `GetServers` en `InvokeServerAction` |
 
 ## 3. Hoe het werkt
@@ -125,6 +127,17 @@ status, drift en verwijderen niets van NexusInfra hoeven te weten.
     `GET /deployments` zit in de connector. `Invoke-NexusFleetAction` vraagt nog zelf `ShouldProcess` en maakt de
     resultaten; `InvokeServerAction` stuurt de batches en geeft per server `Id`, `Name`, `Success`, `Status`, `Error`.
     Een platform zonder servers stopt met `NexusFleet.OperationNotSupported`.
+12. **De preflight.** De zes controles die elke host nodig heeft (Reachable, SshAuth, OS, Sudo, DiskSpace, Docker)
+    blijven in `Invoke-NexusHostPreflight`. De controles van NexusInfra (Broker, en AgentLink voor een outbound host)
+    geeft de connector als lijst: per controle een `Name`, een `Test` (een shell-voorwaarde), de tekst bij slagen en
+    falen, en de `Fix`-zin. De motor zet elke test op een eigen regel van het facts-script:
+
+    ```powershell
+    $script += "`nif $($check.Test) 2>/dev/null; then echo `"$key=yes`"; else echo `"$key=no`"; fi"
+    ```
+
+    en kijkt daarna of de host `yes` antwoordde. Een controle zonder `Test` (bv. "het control plane kent de agent
+    link niet") faalt altijd. Een platform zonder `GetHostChecks` heeft gewoon geen extra controles.
 
 ## 4. Waarom zo
 
@@ -147,6 +160,9 @@ status, drift en verwijderen niets van NexusInfra hoeven te weten.
   het platform. Verworpen: het platform uit de sessie laten komen in elke cmdlet.
 - **`ShouldProcess` blijft in de cmdlet.** Een operatie draait soms in een andere runspace en weet niets van
   `-WhatIf`; daarom beslist de cmdlet eerst, en roept hij de operatie alleen aan als er echt iets moet gebeuren.
+- **Een `Test` als tekst, niet als scriptblok.** De test moet op de host draaien, in hetzelfde ssh-script als de andere
+  feiten (één verbinding). Daarom geeft de connector een stukje shell, en controleert hij zelf dat er alleen
+  gevalideerde waarden in staan (een hostnaam die aan een strikt patroon voldoet).
 - **Een fout-id in plaats van een tekst.** `Remove-NexusNode` moet weten dat het platform weigerde, niet hoe het
   platform dat zegt. Een fout-id (`NexusFleet.NodeInUse`) is voor elk platform dezelfde.
 - **Eerst verhuizen, gedrag niet veranderen.** In deze stap gebeurt voor NexusInfra precies hetzelfde als ervoor:
