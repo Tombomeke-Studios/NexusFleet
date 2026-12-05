@@ -28,6 +28,7 @@ function Import-NexusInventory {
 
     .PARAMETER Path
     The inventory file (JSON). Several files can come in through the pipeline; each is read and checked on its own.
+    Default: inventory.json in your NexusFleet user folder, where Add-NexusNode records the hosts it added (K20).
 
     .EXAMPLE
     Import-NexusInventory -Path ./config/inventory.json
@@ -44,6 +45,11 @@ function Import-NexusInventory {
 
     Reads the inventory and checks every host (the usual first step).
 
+    .EXAMPLE
+    Import-NexusInventory | Get-NexusFleetStatus
+
+    Reads the hosts Add-NexusNode recorded in your user folder, and shows their status.
+
     .INPUTS
     System.String
     The path of an inventory file.
@@ -53,7 +59,7 @@ function Import-NexusInventory {
     Name, Address, Port, User, Location, Role, KeyFile, Reach, AgentUrl (empty for an outbound host): one object per host, in the order of the file.
 
     .NOTES
-    Error ids: NexusFleet.InventoryNotFound (no such file) and NexusFleet.InventoryInvalid (broken JSON, or every
+    Error ids: NexusFleet.InventoryNotFound (no such file; without -Path: no host added yet) and NexusFleet.InventoryInvalid (broken JSON, or every
     problem found, in one message). The format is described in docs/inventory.md; config/inventory.example.json is
     an example. Keep your own inventory in config/inventory.json: that file is git-ignored.
 
@@ -72,15 +78,21 @@ function Import-NexusInventory {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
-        [Parameter(Mandatory, ValueFromPipeline)]
+        [Parameter(ValueFromPipeline)]
         [ValidateNotNullOrEmpty()]
         [string]$Path
     )
 
     process {
+        $message = "Inventory file not found: '$Path'."
+        if (-not $Path) {
+            # Without -Path: the hosts Add-NexusNode recorded in the user folder (K20).
+            $Path = Join-Path -Path (Get-NexusUserFolder) -ChildPath 'inventory.json'
+            $message = "No inventory in your NexusFleet folder yet ('$Path'). Add a host with Add-NexusNode, or pass -Path."
+        }
         if (-not (Test-Path -Path $Path -PathType Leaf)) {
             $PSCmdlet.ThrowTerminatingError([System.Management.Automation.ErrorRecord]::new(
-                    [System.IO.FileNotFoundException]::new("Inventory file not found: '$Path'."), 'NexusFleet.InventoryNotFound', 'ObjectNotFound', $Path))
+                    [System.IO.FileNotFoundException]::new($message), 'NexusFleet.InventoryNotFound', 'ObjectNotFound', $Path))
         }
         $config = Get-NexusConfig
         $run = Initialize-NexusRunContext -LogRoot $config.Log.Directory -KeepRuns $config.Log.KeepRuns

@@ -1,0 +1,64 @@
+function Save-NexusUserInventory {
+    <#
+    .SYNOPSIS
+    Records hosts in inventory.json of the user folder, so later runs (status, drift, removal) know them (K20).
+
+    .DESCRIPTION
+    Add-NexusNode installs hosts that are in no inventory file. To let Get-NexusFleetStatus, Sync-NexusFleet and
+    Remove-NexusNode find them later, it records them here, in the same JSON format as any inventory (docs/inventory.md);
+    Import-NexusInventory without -Path reads this file.
+
+    The existing file is read and kept (its defaults and other hosts). An entry with the same name, or the same
+    address and port, as a host given here is replaced, so adding a host again updates it instead of making a duplicate.
+    The caller decides whether to write (ShouldProcess); this function just does it. Returns the path of the file.
+
+    .PARAMETER HostInfo
+    The hosts to record: NexusFleet.Host objects.
+
+    .EXAMPLE
+    Save-NexusUserInventory -HostInfo $installedHosts
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)]
+        [PSTypeName('NexusFleet.Host')]
+        [pscustomobject[]]$HostInfo
+    )
+
+    $path = Join-Path -Path (Get-NexusUserFolder) -ChildPath 'inventory.json'
+    $inventory = @{}
+    if (Test-Path -LiteralPath $path -PathType Leaf) {
+        $inventory = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable
+    }
+
+    # The entries already there, without the ones these hosts replace (same name, or same address and port).
+    $entries = [System.Collections.Generic.List[object]]::new()
+    foreach ($old in @($inventory.hosts | Where-Object { $_ })) {
+        $oldPort = if ($old.port) { $old.port } else { 22 }
+        $replaced = $HostInfo | Where-Object { $_.Name -eq $old.name -or ($_.Address -eq $old.address -and $_.Port -eq $oldPort) }
+        if (-not $replaced) {
+            $entries.Add($old)
+        }
+    }
+
+    # Only the fields that say something: an empty keyFile or role, or the default reach, is left out.
+    foreach ($nexusHost in $HostInfo) {
+        $entry = [ordered]@{
+            name     = $nexusHost.Name
+            address  = $nexusHost.Address
+            port     = $nexusHost.Port
+            user     = $nexusHost.User
+            location = $nexusHost.Location
+        }
+        if ($nexusHost.KeyFile) { $entry.keyFile = $nexusHost.KeyFile }
+        if ($nexusHost.Role) { $entry.role = $nexusHost.Role }
+        if ($nexusHost.Reach -and $nexusHost.Reach -ne 'direct') { $entry.reach = $nexusHost.Reach }
+        $entries.Add($entry)
+    }
+
+    $inventory.hosts = $entries.ToArray()
+    $null = New-Item -Path (Split-Path -Path $path -Parent) -ItemType Directory -Force
+    Set-Content -LiteralPath $path -Value ($inventory | ConvertTo-Json -Depth 5) -Encoding utf8
+    $path
+}
