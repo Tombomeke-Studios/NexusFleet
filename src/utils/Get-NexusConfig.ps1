@@ -11,7 +11,8 @@ function Get-NexusConfig {
       3. the local override              the file $env:NEXUSFLEET_CONFIG names, or else config/nexusinfra.local.psd1
 
     The most specific wins, as with git config: a file for this session or this clone beats your user settings,
-    which beat the defaults. Then every value is checked against a list of rules. All problems are reported in one
+    which beat the defaults. Then every value is checked against a list of rules. An empty Broker.Host (the default)
+    becomes the host of Api.BaseUrl: the broker runs on the control plane. All problems are reported in one
     error, so a broken config can be fixed in one go. Returns the config as a hashtable, e.g. $config.Agent.Port.
 
     .PARAMETER Path
@@ -116,7 +117,7 @@ function Get-NexusConfig {
         @{ Key = 'Agent.SecretNames.InternalApiToken'; Expect = 'a secret name (letters, digits, . _ -)'; Test = { param($v) $v -is [string] -and $v -match '^[A-Za-z0-9._-]+$' } }
         @{ Key = 'Docker.Package'; Expect = 'a Debian package name'; Test = { param($v) $v -is [string] -and $v -match '^[a-z0-9][a-z0-9.+-]+$' } }
         @{ Key = 'Docker.AptLockTimeoutSeconds'; Expect = 'a whole number 0-3600'; Test = { param($v) $v -is [int] -and $v -ge 0 -and $v -le 3600 } }
-        @{ Key = 'Broker.Host'; Expect = 'a host name or IP address'; Test = { param($v) $v -is [string] -and $v -match '^([A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?|[0-9A-Fa-f]*:[0-9A-Fa-f:]*)$' } }
+        @{ Key = 'Broker.Host'; Expect = "a host name or IP address, or '' (the panel's host)"; Test = { param($v) $v -is [string] -and ($v -eq '' -or $v -match '^([A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?|[0-9A-Fa-f]*:[0-9A-Fa-f:]*)$') } }
         @{ Key = 'Broker.Port'; Expect = 'a port number 1-65535'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 65535 } }
         @{ Key = 'Ssh.ConnectTimeoutSeconds'; Expect = 'a whole number 1-300'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 300 } }
         @{ Key = 'Ssh.KnownHostsFile'; Expect = "a file path or ''"; Test = { param($v) $v -is [string] } }
@@ -162,6 +163,12 @@ function Get-NexusConfig {
 
     if ($problems.Count -gt 0) {
         throw "NexusFleet config is not valid (read from: $($filesRead -join ', ')):`n- " + ($problems -join "`n- ")
+    }
+
+    # An empty Broker.Host means: the broker runs on the control plane, so the nodes reach it on the panel's host (F2).
+    # [uri] puts an IPv6 host in brackets; the broker check and the URL want it without.
+    if ($config.Broker.Host -eq '') {
+        $config.Broker.Host = ([uri]$config.Api.BaseUrl).Host.Trim('[', ']')
     }
 
     $config

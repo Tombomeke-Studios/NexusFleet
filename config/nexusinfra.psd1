@@ -67,9 +67,10 @@
     }
 
     # The RabbitMQ broker as the nodes reach it (the agent connects to it). Only host and port: the full
-    # RABBITMQ_URL contains credentials and is passed as a secret at install time.
+    # RABBITMQ_URL contains credentials and is passed as a secret at install time. Host '' means the host of
+    # Api.BaseUrl (the broker runs on the control plane); set it when the nodes reach the broker under another name.
     Broker    = @{
-        Host = 'localhost'
+        Host = ''
         Port = 5672
     }
 
