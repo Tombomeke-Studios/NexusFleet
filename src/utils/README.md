@@ -19,7 +19,7 @@ Small internal functions the rest of the module builds on. None is exported.
 | `Get-NexusStoredToken.ps1`, `Save-NexusStoredToken.ps1` | The only two functions that read and store secrets, in a file or with SecretManagement, with clear errors when something is missing |
 | `Assert-NexusBrokerUrl.ps1` | Checks the broker URL before any host is touched (scheme, user, password, no `<` `>`), without ever showing it |
 | **Asking the user** | |
-| `Read-NexusAnswer.ps1` | The only caller of `Read-Host`: one question, with a default or hidden for a secret (the seam the tests mock) |
+| `Read-NexusAnswer.ps1` | The only caller of `Read-Host`: one question, with a default, hidden for a secret, or one of a few choices (`-Choice`, word or first letter; asks again otherwise) — the seam the tests mock |
 | `Get-NexusUrlPassword.ps1` | The password inside the broker URL, so the log can hide it on its own too |
 | **Hosts** | |
 | `Save-NexusUserInventory.ps1` | Records hosts that `Add-NexusNode` installed in `inventory.json` of the user folder (K21) |
@@ -28,6 +28,13 @@ Small internal functions the rest of the module builds on. None is exported.
 | `Get-NexusSshParameter.ps1` | The ssh settings of one host (from the inventory and the config), as a splat for `Invoke-NexusHostCommand` |
 | `Get-NexusApiParameter.ps1` | The connection settings of the session, as a splat for `Invoke-NexusApi` |
 | `Get-NexusAgentLinkUrl.ps1` | The WebSocket URL an outbound agent dials: `Agent.Link.Url`, or the panel address as `ws(s)://` plus `Agent.Link.Path` |
+| `ConvertTo-NexusBrokerUrl.ps1` | Builds the broker URL from user, password, host and port, encoded, as a SecureString; shared by `Set-NexusAgentSecret` and `Start-NexusFleetSetup` |
+| `Get-NexusNodeName.ps1` | The default node name for an address (`node-20-31-4-5`); shared by `Add-NexusNode` and `Start-NexusFleetSetup` |
+| `Write-NexusSetupMessage.ps1` | The guided setup's one way to show text to a person (information stream); mocked in tests |
+| `Test-NexusSetupRequirement.ps1` | PowerShell 7.6+ and an ssh client, each with a `Fix:` for this OS |
+| `Test-NexusSecretStorage.ps1` | Can a secret be stored right now (file store, or SecretManagement with a vault)? The wizard only offers to store then |
+| `Read-NexusSetupField.ps1` | Asks one host field until it passes the inventory's rules (`ConvertTo-NexusHostList`) |
+| `Read-NexusSetupHost.ps1` | Asks one host for the guided setup and checks it against the hosts entered before |
 | `ConvertTo-NexusShellArgument.ps1` | Single-quotes a value for bash, so no value can break out of a remote command |
 | `ConvertFrom-NexusFactLine.ps1` | Reads the `key=value` lines a host prints into a hashtable |
 | **The per-host loop** | |

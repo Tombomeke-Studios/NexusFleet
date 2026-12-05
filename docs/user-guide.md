@@ -6,6 +6,7 @@ reference is in its help: `Get-Help <cmdlet> -Full`, and the overview is in `Get
 - [What NexusFleet does](#what-nexusfleet-does)
 - [Before you start](#before-you-start)
 - [Install the module](#install-the-module)
+- [Start-NexusFleetSetup](#start-nexusfleetsetup): the guided setup
 - [Connect-NexusInfra](#connect-nexusinfra)
 - [Connect-NexusFleet](#connect-nexusfleet)
 - [Import-NexusInventory](#import-nexusinventory)
@@ -108,6 +109,39 @@ Then tell NexusFleet where things are, in `config/nexusinfra.local.psd1` next to
 ```
 
 Every value is described in [configuration.md](configuration.md).
+
+## Start-NexusFleetSetup
+
+The easiest start: one command that asks everything it needs, one question at a time, and checks every answer at once.
+
+```powershell
+Start-NexusFleetSetup
+```
+
+It goes through six steps and only calls the cmdlets below, so the result is exactly what they would do:
+
+1. **What this computer needs:** PowerShell 7.6 or later and an ssh client. For what is missing, it says how to
+   install it, and stops.
+2. **Your panel:** its address and an API token (typed hidden). `Connect-NexusInfra` checks them at once and
+   remembers the address. A wrong token or address can be typed again. An `http://` address of another machine is
+   only accepted when you say it is a lab on a network you trust.
+3. **The agent's secrets:** the broker user and password and `INTERNAL_API_TOKEN` from NexusInfra's `.env`. The
+   broker URL is built and checked for you (no `<` `>` of an example).
+4. **The machines, one by one:** address, SSH user, port, key file, node name, location, and whether the panel can
+   reach the agent (`direct`) or the agent connects out (`outbound`, behind NAT or a cloud firewall). Each answer is
+   checked with the rules of an inventory. Then `Test-NexusHost` checks the machine; for every failed check you see
+   its `Fix:` sentence, fix it, and choose `retry`, or `skip` the machine.
+5. **The plan:** what `Install-NexusNode -WhatIf` would do per machine. Nothing changes before you answer `yes`.
+6. **Install:** `Install-NexusNode`, then the status (`Get-NexusFleetStatus`). It offers to save the machines in
+   `inventory.json` of your [user folder](configuration.md#your-user-folder), so next time
+   `Import-NexusInventory | Get-NexusFleetStatus` works without the wizard.
+
+Secrets are only stored when this computer can already store them (SecretManagement with a vault, see
+[security.md](security.md)) and you say yes; otherwise they are used for this run only and asked again next time. The
+wizard never installs a module or creates a vault.
+
+The wizard is the interactive path: it needs a person at the keyboard, and `Ctrl+C` stops it at any question. For
+scripts, use the cmdlets below with parameters; they never ask anything when every parameter is given.
 
 ## Connect-NexusInfra
 

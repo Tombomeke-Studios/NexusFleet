@@ -140,8 +140,7 @@ function Add-NexusNode {
         $nodeName = $Name
         if (-not $nodeName) {
             # 20.31.4.5 -> node-20-31-4-5; vm1.example.com -> node-vm1-example-com (at most 63 characters).
-            $nodeName = 'node-' + ($item.ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
-            $nodeName = $nodeName.Substring(0, [Math]::Min(63, $nodeName.Length)).TrimEnd('-')
+            $nodeName = Get-NexusNodeName -Address $item
         }
         $entry = @{ name = $nodeName; address = $item; port = $Port; user = $User; location = $Location; reach = $Reach }
         if ($keyPath) {

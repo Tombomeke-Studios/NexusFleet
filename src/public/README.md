@@ -16,6 +16,7 @@ when the two do not match.
 | `Invoke-NexusFleetAction.ps1` | `Invoke-NexusFleetAction` | One action for a group of servers (`POST /deployments/bulk`), in batches of at most 100, with a result per server |
 | `Update-NexusNode.ps1` | `Update-NexusNode` | Rolling maintenance: one node after the other, `Invoke-NexusHostMaintenance` per node, stops at the first failure (the rest `NotRun`) |
 | `Sync-NexusFleet.ps1` | `Sync-NexusFleet` | Drift detection: the install's dry run per host, the differences in words, unmanaged nodes, and the repair through `Install-NexusNode` |
+| `Start-NexusFleetSetup.ps1` | `Start-NexusFleetSetup` | The guided setup in the terminal: requirements, panel, agent secrets, the machines one by one with `Test-NexusHost`, the plan, install, status; only calls the other cmdlets, asks through `Read-NexusAnswer` |
 | `Add-NexusNode.ps1` | `Add-NexusNode` | One or a few hosts by address, without an inventory file: the same hosts and the same `Install-NexusNode`; records the new nodes in the user inventory |
 | `Set-NexusAgentSecret.ps1` | `Set-NexusAgentSecret` | Asks the broker user, password and `INTERNAL_API_TOKEN` (only what is not passed), builds and checks the broker URL, stores both agent secrets |
 | `Remove-NexusNode.ps1` | `Remove-NexusNode` | Deregisters nodes and removes the agent from their hosts, in parallel; asks per host, `-WhatIf` shows the plan |
