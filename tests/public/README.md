@@ -20,6 +20,7 @@ Plus:
 | `Remove-NexusNode.Integration.Tests.ps1` | Removal in the node lab: the plan, the nodes gone and staying gone, a second run that changes nothing, one failing host; plus `Get-NexusServer` and `Invoke-NexusFleetAction` against a real NexusInfra |
 | `Sync-NexusFleet.Tests.ps1` | Drift against the fake fleet: a changed label, a missing agent, an unmanaged node, a host that cannot be compared; `-WhatIf` changes nothing and the repair touches only what drifted |
 | `Sync-NexusFleet.Integration.Tests.ps1` | In the node lab: a label changed through the API and an agent removed on the host are reported, repaired, and gone on the next run |
+| `Add-NexusNode.Tests.ps1` | Through `Install-NexusNode` on the fake fleet: the node name, the recorded user inventory (updated, kept, never a failed host, nothing with `-WhatIf`), and every invalid host refused before anything is touched |
 | `Set-NexusAgentSecret.Tests.ps1` | No question when every parameter is given, only the missing ones otherwise; the URL built and encoded; an empty secret or an example's `< >` refused; `-WhatIf`; no secret in output or log |
 | `Scale.Tests.ps1` | Generated inventories of 50 and 100 hosts, some unreachable and some failing. Exactly one correct result per host, and no crash |
 

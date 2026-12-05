@@ -506,3 +506,23 @@ Format per keuze:
   op elke schijf zonder versleuteling; (b), omdat het alleen het probleem verplaatst en moeilijk uit te leggen is.
 - **Gevolg:** de doelgebruiker (Windows) heeft geen extra module en geen kluiswachtwoord meer nodig. Wie op Linux of
   macOS werkt, kiest bewust voor een kluis of voor geheimen per run.
+
+### K20 — `Add-NexusNode` schrijft de hosts in de inventaris van de gebruiker (#198)
+
+- **Vraag:** `Add-NexusNode -Address` installeert hosts zonder inventarisbestand (F3). Maar `Get-NexusFleetStatus`,
+  `Sync-NexusFleet` en `Remove-NexusNode` werken met hosts uit een inventaris. Moet `Add-NexusNode` de hosts ergens
+  bewaren, zodat die cmdlets ze later kennen?
+- **Opties:** (1) niets bewaren: wie later drift wil zien, schrijft alsnog een inventaris · (2) elke host bewaren
+  vóór de installatie · (3) alleen de hosts bewaren die na de installatie een gezonde node zijn.
+- **Keuze (voorstel van Claude Code, door Tom te bevestigen):** optie 3. Na een geslaagde installatie (niet bij
+  `-WhatIf`, niet bij een mislukte host) schrijft `Save-NexusUserInventory` de host in `inventory.json` in de
+  gebruikersmap (K18), in hetzelfde formaat als elke inventaris. Een host met dezelfde naam, of hetzelfde adres en
+  dezelfde poort, wordt vervangen in plaats van verdubbeld. `Import-NexusInventory` zonder `-Path` leest dat bestand,
+  dus `Import-NexusInventory | Get-NexusFleetStatus` werkt meteen. `Add-NexusNode` vraagt daarvoor `ShouldProcess`.
+- **Verworpen:** optie 1, omdat de doelgebruiker dan na de eerste stap toch een JSON-bestand moet schrijven, precies
+  wat F3 wil vermijden. Optie 2, omdat een host die niet geïnstalleerd raakte (een tikfout in het adres) dan blijft
+  terugkomen als probleem in de status en als drift.
+- **Gevolg:** geen tweede installatiepad: `Add-NexusNode` maakt met `ConvertTo-NexusHostList` (de controles van
+  `Import-NexusInventory`, naar daar verhuisd) dezelfde `NexusFleet.Host`-objecten en geeft ze aan
+  `Install-NexusNode`. Een host weghalen uit de inventaris van de gebruiker gebeurt voorlopig met de hand (later:
+  inventaris-cmdlets, "Later" in TODO.md).

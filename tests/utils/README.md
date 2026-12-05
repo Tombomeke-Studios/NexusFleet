@@ -16,3 +16,5 @@
 | `ConvertFrom-NexusFactLine.Tests.ps1` | `key=value` answers: an `=` in the value, Windows line endings, empty lines |
 | `Get-NexusUrlPassword.Tests.ps1` | The password from a broker URL, encoded or missing, and a text that is no URL |
 | `Invoke-NexusHostLoop.Tests.ps1` | The shared loop: one after the other with mocks, and in real runspaces. A failing host still gets a result, and the internal marker never leaks out |
+| `Save-NexusUserConfig.Tests.ps1` | The `.psd1` writer reads back unchanged; settings are added without losing the others |
+| `ConvertTo-NexusHostList.Tests.ps1` | Hashtables in, hosts and every problem out (the rules themselves: `Import-NexusInventory.Tests.ps1`) |

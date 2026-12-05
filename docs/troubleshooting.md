@@ -15,15 +15,18 @@ $results | Where-Object { -not $_.Success } | Format-List Host, Step, Error
 | Message or error id | Cause | Fix |
 |---|---|---|
 | `NexusFleet.NotConnected`: "not connected to a NexusInfra panel" | `Install-NexusNode` or `Get-NexusFleetStatus` without a connection in this session | `Connect-NexusInfra` |
-| `NexusApi.Unauthorized` (401) | The token is wrong, expired or revoked | Create a new token in the panel; `Connect-NexusInfra -Token ... -Save` |
+| `NexusApi.Unauthorized` (401) | The token is wrong, expired or revoked | Create a new token in the panel; `Connect-NexusInfra -Token $token -Save` (or remove the stored one, `secrets/NexusFleet-ApiToken.clixml` in your [user folder](configuration.md#your-user-folder), and run `Connect-NexusInfra` to be asked again) |
 | `NexusFleet.NotPlatformAdmin` | The token's account is not `admin` or `owner` | Use a token of a platform administrator |
 | `NexusFleet.TokenMissingAdminScope` | The token lacks the `admin` scope | Create a token with the scopes `write` and `admin` |
 | `NexusApi.Forbidden` (403) on the first change | The token lacks the `write` scope | As above |
-| `NexusApi.Unreachable`: "cannot reach the panel at ..." | Wrong `Api.BaseUrl`, the panel is down, or a firewall | Check the address in your local config; open it in a browser |
+| `NexusApi.Unreachable`: "cannot reach the panel at ..." | Wrong `Api.BaseUrl`, the panel is down, or a firewall | Check the address (`Connect-NexusInfra -BaseUrl ...`, or your config); open it in a browser |
 | `NexusApi.RateLimited` (429) | The gateway allows 50 requests/s per token. A GET is retried first; this error means it stayed full, usually with very many hosts at once | Lower `-ThrottleLimit`, or raise `Health.PollIntervalSeconds` |
-| `NexusApi.UnencryptedNotAllowed` | `http://` to another machine | Use `https://`, or on a trusted lab network set `Api.AllowUnencryptedHttp = $true` |
-| `NexusFleet.TokenNotStored` | No `-Token`, and nothing stored | `Connect-NexusInfra -Token (Read-Host -AsSecureString 'API token') -Save` |
-| `NexusFleet.SecretManagementMissing` / `TokenNotSaved` | SecretManagement or a vault is missing | See [the user guide](user-guide.md#before-you-start) |
+| `NexusApi.UnencryptedNotAllowed` | `http://` to another machine | Use `https://`, or on a trusted lab network `Connect-NexusInfra -BaseUrl http://... -AllowUnencryptedHttp` |
+| `NexusFleet.TokenEmpty` | Connect-NexusInfra asked for the token and nothing was typed | Run it again and paste the token (it is hidden while you type) |
+| `NexusFleet.TokenNotStored` | The agent's secrets are not stored (from `Install-NexusNode`) | `Set-NexusAgentSecret`, or pass `-RabbitMqUrl` and `-InternalApiToken` |
+| `NexusFleet.SecretManagementMissing` / `TokenNotSaved` | Linux or macOS without SecretManagement or a vault (on Windows: the user folder cannot be written) | See [security.md](security.md#the-secret-store); or pass the secrets on every run |
+| `NexusFleet.SecretFileUnsupported` | `Secrets.Store = 'File'` on Linux or macOS, where the file would not be encrypted | Set `Secrets.Store` to `Auto` or `SecretManagement` |
+| Warning "... is remembered, but a local config file ... sets Api.BaseUrl" | `config/nexusinfra.local.psd1` (or `NEXUSFLEET_CONFIG`) wins over the remembered address | Remove `Api.BaseUrl` from that file |
 
 ## Preflight (`Test-NexusHost`, and the first step of `Install-NexusNode`)
 
@@ -51,7 +54,9 @@ changed.
 | `Docker` | "Could not install Docker on ... (exit 100): E: ..." | apt could not install the package. Is there internet access, and a working apt source? The last lines of apt's output are in the error |
 | `Docker` | "Docker was installed but the daemon does not answer" | Look at `sudo systemctl status docker` on the host |
 | `RegisterNode` | `NexusApi.Forbidden` | The token lacks `write` or `admin` |
-| `AgentContainer` | "the agent needs RABBITMQ_URL and INTERNAL_API_TOKEN, and none were given" | Store them with `Set-Secret`, or pass `-RabbitMqUrl` and `-InternalApiToken` |
+| (before any step) | `NexusFleet.BrokerUrlInvalid`: "The broker URL (RABBITMQ_URL) is not valid" | The stored or given broker URL has `<` `>` of an example, a space, no user or password, or is not `amqp://`/`amqps://`. Store it again with `Set-NexusAgentSecret`, which builds it for you |
+| (before any step) | `NexusFleet.HostInvalid` (from `Add-NexusNode`) | An address, user or name that is not valid; every problem is listed. Nothing was touched |
+| `AgentContainer` | "the agent needs RABBITMQ_URL and INTERNAL_API_TOKEN, and none were given" | Store them with `Set-NexusAgentSecret`, or pass `-RabbitMqUrl` and `-InternalApiToken` |
 | `AgentContainer` | "Could not start the agent container ... port is already allocated" | Something else uses port 9100 on the host (`sudo ss -ltnp`) |
 | `AgentContainer` | a pull error from `ghcr.io` | The host has no internet access, or `Agent.Image` is wrong |
 | `VerifyHealthy` | "did not become healthy within 60 s (last health: offline)" | The agent runs but sends no heartbeats. Usually a wrong broker URL or password, or the broker is not reachable. See `sudo docker logs nexusinfra-node-agent` on the host |

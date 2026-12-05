@@ -5,7 +5,7 @@ when the two do not match.
 
 | File | Cmdlet | In short |
 |---|---|---|
-| `Connect-NexusInfra.ps1` | `Connect-NexusInfra` | Connects to the panel. Checks the account role and the token's `admin` scope. `-Save` stores the token with SecretManagement |
+| `Connect-NexusInfra.ps1` | `Connect-NexusInfra` | Connects to the panel. Checks the account role and the token's `admin` scope. Asks for the token when none is stored and stores it; remembers `-BaseUrl` |
 | `Import-NexusInventory.ps1` | `Import-NexusInventory` | Reads the inventory JSON into `NexusFleet.Host` objects. Checks every field and reports every problem at once |
 | `Test-NexusHost.ps1` | `Test-NexusHost` | The preflight of every host, in parallel; changes nothing |
 | `Install-NexusNode.ps1` | `Install-NexusNode` | Turns hosts into healthy nodes, idempotent and with rollback. `-WhatIf` shows the plan; `-Force` is for after a secret changed |
@@ -14,6 +14,7 @@ when the two do not match.
 | `Get-NexusServer.ps1` | `Get-NexusServer` | Lists NexusInfra's servers (`GET /deployments`, every page), filtered by node, status or name |
 | `Invoke-NexusFleetAction.ps1` | `Invoke-NexusFleetAction` | One action for a group of servers (`POST /deployments/bulk`), in batches of at most 100, with a result per server |
 | `Sync-NexusFleet.ps1` | `Sync-NexusFleet` | Drift detection: the install's dry run per host, the differences in words, unmanaged nodes, and the repair through `Install-NexusNode` |
+| `Add-NexusNode.ps1` | `Add-NexusNode` | One or a few hosts by address, without an inventory file: the same hosts and the same `Install-NexusNode`; records the new nodes in the user inventory |
 | `Set-NexusAgentSecret.ps1` | `Set-NexusAgentSecret` | Asks the broker user, password and `INTERNAL_API_TOKEN` (only what is not passed), builds and checks the broker URL, stores both agent secrets |
 | `Remove-NexusNode.ps1` | `Remove-NexusNode` | Deregisters nodes and removes the agent from their hosts, in parallel; asks per host, `-WhatIf` shows the plan |
 
