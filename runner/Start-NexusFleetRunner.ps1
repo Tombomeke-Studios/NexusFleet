@@ -53,10 +53,12 @@ $moduleManifest = $ManifestPath
 $keyPath = $folder.KeyPath
 $startJob = {
     param($Job, $ApiToken)
+    $jobToRun = $Job
+    $jobToken = $ApiToken
     Start-ThreadJob -ScriptBlock {
         . $using:functionsFile
         Import-Module -Name $using:moduleManifest -Force
-        Invoke-NexusRunnerInstall -Job $using:Job -ApiToken $using:ApiToken -Setting $using:settings -KeyPath $using:keyPath
+        Invoke-NexusRunnerInstall -Job $using:jobToRun -ApiToken $using:jobToken -Setting $using:settings -KeyPath $using:keyPath
     }
 }.GetNewClosure()
 
