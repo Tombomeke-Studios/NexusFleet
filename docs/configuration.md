@@ -173,7 +173,7 @@ The two thresholds mirror NexusInfra (v0.4.0) and must match the panel you use.
 
 | Key | Default | Rule | Meaning |
 |---|---|---|---|
-| `Store` | `'Auto'` | `Auto`, `File` or `SecretManagement` | Where `Connect-NexusInfra` and `Set-NexusAgentSecret` store secrets, and where the cmdlets read them. `Auto`: `File` on Windows, `SecretManagement` on Linux and macOS. `File`: `secrets/<name>.clixml` in your [user folder](#your-user-folder), written with `Export-Clixml`; on Windows that encrypts the SecureString for your Windows account (DPAPI), so no vault or password is needed, and a secret stored earlier with SecretManagement is still found. Refused on Linux and macOS (`NexusFleet.SecretFileUnsupported`), where `Export-Clixml` does not encrypt. `SecretManagement`: the default vault of Microsoft.PowerShell.SecretManagement. See [security.md](security.md). |
+| `Store` | `'SecretManagement'` | `Auto`, `File` or `SecretManagement` | Where `Connect-NexusInfra` and `Set-NexusAgentSecret` store secrets, and where the cmdlets read them. The default stays SecretManagement while the choice (K20) is open. `Auto`: `File` on Windows, `SecretManagement` on Linux and macOS. `File`: `secrets/<name>.clixml` in your [user folder](#your-user-folder), written with `Export-Clixml`; on Windows that encrypts the SecureString for your Windows account (DPAPI), so no vault or password is needed, and a secret stored earlier with SecretManagement is still found. Refused on Linux and macOS (`NexusFleet.SecretFileUnsupported`), where `Export-Clixml` does not encrypt. `SecretManagement`: the default vault of Microsoft.PowerShell.SecretManagement. See [security.md](security.md). |
 
 ### `Servers`: `Get-NexusServer` and `Invoke-NexusFleetAction`
 

@@ -80,7 +80,9 @@ a group starts. One group = one branch, in this order.
 
 ### `feature/config-and-secrets`
 - [x] Decide (K-keuze) where config, inventory, logs and secrets live outside the repository clone (#189) — K19: the user folder
-- [x] Store secrets without SecretManagement (DPAPI on Windows; a deliberate choice for Linux/macOS); SecretManagement stays optional (#190) — K20
+- [ ] **[Tom]** Confirm K19 (the per-user folder), a proposal in `docs/ontwerpkeuzes.md`
+- [ ] Store secrets without SecretManagement (DPAPI on Windows; a deliberate choice for Linux/macOS); SecretManagement stays optional (#190) — K20 is a proposal: `Secrets.Store` Auto/File are built, but the default stays SecretManagement until Tom decides
+- [ ] **[Tom]** Decide K20 (secrets without a vault: DPAPI on Windows, and the choice for Linux/macOS) in `docs/ontwerpkeuzes.md`
 - [x] Validate the broker URL before anything runs on a host (scheme, user, password, no `<` `>`, host matches `Broker.Host`) (#191)
 - [x] `Set-NexusAgentSecret`: asks user, password and `INTERNAL_API_TOKEN` separately and builds the broker URL itself (#192)
 

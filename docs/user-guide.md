@@ -152,7 +152,8 @@ Set-NexusAgentSecret -BrokerUser nexusinfra -BrokerPassword $brokerPassword -Int
 ```
 
 Where the secrets go depends on `Secrets.Store` ([configuration.md](configuration.md#secrets-where-secrets-are-kept)):
-on Windows a file in your user folder that only your Windows account can decrypt, on Linux and macOS SecretManagement.
+by default SecretManagement (a vault); with `File` on Windows a file in your user folder that only your Windows account
+can decrypt.
 `Install-NexusNode` reads them from there. The broker URL is checked before any host is touched: no `<` or `>` of an
 example, a user and a password, `amqp://` or `amqps://` (`NexusFleet.BrokerUrlInvalid` otherwise).
 ## Connect-NexusFleet

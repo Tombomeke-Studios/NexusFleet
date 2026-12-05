@@ -7,8 +7,8 @@ _Stand: `feature/config-and-secrets` (#189, #190, #191, #192), na de eerste demo
 ## 1. Wat het doet
 
 NexusFleet bewaart je eigen instellingen, geheimen en logs nu in een map van je gebruikersaccount, en niet meer in
-de clone van de repository. Op Windows worden geheimen in die map versleuteld met je Windows-account, zodat je geen
-kluis en geen kluiswachtwoord meer nodig hebt. `Set-NexusAgentSecret` vraagt de broker-gebruiker, het wachtwoord en
+de clone van de repository. Op Windows kunnen geheimen in die map versleuteld worden met je Windows-account, zodat je
+geen kluis en geen kluiswachtwoord nodig hebt; dat staat nog uit tot Tom kiest (K20), de standaard blijft een kluis. `Set-NexusAgentSecret` vraagt de broker-gebruiker, het wachtwoord en
 het `INTERNAL_API_TOKEN` apart en bouwt de broker-URL zelf; een fout in die URL wordt gemeld vóór er iets op een
 server gebeurt.
 
@@ -25,7 +25,7 @@ server gebeurt.
 | `src/utils/Read-NexusAnswer.ps1` | De enige plek die `Read-Host` aanroept |
 | `src/public/Set-NexusAgentSecret.ps1` | De nieuwe cmdlet |
 | `src/public/Install-NexusNode.ps1` | Roept `Assert-NexusBrokerUrl` aan vóór de lus over de hosts |
-| `config/nexusinfra.psd1` | Nieuwe sectie `Secrets` met `Store = 'Auto'` |
+| `config/nexusinfra.psd1` | Nieuwe sectie `Secrets` met `Store = 'SecretManagement'` (K20 is nog open) |
 | `tests/utils/*.Tests.ps1`, `tests/public/Set-NexusAgentSecret.Tests.ps1` | De tests van alles hierboven |
 | `docs/ontwerpkeuzes.md` | K19 (waar alles staat) en K20 (geheimen zonder kluis) |
 
@@ -113,7 +113,8 @@ hosts. Een fout stopt de run dus voordat er een host aangeraakt wordt.
   overschrijven dat je zelf schreef.
 - **DPAPI op Windows, geen bestand op Linux/macOS.** Op Linux en macOS versleutelt `Export-Clixml` een `SecureString`
   niet. Een "beveiligd" bestand met rechten `600` is nog altijd een leesbaar geheim op schijf (ook in back-ups).
-  Daarom weigert NexusFleet daar en gebruikt het SecretManagement (K20).
+  Daarom weigert NexusFleet daar en gebruikt het SecretManagement (K20). Of `File` op Windows de standaard wordt,
+  beslist Tom nog: tot dan blijft de standaard `SecretManagement`, en verandert er voor niemand iets.
 - **Twee functies die weten waar een geheim staat.** De rest van de module vraagt een geheim op naam. Een andere
   opslag kiezen is daardoor één wijziging op één plek.
 - **De URL zelf bouwen.** Tom typte bij de demo de `<` en `>` van een voorbeeld mee in de URL (F6). Wie de delen
@@ -147,7 +148,7 @@ Import-Module ./NexusFleet.psd1 -Force
 # Geheimen bewaren (vraagt drie dingen); -WhatIf controleert alleen
 Set-NexusAgentSecret -WhatIf
 Set-NexusAgentSecret
-Get-ChildItem (Join-Path (& (Get-Module NexusFleet) { Get-NexusUserFolder }) 'secrets')   # Windows: twee .clixml-bestanden
+Get-ChildItem (Join-Path (& (Get-Module NexusFleet) { Get-NexusUserFolder }) 'secrets')   # Windows met Secrets.Store 'File': twee .clixml-bestanden
 Get-Content <een van die bestanden>                                                       # geen leesbaar geheim
 
 # Een fout laten zien: de < > van een voorbeeld

@@ -15,16 +15,18 @@ them, and what it deliberately does not do.
 ### The secret store
 
 Only two internal functions know where a stored secret lives: `Get-NexusStoredToken` and `Save-NexusStoredToken`.
-`Secrets.Store` in the config ([configuration.md](configuration.md#secrets-where-secrets-are-kept)) decides:
+`Secrets.Store` in the config ([configuration.md](configuration.md#secrets-where-secrets-are-kept)) decides. The
+default is `SecretManagement`, as before: storing secrets without a vault (K20) is not decided yet. `Auto` and `File`
+can be chosen already:
 
-| System | `Auto` (the default) means | Why |
+| System | `Auto` means | Why |
 |---|---|---|
 | Windows | a file per secret in your user folder, `secrets/<name>.clixml`, written with `Export-Clixml` | `Export-Clixml` encrypts a SecureString with DPAPI: only your Windows account on this computer can decrypt it. No extra module, no vault password. A copy of the file on another computer or account cannot be read |
 | Linux, macOS | SecretManagement, in its default vault | On these systems `Export-Clixml` does **not** encrypt a SecureString: the file would hold the secret as plain hex. NexusFleet never stores a secret there silently. Without SecretManagement, `Save-NexusStoredToken` refuses (`NexusFleet.SecretManagementMissing`) and you pass the secrets as parameters, or `Connect-NexusInfra` asks the token again in the next session |
 
 On Windows a secret stored earlier with SecretManagement is still found when there is no file. `Secrets.Store =
 'SecretManagement'` uses a vault on Windows too; `'File'` on Linux or macOS is refused
-(`NexusFleet.SecretFileUnsupported`). The decision and the rejected options: K20 in
+(`NexusFleet.SecretFileUnsupported`). The open choice and its options: K20 in
 [ontwerpkeuzes.md](ontwerpkeuzes.md) (Dutch).
 
 To set up a vault on Linux or macOS:

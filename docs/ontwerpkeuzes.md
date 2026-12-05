@@ -548,13 +548,15 @@ Format per keuze:
   versleuteling met een sleutel in een ander bestand (dan ligt de sleutel naast het slot) · (c) daar
   SecretManagement gebruiken als het er is, en anders weigeren te bewaren: de gebruiker geeft het geheim dan per run
   mee, of `Connect-NexusInfra` vraagt het token opnieuw.
-- **Keuze (voorstel van Claude Code, door Tom te bevestigen):** een nieuwe sleutel `Secrets.Store` met standaard
-  `Auto`: op Windows een bestand per geheim in `secrets/` van de gebruikersmap (DPAPI), op Linux en macOS optie (c).
+- **Nog niet beslist (Tom kiest).** Wat er nu staat: de standaard blijft `SecretManagement`, zoals vroeger, dus
+  niets verandert zolang Tom niet kiest. Het voorstel van Claude Code is gebouwd als keuze die je zelf aanzet:
+  een nieuwe sleutel `Secrets.Store` met de waarde `Auto`: op Windows een bestand per geheim in `secrets/` van de gebruikersmap (DPAPI), op Linux en macOS optie (c).
   `File` en `SecretManagement` kiezen het zelf; `File` op Linux of macOS wordt geweigerd
   (`NexusFleet.SecretFileUnsupported`). Op Windows wordt een geheim dat vroeger met SecretManagement bewaard werd nog
   altijd gevonden als er geen bestand is, zodat niets van vroeger breekt. Alleen `Get-NexusStoredToken` en
   `Save-NexusStoredToken` weten waar een geheim staat (via `Get-NexusSecretStore`).
 - **Verworpen:** (a), omdat "600 en een waarschuwing" nog altijd een leesbaar geheim op schijf is, in back-ups en
   op elke schijf zonder versleuteling; (b), omdat het alleen het probleem verplaatst en moeilijk uit te leggen is.
-- **Gevolg:** de doelgebruiker (Windows) heeft geen extra module en geen kluiswachtwoord meer nodig. Wie op Linux of
+- **Gevolg als Tom het voorstel kiest** (de standaard wordt dan `Auto`): de doelgebruiker (Windows) heeft geen extra
+  module en geen kluiswachtwoord meer nodig. Wie op Linux of
   macOS werkt, kiest bewust voor een kluis of voor geheimen per run.
