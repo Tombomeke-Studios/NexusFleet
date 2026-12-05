@@ -86,16 +86,6 @@ a group starts. One group = one branch, in this order.
 - [x] Validate the broker URL before anything runs on a host (scheme, user, password, no `<` `>`, host matches `Broker.Host`) (#191)
 - [x] `Set-NexusAgentSecret`: asks user, password and `INTERNAL_API_TOKEN` separately and builds the broker URL itself (#192)
 
-### `feature/simple-path`
-- [x] `Connect-NexusInfra -BaseUrl` remembers the panel address (and `-AllowUnencryptedHttp` for a lab) for later sessions and prompts for the token itself (#196)
-- [x] The broker host defaults to the panel's host (#197)
-- [x] `Add-NexusNode -Address`: one or a few hosts without an inventory file, through the same preflight and steps (#198) — K21: recorded in the user inventory
-
-### `feature/guided-setup`
-Tom, 2026-12-05: part of the MVP's usability, no change to the proposal.
-- [x] `Start-NexusFleetSetup` — an interactive, guided setup in the normal terminal (no full-screen TUI) that only calls the existing cmdlets and explains every failed check (#93)
-- [x] Bug: a port that is not a whole number is reported as a problem, not a cast exception (#208)
-
 ### `feature/enrollment` — with NexusInfra (CLAUDE.md 2d)
 - [ ] Design agent enrollment: `docs/agent-enrollment.md` and a K-keuze (per-node credentials vs. the shared ones)
 - [ ] **[Tom]** Choose the enrollment variant and approve the change in NexusInfra
@@ -175,6 +165,18 @@ Portainer connector, nothing changes for NexusInfra: existing tests and the CI d
 ---
 
 ## Done
+
+### Phase 4f — `feature/guided-setup` (#205)
+
+Tom, 2026-12-05: part of the MVP's usability, no change to the proposal.
+- [x] `Start-NexusFleetSetup` — an interactive, guided setup in the normal terminal (no full-screen TUI) that only calls the existing cmdlets and explains every failed check (#93)
+- [x] Bug: a port that is not a whole number is reported as a problem, not a cast exception (#208)
+
+### Phase 4f — `feature/simple-path` (#204)
+
+- [x] `Connect-NexusInfra -BaseUrl` remembers the panel address (and `-AllowUnencryptedHttp` for a lab) for later sessions and prompts for the token itself (#196)
+- [x] The broker host defaults to the panel's host (#197)
+- [x] `Add-NexusNode -Address`: one or a few hosts without an inventory file, through the same preflight and steps (#198) — K21: recorded in the user inventory
 
 ### Phase 4f — `feature/quick-wins` (#174)
 
