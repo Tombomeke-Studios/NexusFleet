@@ -161,6 +161,39 @@ Describe 'Invoke-NexusHostCommand' {
         }
     }
 
+    Context 'a password login (preparing a host)' {
+        It 'lets ssh ask once, and hands the password to the ssh wrapper, never in the arguments' {
+            Mock -CommandName Invoke-NexusSshClient -MockWith { $seen.Args = $ArgumentList; $seen.AskPass = $AskPass; [pscustomobject]@{ Output = @(); ExitCode = 0 } }
+            $password = ConvertTo-SecureString -String 'hunter2-fake' -AsPlainText -Force
+
+            $null = Invoke-NexusHostCommand @target -Command 'true' -Password $password
+
+            $joined = $seen.Args -join ' '
+            $joined | Should -Match '-o BatchMode=no'
+            $joined | Should -Match '-o NumberOfPasswordPrompts=1'
+            $joined | Should -Not -Match 'BatchMode=yes'
+            $joined | Should -Not -Match 'hunter2-fake'
+            [System.Net.NetworkCredential]::new('', $seen.AskPass).Password | Should -Be 'hunter2-fake'
+        }
+
+        It 'tries only the given key before the password, so keys in an ssh agent cannot use up the attempts' {
+            Mock -CommandName Invoke-NexusSshClient -MockWith { $seen.Args = $ArgumentList; [pscustomobject]@{ Output = @(); ExitCode = 0 } }
+            $password = ConvertTo-SecureString -String 'hunter2-fake' -AsPlainText -Force
+
+            $null = Invoke-NexusHostCommand @target -Command 'true' -Password $password -KeyFile '/keys/nexusfleet'
+
+            ($seen.Args -join ' ') | Should -Match '-o IdentitiesOnly=yes'
+        }
+
+        It 'passes no password to the wrapper without -Password' {
+            Mock -CommandName Invoke-NexusSshClient -MockWith { $seen.AskPass = $AskPass; [pscustomobject]@{ Output = @(); ExitCode = 0 } }
+
+            $null = Invoke-NexusHostCommand @target -Command 'true' -KeyFile '/keys/nexusfleet'
+
+            $seen.AskPass | Should -BeNullOrEmpty
+        }
+    }
+
     Context 'parameter validation' {
         It 'refuses a host name with characters a host name cannot have: <HostName>' -ForEach @(
             @{ HostName = 'web01; rm -rf /' }
