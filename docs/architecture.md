@@ -112,13 +112,16 @@ Import-NexusInventory ──► Remove-NexusNode (process: collect hosts)
                           end: ShouldProcess per host ──► PlanOnly per host
                                Invoke-NexusHostLoop ──► Invoke-NexusHostRemoval per host (never throws)
                                  Host   one ssh call: agent container? env file?   unreachable ──► result (nothing touched)
-                                 Node   GET /nodes: registered?                     PlanOnly stops here
-                                 Node   DELETE /nodes/<name>        409 (running servers) ──► result (nothing touched)
+                                 Node   GetNodes: registered?                       PlanOnly stops here
+                                 Node   RemoveNode            NexusFleet.NodeInUse ──► result (nothing touched)
                                  Agent  remove the container and the env file
-                                 Node   back because of a last heartbeat? DELETE again
+                                 Node   back because of a last heartbeat? RemoveNode again
                                  NexusFleet.RemoveResult
                           one result per host, summary in run.log
 ```
+
+`GetNodes` and `RemoveNode` are operations of the active connector ([connectors.md](connectors.md)); for NexusInfra
+they are `GET /nodes` and `DELETE /nodes/<name>`, and a `409` (running servers) is `NexusFleet.NodeInUse`.
 
 The node is deregistered before the agent is removed: only the `DELETE` tells whether NexusInfra refuses the node, and
 a refused node must keep its agent. NexusInfra creates a node again from a heartbeat, so an agent that still runs
@@ -149,7 +152,7 @@ Import-NexusInventory ──► Sync-NexusFleet (process: collect hosts)
                           end: Invoke-NexusHostLoop ──► Invoke-NexusHostInstall -PlanOnly per host
                                  each step's Test; a Test that is not in order leaves State.Detail (what differs)
                                ConvertTo-NexusSyncResult: WouldApply steps ──► Differences; failed preflight ──► Error
-                               GET /nodes ──► nodes not in the inventory ──► Unmanaged results
+                               GetNodes ──► nodes not in the inventory ──► Unmanaged results
                                ShouldProcess per host with differences      -WhatIf stops here
                                approved hosts ──► Install-NexusNode -Confirm:$false ──► Repaired / Error
                           one NexusFleet.SyncResult per host, then per unmanaged node
@@ -165,12 +168,16 @@ steps: a step's `Test` is the comparison and its `Apply` is the repair, so a new
 
 ```
 Import-NexusInventory ──► Get-NexusFleetStatus (process: collect hosts; none is fine)
-                          end: GET /nodes once (failure → warning, Health 'unknown', hosts still checked)
+                          end: GetNodes once (failure → warning, Health 'unknown', hosts still checked)
                                Invoke-NexusHostLoop ──► Get-NexusHostStatus per host (one ssh call, never throws)
-                               ConvertTo-NexusNodeStatus per node: inventory order first, then nodes only NexusInfra knows
-                          NexusFleet.NodeStatus: Ok + Problem in plain words, NexusInfra fields, host fields
+                               ConvertTo-NexusNodeStatus per node: inventory order first, then nodes only the platform knows
+                          NexusFleet.NodeStatus: Ok + Problem in plain words, platform fields, host fields
                           ──► Export-NexusFleetStatus -Path x.json | x.csv
 ```
+
+`GetNodes` is the active connector's operation ([connectors.md](connectors.md)): it gives every node as a
+`NexusFleet.PlatformNode`, with the problems only the platform can see (for NexusInfra: an agent link that is down).
+`ConvertTo-NexusNodeStatus` reads only those generic fields, never a platform's own.
 
 ## Configuration
 
