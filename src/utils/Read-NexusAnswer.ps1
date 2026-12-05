@@ -20,11 +20,19 @@ function Read-NexusAnswer {
     .PARAMETER AsSecureString
     Ask for a secret: the input is hidden (shown as *) and returned as a SecureString.
 
+    .PARAMETER Choice
+    The answers that are allowed, e.g. 'yes', 'no'. They are shown after the question ("Continue? (yes/no) [yes]").
+    The answer may be the whole word or its first letter, in any case; the choice itself is returned, as written in
+    -Choice. Anything else asks the question again. Give every choice its own first letter.
+
     .EXAMPLE
     $user = Read-NexusAnswer -Prompt 'SSH user on the VM' -Default 'azureuser'
 
     .EXAMPLE
     $token = Read-NexusAnswer -Prompt 'API token (nxi_...)' -AsSecureString
+
+    .EXAMPLE
+    $next = Read-NexusAnswer -Prompt 'Try again or skip this host' -Choice 'retry', 'skip' -Default 'retry'
     #>
     [CmdletBinding()]
     [OutputType([string], [securestring])]
@@ -35,11 +43,34 @@ function Read-NexusAnswer {
 
         [string]$Default,
 
-        [switch]$AsSecureString
+        [switch]$AsSecureString,
+
+        [string[]]$Choice
     )
 
     if ($AsSecureString) {
         return Read-Host -Prompt $Prompt -AsSecureString
+    }
+
+    if ($Choice) {
+        # Ask until the answer is one of the choices (the whole word or its first letter).
+        while ($true) {
+            $question = "$Prompt ($($Choice -join '/'))"
+            if ($Default) {
+                $question = "$question [$Default]"
+            }
+            $answer = Read-Host -Prompt $question
+            if ([string]::IsNullOrWhiteSpace($answer) -and $Default) {
+                return $Default
+            }
+            foreach ($option in $Choice) {
+                $typed = "$answer".Trim()
+                if ($typed -eq $option -or ($typed.Length -eq 1 -and $option.StartsWith($typed, [System.StringComparison]::OrdinalIgnoreCase))) {
+                    return $option
+                }
+            }
+            Write-Warning "Please answer one of: $($Choice -join ', ')."
+        }
     }
 
     $question = if ($Default) { "$Prompt [$Default]" } else { $Prompt }
