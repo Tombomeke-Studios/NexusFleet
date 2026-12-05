@@ -4,6 +4,8 @@ function Connect-NexusInfra {
     Connects NexusFleet to a NexusInfra panel with an API token and checks that the token may manage nodes.
 
     .DESCRIPTION
+    The short form of Connect-NexusFleet -Platform NexusInfra: it takes the same parameters and does exactly that.
+
     Every other NexusFleet cmdlet that talks to NexusInfra (Install-NexusNode, Get-NexusFleetStatus) needs this
     connection first. Connect-NexusInfra checks the token before anything else happens, so a missing right shows
     up now and not halfway through an installation:
@@ -57,10 +59,11 @@ function Connect-NexusInfra {
 
     .OUTPUTS
     NexusFleet.Connection
-    BaseUrl, User (the account's e-mail), PlatformRole, TokenSaved (did -Save store it), RunId (of the log).
+    Platform (NexusInfra), BaseUrl, User (the account's e-mail), PlatformRole, TokenSaved (did -Save store it),
+    RunId (of the log).
 
     .NOTES
-    Error ids: NexusFleet.NotPlatformAdmin (the account is not admin or owner), NexusFleet.TokenMissingAdminScope,
+    Error ids: NexusFleet.PlatformMismatch (the config's Platform is not NexusInfra), NexusFleet.NotPlatformAdmin (the account is not admin or owner), NexusFleet.TokenMissingAdminScope,
     NexusFleet.TokenNotStored (no -Token and nothing stored), NexusFleet.SecretManagementMissing, and the NexusApi.*
     errors of the API client (Unauthorized for a wrong or expired token, Unreachable when the panel does not answer).
     Storing the token needs Microsoft.PowerShell.SecretManagement and a registered vault (see the user guide).
@@ -72,11 +75,16 @@ function Connect-NexusInfra {
     about_NexusFleet
 
     .LINK
+    Connect-NexusFleet
+
+    .LINK
     Install-NexusNode
 
     .LINK
     Get-NexusFleetStatus
     #>
+    [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSShouldProcess', '',
+        Justification = 'Connect-NexusFleet asks; -WhatIf and -Confirm reach it through PSBoundParameters.')]
     [CmdletBinding(SupportsShouldProcess)]
     [OutputType([pscustomobject])]
     param(
@@ -88,103 +96,6 @@ function Connect-NexusInfra {
         [switch]$Save
     )
 
-    $config = Get-NexusConfig
-    if (-not $BaseUrl) {
-        $BaseUrl = $config.Api.BaseUrl
-    }
-    if (-not $Token) {
-        $Token = Get-NexusStoredToken -SecretName $config.Api.SecretName
-    }
-
-    # The plain text is only used so the log can redact it.
-    $run = Initialize-NexusRunContext -LogRoot $config.Log.Directory -KeepRuns $config.Log.KeepRuns -Secret ([System.Net.NetworkCredential]::new('', $Token).Password)
-    Write-NexusLog -Context $run -Message "Connecting to $BaseUrl"
-
-    $api = @{
-        BaseUrl              = $BaseUrl
-        Token                = $Token
-        TimeoutSeconds       = $config.Api.TimeoutSeconds
-        RetryCount           = $config.Api.RetryCount
-        AllowUnencryptedHttp = [bool]$config.Api.AllowUnencryptedHttp
-    }
-
-    # The one warning of the session about a token over plain http:// to another machine (K5). Invoke-NexusApi
-    # sends it without warning again, so the warning is not repeated for every call of every cmdlet.
-    $panel = [uri]$BaseUrl
-    if ($api.AllowUnencryptedHttp -and $panel.Scheme -eq 'http' -and -not $panel.IsLoopback) {
-        $message = "The API token goes unencrypted (http://) to $($panel.Host) for this whole session. " +
-        'Only use this on a trusted network; use https:// for anything else.'
-        Write-Warning $message
-        Write-NexusLog -Context $run -Level Warning -Message $message
-    }
-
-    try {
-        $me = Invoke-NexusApi @api -Method GET -Path '/me'
-    }
-    catch {
-        Write-NexusLog -Context $run -Level Error -Message $_.Exception.Message
-        $PSCmdlet.ThrowTerminatingError($_)
-    }
-
-    if ($me.platformRole -notin 'admin', 'owner') {
-        $message = "The account $($me.email) is not a platform administrator (role: $($me.platformRole)); " +
-        'NexusFleet manages nodes, which needs an admin or owner account.'
-        Write-NexusLog -Context $run -Level Error -Message $message
-        $PSCmdlet.ThrowTerminatingError([System.Management.Automation.ErrorRecord]::new(
-                [System.InvalidOperationException]::new($message), 'NexusFleet.NotPlatformAdmin', 'PermissionDenied', $me.email))
-    }
-
-    try {
-        # A read-only route behind the same admin check as the node routes: 200 with the admin scope, 403 without.
-        $null = Invoke-NexusApi @api -Method GET -Path '/users'
-    }
-    catch {
-        Write-NexusLog -Context $run -Level Error -Message $_.Exception.Message
-        if ($_.FullyQualifiedErrorId -like 'NexusApi.Forbidden*') {
-            $message = 'The API token does not have the admin scope. Create a token with the scopes write and admin.'
-            $PSCmdlet.ThrowTerminatingError([System.Management.Automation.ErrorRecord]::new(
-                    [System.InvalidOperationException]::new($message, $_.Exception), 'NexusFleet.TokenMissingAdminScope', 'PermissionDenied', $BaseUrl))
-        }
-        $PSCmdlet.ThrowTerminatingError($_)
-    }
-
-    # What this control plane supports beyond NexusInfra 0.4.0, e.g. 'agent-link' (docs/agent-link.md). An older
-    # version lists no features; a failure here is not a reason to refuse the connection, it only means "none".
-    $features = @()
-    try {
-        $features = @((Invoke-NexusApi @api -Method GET -Path '/config').features | Where-Object { $_ })
-    }
-    catch {
-        Write-Verbose "GET /config failed, so no extra features are assumed: $($_.Exception.Message)"
-    }
-
-    $script:NexusSession = [pscustomobject]@{
-        PSTypeName           = 'NexusFleet.Session'
-        BaseUrl              = $BaseUrl
-        Token                = $Token
-        User                 = $me.email
-        PlatformRole         = $me.platformRole
-        TimeoutSeconds       = $api.TimeoutSeconds
-        RetryCount           = $api.RetryCount
-        AllowUnencryptedHttp = $api.AllowUnencryptedHttp
-        Features             = $features
-        ConnectedAt          = [datetime]::UtcNow
-    }
-    Write-NexusLog -Context $run -Message "Connected to $BaseUrl as $($me.email) ($($me.platformRole))"
-
-    $saved = $false
-    if ($Save -and $PSCmdlet.ShouldProcess($config.Api.SecretName, 'Store the API token with SecretManagement')) {
-        Save-NexusStoredToken -SecretName $config.Api.SecretName -Token $Token
-        $saved = $true
-        Write-NexusLog -Context $run -Message "API token stored with SecretManagement as '$($config.Api.SecretName)'"
-    }
-
-    [pscustomobject]@{
-        PSTypeName   = 'NexusFleet.Connection'
-        BaseUrl      = $BaseUrl
-        User         = $me.email
-        PlatformRole = $me.platformRole
-        TokenSaved   = $saved
-        RunId        = $run.RunId
-    }
+    # Everything happens in Connect-NexusFleet; the parameters (also -WhatIf and -Confirm) go along as they are.
+    Connect-NexusFleet -Platform 'NexusInfra' @PSBoundParameters
 }

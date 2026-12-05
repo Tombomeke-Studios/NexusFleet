@@ -513,3 +513,22 @@ Format per keuze:
   `NexusFleet.NodeInUse`; `Remove-NexusNode` laat de host dan ongemoeid, zoals vroeger bij een `409`. De stappen van
   NexusInfra (`RegisterNode`, `VerifyHealthy`, `AgentReachable`) blijven de API van NexusInfra zelf aanroepen: ze
   zitten in de connector, dus daar mag dat.
+
+### K18 — `Connect-NexusFleet -Platform` moet het platform van de config zijn (#178)
+
+- **Vraag:** `Connect-NexusFleet` krijgt `-Platform`. Maar elke cmdlet daarna (`Install-NexusNode`,
+  `Get-NexusFleetStatus`, ...) kiest zijn connector uit de config (`Platform`). Wat als die twee verschillen?
+- **Opties:**
+  1. de sessie bepaalt het platform: elke cmdlet leest het platform uit de sessie in plaats van uit de config;
+  2. `-Platform` moet gelijk zijn aan `Platform` in de config; anders stopt `Connect-NexusFleet` met
+     `NexusFleet.PlatformMismatch`, nog voor er iets verstuurd is. Zonder `-Platform` geldt de config.
+- **Keuze (voorstel van Claude Code, door Tom te bevestigen):** optie 2. De config blijft de enige plek die het
+  platform kiest, zoals voor elke andere waarde. De sessie onthoudt het platform wel (`Platform`), zodat je ziet waarmee
+  je verbonden bent. `Connect-NexusInfra` blijft bestaan als verkorte vorm (`Connect-NexusFleet -Platform NexusInfra`,
+  met dezelfde parameters), zodat geen script of document breekt.
+- **Verworpen:** optie 1: dan zouden sessie en config elk een deel van de keuze maken (de stappen komen uit de config,
+  de verbinding uit de sessie), en moet elke cmdlet het platform uit twee plaatsen halen. Een verschil tussen de twee
+  zou pas halverwege een installatie opvallen.
+- **Gevolg:** van platform wisselen is: `Platform` in `config/nexusinfra.local.psd1` aanpassen, en dan
+  `Connect-NexusFleet`. Wie de config achteraf verandert zonder opnieuw te verbinden, krijgt de fouten van het nieuwe
+  platform met de sessie van het oude; dat wordt niet apart gecontroleerd.
