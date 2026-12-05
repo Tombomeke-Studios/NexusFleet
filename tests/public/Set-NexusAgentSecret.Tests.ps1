@@ -86,7 +86,7 @@ Describe 'Set-NexusAgentSecret' {
         Should -Invoke -ModuleName NexusFleet -CommandName Save-NexusStoredToken -Times 0 -Exactly
     }
 
-    It 'refuses a password with the < > of an example, and stores nothing' {
+    It 'refuses a password with the brackets of an example, and stores nothing' {
         $example = ConvertTo-SecureString -String '<RABBITMQ_PASS>' -AsPlainText -Force
 
         { Set-NexusAgentSecret -BrokerUser 'nexusinfra' -BrokerPassword $example -InternalApiToken $internal } |

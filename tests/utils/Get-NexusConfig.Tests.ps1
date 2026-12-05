@@ -51,7 +51,7 @@ Describe 'Get-NexusConfig' {
         $config.Api.TimeoutSeconds | Should -Be 30
     }
 
-    Context 'your user settings (<user folder>/config.psd1, K18)' {
+    Context 'your user settings (config.psd1 in the user folder, K18)' {
         BeforeEach {
             $userFolder = (New-Item -Path (Join-Path -Path $TestDrive -ChildPath 'user-folder') -ItemType Directory -Force).FullName
             $userConfig = Join-Path -Path $userFolder -ChildPath 'config.psd1'
