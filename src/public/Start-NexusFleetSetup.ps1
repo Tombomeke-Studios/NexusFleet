@@ -11,8 +11,9 @@ function Start-NexusFleetSetup {
       1. Requirements   PowerShell 7.6 or later and an ssh client; for what is missing, how to install it.
       2. The panel      its address and an API token; Connect-NexusInfra checks them at once (and remembers the
                         address). A wrong token or address can be typed again.
-      3. The agent      the broker user and password and INTERNAL_API_TOKEN from NexusInfra's .env; the broker URL is
-                        built and checked for you.
+      3. The agent      the broker user and password and INTERNAL_API_TOKEN: read from NexusInfra's own .env (on the
+                        panel's server over ssh, or on this computer), and where it is remembered; or typed as a last
+                        resort. The broker URL is built and checked for you.
       4. The machines   one by one: address, SSH user, port, key file, name, location, direct or outbound; each field
                         checked with the inventory's rules. Test-NexusHost checks the machine; for every failed check
                         you see its Fix: sentence and can try again or skip the machine.
@@ -154,34 +155,98 @@ function Start-NexusFleetSetup {
     }
     Write-NexusSetupMessage -Message "  Connected to $($connection.BaseUrl) as $($connection.User)."
 
-    # 3. The agent's secrets. Read the config again: the panel's address is the default broker host (F2).
+    # 3. The agent's secrets: read from NexusInfra's own .env (K23), typed only as a last resort.
     Write-NexusSetupMessage -Message ''
     Write-NexusSetupMessage -Message 'Step 3 of 6: the secrets of the node agent'
-    Write-NexusSetupMessage -Message "  Every node's agent needs three values from the .env file of NexusInfra on the panel's server."
+    Write-NexusSetupMessage -Message "  Every node's agent needs three values from NexusInfra's .env file. NexusFleet can read them there itself."
     $config = Get-NexusConfig
     $rabbitMqUrl = $null
-    while (-not $rabbitMqUrl) {
-        $brokerUser = Read-NexusAnswer -Prompt 'Broker user (RABBITMQ_USER in the .env)' -Default 'nexusinfra'
-        $brokerPassword = Read-NexusAnswer -Prompt 'Broker password (RABBITMQ_PASS in the .env)' -AsSecureString
-        $internalApiToken = Read-NexusAnswer -Prompt 'INTERNAL_API_TOKEN (in the .env)' -AsSecureString
-        if (-not $brokerUser -or $null -eq $brokerPassword -or $brokerPassword.Length -eq 0 -or $null -eq $internalApiToken -or $internalApiToken.Length -eq 0) {
-            Write-NexusSetupMessage -Message '  All three are needed. Open the .env on the panel''s server and copy them from there.'
-            continue
-        }
-        $url = ConvertTo-NexusBrokerUrl -User $brokerUser -Password $brokerPassword -BrokerHost $config.Broker.Host -Port $config.Broker.Port
+    $internalApiToken = $null
+    if ($config.ControlPlane.EnvFile) {
         try {
-            Assert-NexusBrokerUrl -Url $url -ExpectedHost $config.Broker.Host
-            $rabbitMqUrl = $url
+            $read = Get-NexusControlPlaneSecret -Config $config
+            Assert-NexusBrokerUrl -Url $read.RabbitMqUrl -ExpectedHost $config.Broker.Host
+            $rabbitMqUrl = $read.RabbitMqUrl
+            $internalApiToken = $read.InternalApiToken
+            Write-NexusSetupMessage -Message "  Read them from the .env you set before ($($config.ControlPlane.EnvFile))."
         }
         catch {
             Write-NexusSetupMessage -Message "  $($_.Exception.Message)"
         }
     }
-    if ($canStore) {
-        $store = Read-NexusAnswer -Prompt 'Store these secrets, so the next run does not ask for them' -Choice 'yes', 'no' -Default 'yes'
-        if ($store -eq 'yes') {
-            $null = Set-NexusAgentSecret -BrokerUser $brokerUser -BrokerPassword $brokerPassword -InternalApiToken $internalApiToken -Confirm:$false
+    $panelHost = ([uri]$config.Api.BaseUrl).Host
+    while (-not $rabbitMqUrl) {
+        $source = Read-NexusAnswer -Prompt "Where is NexusInfra's .env: on the panel's server (server), on this computer (here), or type the three values (type)" `
+            -Choice 'server', 'here', 'type' -Default 'server'
+
+        if ($source -eq 'type') {
+            $brokerUser = Read-NexusAnswer -Prompt 'Broker user (RABBITMQ_USER in the .env)' -Default 'nexusinfra'
+            $brokerPassword = Read-NexusAnswer -Prompt 'Broker password (RABBITMQ_PASS in the .env)' -AsSecureString
+            $typedToken = Read-NexusAnswer -Prompt 'INTERNAL_API_TOKEN (in the .env)' -AsSecureString
+            if (-not $brokerUser -or $null -eq $brokerPassword -or $brokerPassword.Length -eq 0 -or $null -eq $typedToken -or $typedToken.Length -eq 0) {
+                Write-NexusSetupMessage -Message '  All three are needed. Open the .env on the panel''s server and copy them from there.'
+                continue
+            }
+            $url = ConvertTo-NexusBrokerUrl -User $brokerUser -Password $brokerPassword -BrokerHost $config.Broker.Host -Port $config.Broker.Port
+            try {
+                Assert-NexusBrokerUrl -Url $url -ExpectedHost $config.Broker.Host
+            }
+            catch {
+                Write-NexusSetupMessage -Message "  $($_.Exception.Message)"
+                continue
+            }
+            $rabbitMqUrl = $url
+            $internalApiToken = $typedToken
+            # Typed values are a manual override: offered for storing, so the next run does not ask again.
+            if ($canStore) {
+                $store = Read-NexusAnswer -Prompt 'Store these secrets, so the next run does not ask for them' -Choice 'yes', 'no' -Default 'yes'
+                if ($store -eq 'yes') {
+                    $null = Set-NexusAgentSecret -BrokerUser $brokerUser -BrokerPassword $brokerPassword -InternalApiToken $internalApiToken -Confirm:$false
+                }
+            }
+            continue
         }
+
+        # Where the .env is: on this computer, or on the panel's server (read over ssh, like a node).
+        if ($source -eq 'here') {
+            $place = @{ Host = ''; User = ''; Port = 22; KeyFile = '' }
+            $place.EnvFile = Read-NexusAnswer -Prompt 'Path of the .env on this computer'
+        }
+        else {
+            $place = @{}
+            $place.Host = Read-NexusAnswer -Prompt 'Panel server: address' -Default $panelHost
+            $place.User = Read-NexusAnswer -Prompt 'Panel server: SSH user'
+            $portText = Read-NexusAnswer -Prompt 'Panel server: SSH port' -Default '22'
+            $port = 0
+            if (-not [int]::TryParse($portText, [ref]$port) -or $port -lt 1 -or $port -gt 65535) {
+                Write-NexusSetupMessage -Message '  The SSH port is a number from 1 to 65535.'
+                continue
+            }
+            $place.Port = $port
+            $place.KeyFile = Read-NexusAnswer -Prompt "Panel server: SSH private key file (empty: ssh's default key)" -Default ''
+            $place.EnvFile = Read-NexusAnswer -Prompt "Panel server: path of the .env (in the folder where NexusInfra's installer put the stack)"
+        }
+        try {
+            $read = Get-NexusControlPlaneSecret -Config $config -ControlPlane $place
+            Assert-NexusBrokerUrl -Url $read.RabbitMqUrl -ExpectedHost $config.Broker.Host
+        }
+        catch {
+            Write-NexusSetupMessage -Message "  $($_.Exception.Message)"
+            Write-NexusSetupMessage -Message '  Try again, or choose type to type the three values.'
+            continue
+        }
+        $rabbitMqUrl = $read.RabbitMqUrl
+        $internalApiToken = $read.InternalApiToken
+        # Remember where the .env is, never its values: every next run reads them again, so a changed password is
+        # picked up and nothing secret is stored on this computer.
+        $settingsPath = Save-NexusUserConfig -Setting @{
+            'ControlPlane.EnvFile' = $place.EnvFile
+            'ControlPlane.Host'    = $place.Host
+            'ControlPlane.User'    = $place.User
+            'ControlPlane.Port'    = $place.Port
+            'ControlPlane.KeyFile' = $place.KeyFile
+        }
+        Write-NexusSetupMessage -Message "  Read. Where the .env is (not its values) is remembered in $settingsPath; next time nothing is asked."
     }
 
     # 4. The machines, one by one, each checked by Test-NexusHost.

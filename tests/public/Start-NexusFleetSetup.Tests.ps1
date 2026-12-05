@@ -25,6 +25,7 @@ BeforeAll {
             'Address of the panel'   = @('https://panel.test')
             'API token'              = @($token)
             'Store the token'        = @('yes')
+            "Where is NexusInfra's"  = @('type', 'type')
             'Broker user'            = @('nexusinfra')
             'Broker password'        = @($secret)
             'INTERNAL_API_TOKEN'     = @($secret)
@@ -271,6 +272,75 @@ Describe 'Start-NexusFleetSetup' {
         $null = Start-NexusFleetSetup
 
         $messages | Should -Contain '  All three are needed. Open the .env on the panel''s server and copy them from there.'
+    }
+
+    It 'reads the agent secrets from the .env on the panel''s server, and remembers where it is, not its values' {
+        Mock -ModuleName NexusFleet -CommandName Get-NexusControlPlaneSecret -MockWith {
+            @{ RabbitMqUrl = [System.Net.NetworkCredential]::new('', 'amqp://nexusinfra:from-env@panel.test:5672').SecurePassword; InternalApiToken = $secret }
+        }
+        Mock -ModuleName NexusFleet -CommandName Save-NexusUserConfig -MockWith { Join-Path -Path $TestDrive -ChildPath 'config.psd1' }
+        $answers = Get-HappyAnswer
+        foreach ($key in 'Broker user', 'Broker password', 'INTERNAL_API_TOKEN', 'Store these secrets') {
+            $answers.Remove($key)
+        }
+        $answers["Where is NexusInfra's"] = @('server')
+        $answers['Panel server: address'] = @('panel.test')
+        $answers['Panel server: SSH user'] = @('admin')
+        $answers['Panel server: SSH port'] = @('22')
+        $answers['Panel server: SSH private key'] = @('')
+        $answers['Panel server: path of the .env'] = @('/home/admin/nexusinfra/community/.env')
+        Initialize-Answer -Answer $answers
+
+        $null = Start-NexusFleetSetup
+
+        Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusControlPlaneSecret -Times 1 -Exactly -ParameterFilter {
+            $ControlPlane.Host -eq 'panel.test' -and $ControlPlane.User -eq 'admin' -and $ControlPlane.Port -eq 22 -and
+            $ControlPlane.EnvFile -eq '/home/admin/nexusinfra/community/.env'
+        }
+        Should -Invoke -ModuleName NexusFleet -CommandName Save-NexusUserConfig -Times 1 -Exactly -ParameterFilter {
+            $Setting['ControlPlane.EnvFile'] -eq '/home/admin/nexusinfra/community/.env' -and $Setting['ControlPlane.Host'] -eq 'panel.test' -and
+            -not ($Setting.Keys -match 'Pass|Token|Secret')
+        }
+        Should -Invoke -ModuleName NexusFleet -CommandName Set-NexusAgentSecret -Times 0 -Exactly
+        Should -Invoke -ModuleName NexusFleet -CommandName Install-NexusNode -Times 1 -Exactly -ParameterFilter {
+            -not $PesterBoundParameters['WhatIf'] -and [System.Net.NetworkCredential]::new('', $RabbitMqUrl).Password -eq 'amqp://nexusinfra:from-env@panel.test:5672'
+        }
+    }
+
+    It 'asks nothing about the agent when the place of the .env is already set' {
+        $withEnv = $config.Clone()
+        $withEnv.ControlPlane = @{ EnvFile = '/srv/nexusinfra/.env'; Host = ''; User = ''; Port = 22; KeyFile = '' }
+        Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { $withEnv }
+        Mock -ModuleName NexusFleet -CommandName Get-NexusControlPlaneSecret -MockWith {
+            @{ RabbitMqUrl = [System.Net.NetworkCredential]::new('', 'amqp://nexusinfra:from-env@panel.test:5672').SecurePassword; InternalApiToken = $secret }
+        }
+        $answers = Get-HappyAnswer
+        foreach ($key in "Where is NexusInfra's", 'Broker user', 'Broker password', 'INTERNAL_API_TOKEN', 'Store these secrets') {
+            $answers.Remove($key)
+        }
+        Initialize-Answer -Answer $answers
+
+        $null = Start-NexusFleetSetup
+
+        Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusControlPlaneSecret -Times 1 -Exactly
+        $messages | Should -Contain '  Read them from the .env you set before (/srv/nexusinfra/.env).'
+    }
+
+    It 'shows why the .env could not be read, and lets the values be typed instead' {
+        Mock -ModuleName NexusFleet -CommandName Get-NexusControlPlaneSecret -MockWith {
+            throw "NexusInfra's .env could not be read (/nope/.env on this computer). Fix: check the path (ControlPlane.EnvFile)."
+        }
+        Mock -ModuleName NexusFleet -CommandName Save-NexusUserConfig -MockWith { }
+        $answers = Get-HappyAnswer
+        $answers["Where is NexusInfra's"] = @('here', 'type')
+        $answers['Path of the .env on this computer'] = @('/nope/.env')
+        Initialize-Answer -Answer $answers
+
+        $null = Start-NexusFleetSetup
+
+        @($messages | Where-Object { $_ -like '*could not be read*Fix: check the path*' }) | Should -HaveCount 1
+        Should -Invoke -ModuleName NexusFleet -CommandName Save-NexusUserConfig -Times 0 -Exactly
+        Should -Invoke -ModuleName NexusFleet -CommandName Set-NexusAgentSecret -Times 1 -Exactly
     }
 
     It 'neither asks to store nor stores secrets when this computer cannot store them' {
