@@ -5,9 +5,12 @@ param()
 BeforeAll {
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/core/ConvertTo-NexusNodeStatus.ps1')
     $hostInfo = [pscustomobject]@{ Name = 'node-web01'; Address = '10.0.0.5'; Location = 'home'; AgentUrl = 'http://10.0.0.5:9100' }
+    # A node as a connector's GetNodes gives it (NexusFleet.PlatformNode); NexusInfra's own fields are its business.
     $node = [pscustomobject]@{
-        id = 'node-web01'; name = 'node-web01'; location = 'home'; agentUrl = 'http://10.0.0.5:9100'; health = 'healthy'
-        maintenance = $false; lastHeartbeat = '2026-11-04T07:35:00.000Z'; cpuPercent = 12.5; ramUsedMb = 900; ramTotalMb = 4000
+        PSTypeName = 'NexusFleet.PlatformNode'; Id = 'node-web01'; Name = 'node-web01'; Location = 'home'; Health = 'healthy'
+        LastSeen = [datetime]::new(2026, 11, 4, 7, 35, 0, [System.DateTimeKind]::Utc); Maintenance = $false
+        Connection = 'direct'; Linked = $null; AgentUrl = 'http://10.0.0.5:9100'; CpuPercent = 12.5; RamUsedMb = 900; RamTotalMb = 4000
+        Problem = @(); Raw = $null
     }
     $outboundHost = $hostInfo.PSObject.Copy()
     $outboundHost | Add-Member -NotePropertyName Reach -NotePropertyValue 'outbound'
@@ -19,7 +22,7 @@ BeforeAll {
 
 Describe 'ConvertTo-NexusNodeStatus' {
     It 'is Ok when NexusInfra says healthy and the host runs the agent' {
-        $status = ConvertTo-NexusNodeStatus -Name 'node-web01' -Node $node -HostInfo $hostInfo -HostStatus $seen
+        $status = ConvertTo-NexusNodeStatus -Platform 'NexusInfra' -Name 'node-web01' -Node $node -HostInfo $hostInfo -HostStatus $seen
 
         $status.PSObject.TypeNames | Should -Contain 'NexusFleet.NodeStatus'
         $status.Ok | Should -BeTrue
@@ -32,22 +35,30 @@ Describe 'ConvertTo-NexusNodeStatus' {
         $status.LastHeartbeat | Should -Be ([datetime]::new(2026, 11, 4, 7, 35, 0, [System.DateTimeKind]::Utc))
     }
 
-    It 'accepts a heartbeat time that is already a [datetime] (as Invoke-RestMethod gives it)' {
-        $parsed = $node.PSObject.Copy()
-        $parsed.lastHeartbeat = [datetime]::new(2026, 11, 4, 7, 35, 0, [System.DateTimeKind]::Utc)
-
-        (ConvertTo-NexusNodeStatus -Name 'node-web01' -Node $parsed).LastHeartbeat.Hour | Should -Be 7
-    }
-
-    It 'reports a node that never sent a heartbeat as never (no 1970 time)' {
+    It 'shows a node that was never seen without a time' {
         $never = $node.PSObject.Copy()
-        $never.lastHeartbeat = '1970-01-01T00:00:00.000Z'
-        $never.health = 'offline'
+        $never.LastSeen = $null
+        $never.Health = 'offline'
 
-        $status = ConvertTo-NexusNodeStatus -Name 'node-web01' -Node $never
+        $status = ConvertTo-NexusNodeStatus -Platform 'NexusInfra' -Name 'node-web01' -Node $never
 
         $status.LastHeartbeat | Should -BeNullOrEmpty
         $status.Problem | Should -Be 'NexusInfra reports it offline'
+    }
+
+    It 'names the platform in its problems' {
+        $offline = $node.PSObject.Copy()
+        $offline.Health = 'offline'
+
+        (ConvertTo-NexusNodeStatus -Platform 'Portainer' -Name 'node-web01' -Node $offline).Problem | Should -Be 'Portainer reports it offline'
+        (ConvertTo-NexusNodeStatus -Platform 'Portainer' -Name 'node-web01').Problem | Should -Be 'not registered in Portainer'
+    }
+
+    It 'adds the problems the connector found itself' {
+        $linkDown = $node.PSObject.Copy()
+        $linkDown.Problem = @('its agent link is down', 'something else')
+
+        (ConvertTo-NexusNodeStatus -Platform 'NexusInfra' -Name 'node-web01' -Node $linkDown).Problem | Should -Be 'its agent link is down; something else'
     }
 
     It 'names every problem: <Why>' -ForEach @(
@@ -58,101 +69,97 @@ Describe 'ConvertTo-NexusNodeStatus' {
         @{ Why = 'agent missing'; NodeChange = ''; SeenChange = @{ AgentState = 'missing' }; Expected = 'the agent container is missing' }
     ) {
         $thisNode = $node.PSObject.Copy()
-        if ($NodeChange -eq 'none') { $thisNode = $null } elseif ($NodeChange) { $thisNode.health = $NodeChange }
+        if ($NodeChange -eq 'none') { $thisNode = $null } elseif ($NodeChange) { $thisNode.Health = $NodeChange }
         $thisSeen = $seen.PSObject.Copy()
         foreach ($key in $SeenChange.Keys) { $thisSeen.$key = $SeenChange[$key] }
 
-        $status = ConvertTo-NexusNodeStatus -Name 'node-web01' -Node $thisNode -HostInfo $hostInfo -HostStatus $thisSeen
+        $status = ConvertTo-NexusNodeStatus -Platform 'NexusInfra' -Name 'node-web01' -Node $thisNode -HostInfo $hostInfo -HostStatus $thisSeen
 
         $status.Ok | Should -BeFalse
         $status.Problem | Should -Be $Expected
     }
 
     It 'shows how NexusInfra reaches the node: direct by default, and for outbound whether the link is up' {
-        $direct = ConvertTo-NexusNodeStatus -Name 'node-web01' -Node $node -HostInfo $hostInfo -HostStatus $seen
+        $direct = ConvertTo-NexusNodeStatus -Platform 'NexusInfra' -Name 'node-web01' -Node $node -HostInfo $hostInfo -HostStatus $seen
         $direct.Connection | Should -Be 'direct'
         $direct.Linked | Should -BeNullOrEmpty
 
         $outbound = $node.PSObject.Copy()
-        $outbound | Add-Member -NotePropertyName connection -NotePropertyValue 'outbound'
-        $outbound | Add-Member -NotePropertyName linked -NotePropertyValue $true
-        $linked = ConvertTo-NexusNodeStatus -Name 'node-web01' -Node $outbound -HostInfo $outboundHost -HostStatus $seen
+        $outbound.Connection = 'outbound'
+        $outbound.Linked = $true
+        $linked = ConvertTo-NexusNodeStatus -Platform 'NexusInfra' -Name 'node-web01' -Node $outbound -HostInfo $outboundHost -HostStatus $seen
         $linked.Connection | Should -Be 'outbound'
         $linked.Linked | Should -BeTrue
         $linked.Ok | Should -BeTrue
     }
 
-    It 'names a healthy outbound node whose link is down as a problem (NexusInfra hears it but cannot control it)' {
-        $outbound = $node.PSObject.Copy()
-        $outbound | Add-Member -NotePropertyName connection -NotePropertyValue 'outbound'
-        $outbound | Add-Member -NotePropertyName linked -NotePropertyValue $false
-
-        $status = ConvertTo-NexusNodeStatus -Name 'node-web01' -Node $outbound -HostInfo $outboundHost -HostStatus $seen
-
-        $status.Ok | Should -BeFalse
-        $status.Problem | Should -BeLike '*agent link is down*'
-        $status.Problem | Should -Not -BeLike '*inventory says*'
-    }
-
     It 'names a node that NexusInfra reaches another way than the inventory says (<Reach> vs <Connection>) (#117)' -ForEach @(
-        @{ Reach = 'outbound'; Connection = $null }
         @{ Reach = 'outbound'; Connection = 'direct' }
         @{ Reach = 'direct'; Connection = 'outbound' }
     ) {
         $inventoryHost = $hostInfo.PSObject.Copy()
         $inventoryHost | Add-Member -NotePropertyName Reach -NotePropertyValue $Reach
         $registered = $node.PSObject.Copy()
-        if ($Connection) {
-            $registered | Add-Member -NotePropertyName connection -NotePropertyValue $Connection
-            $registered | Add-Member -NotePropertyName linked -NotePropertyValue $true
-        }
+        $registered.Connection = $Connection
 
-        $status = ConvertTo-NexusNodeStatus -Name 'node-web01' -Node $registered -HostInfo $inventoryHost -HostStatus $seen
+        $status = ConvertTo-NexusNodeStatus -Platform 'NexusInfra' -Name 'node-web01' -Node $registered -HostInfo $inventoryHost -HostStatus $seen
 
         $status.Ok | Should -BeFalse
-        $status.Problem | Should -BeLike "*inventory says reach $Reach*NexusInfra has it as $(if ($Connection) { $Connection } else { 'direct' })*Install-NexusNode*"
+        $status.Problem | Should -BeLike "*inventory says reach $Reach*NexusInfra has it as $Connection*Install-NexusNode*"
     }
 
     It 'is Ok when the inventory and NexusInfra agree on outbound' {
         $inventoryHost = $hostInfo.PSObject.Copy()
         $inventoryHost | Add-Member -NotePropertyName Reach -NotePropertyValue 'outbound'
         $registered = $node.PSObject.Copy()
-        $registered | Add-Member -NotePropertyName connection -NotePropertyValue 'outbound'
-        $registered | Add-Member -NotePropertyName linked -NotePropertyValue $true
+        $registered.Connection = 'outbound'
+        $registered.Linked = $true
 
-        (ConvertTo-NexusNodeStatus -Name 'node-web01' -Node $registered -HostInfo $inventoryHost -HostStatus $seen).Ok | Should -BeTrue
+        (ConvertTo-NexusNodeStatus -Platform 'NexusInfra' -Name 'node-web01' -Node $registered -HostInfo $inventoryHost -HostStatus $seen).Ok | Should -BeTrue
     }
 
     It 'lists several problems at once' {
         $offline = $node.PSObject.Copy()
-        $offline.health = 'offline'
+        $offline.Health = 'offline'
         $stopped = $seen.PSObject.Copy()
         $stopped.AgentState = 'exited'
 
-        (ConvertTo-NexusNodeStatus -Name 'node-web01' -Node $offline -HostInfo $hostInfo -HostStatus $stopped).Problem |
+        (ConvertTo-NexusNodeStatus -Platform 'NexusInfra' -Name 'node-web01' -Node $offline -HostInfo $hostInfo -HostStatus $stopped).Problem |
             Should -Be 'NexusInfra reports it offline; the agent container is exited'
     }
 
     It 'does not count maintenance as a problem' {
         $drained = $node.PSObject.Copy()
-        $drained.maintenance = $true
+        $drained.Maintenance = $true
 
-        $status = ConvertTo-NexusNodeStatus -Name 'node-web01' -Node $drained
+        $status = ConvertTo-NexusNodeStatus -Platform 'NexusInfra' -Name 'node-web01' -Node $drained
 
         $status.Ok | Should -BeTrue
         $status.Maintenance | Should -BeTrue
     }
 
     It 'shows a node NexusInfra knows but the inventory does not, without host data' {
-        $status = ConvertTo-NexusNodeStatus -Name 'node-web01' -Node $node
+        $status = ConvertTo-NexusNodeStatus -Platform 'NexusInfra' -Name 'node-web01' -Node $node
 
         $status.InInventory | Should -BeFalse
         $status.Reachable | Should -BeNullOrEmpty
         $status.Location | Should -Be 'home'
     }
 
+    It 'does not compare the reach when the platform names no connection' {
+        $inventoryHost = $hostInfo.PSObject.Copy()
+        $inventoryHost | Add-Member -NotePropertyName Reach -NotePropertyValue 'outbound'
+        $silent = $node.PSObject.Copy()
+        $silent.Connection = $null
+
+        $status = ConvertTo-NexusNodeStatus -Platform 'Portainer' -Name 'node-web01' -Node $silent -HostInfo $inventoryHost -HostStatus $seen
+
+        $status.Ok | Should -BeTrue
+        $status.Connection | Should -Be 'outbound'
+    }
+
     It 'reports health unknown and registration unknown when NexusInfra could not be asked' {
-        $status = ConvertTo-NexusNodeStatus -Name 'node-web01' -HostInfo $hostInfo -HostStatus $seen -PanelError 'NexusInfra is unreachable'
+        $status = ConvertTo-NexusNodeStatus -Platform 'NexusInfra' -Name 'node-web01' -HostInfo $hostInfo -HostStatus $seen -PanelError 'NexusInfra is unreachable'
 
         $status.Health | Should -Be 'unknown'
         $status.Registered | Should -BeNullOrEmpty

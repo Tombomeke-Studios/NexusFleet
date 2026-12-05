@@ -2,14 +2,26 @@
 
 | File | What it proves |
 |---|---|
-| `Get-NexusConfig.Tests.ps1`, `Merge-NexusHashtable.Tests.ps1` | Reading and merging the config, warnings for unknown keys, every problem reported at once |
+| `Get-NexusConfig.Tests.ps1`, `Merge-NexusHashtable.Tests.ps1` | Reading and merging the config (defaults, user settings, local override, in that order), warnings for unknown keys, every problem reported at once |
 | `Initialize-NexusRunContext.Tests.ps1` | The RunId, the log folder (also under `-WhatIf`), `Log.Directory`, and removing old runs without ever touching anything else |
 | `Write-NexusLog.Tests.ps1` | The line format, one file per host, redaction (longest secret first, `nxi_` tokens), and a warning instead of an error when the file cannot be written |
-| `NexusStoredToken.Tests.ps1` | SecretManagement: storing and reading, and clear errors when it or a vault is missing |
+| `Get-NexusUserFolder.Tests.ps1` | The user folder per OS, and `NEXUSFLEET_HOME` |
+| `NexusStoredToken.Tests.ps1` | Storing and reading secrets in a file (round trip, never readable on Windows) and with SecretManagement, the choice per OS (`Get-NexusSecretStore`), and clear errors when something is missing |
+| `Assert-NexusBrokerUrl.Tests.ps1` | Every refused broker URL with its reason, a warning for another host, and never a secret in the error |
+| `Read-NexusAnswer.Tests.ps1` | The question as the prompt, the default, and a hidden answer as a SecureString |
 | `Get-NexusSession.Tests.ps1` | The error when you are not connected |
 | `Get-NexusSshParameter.Tests.ps1`, `Get-NexusApiParameter.Tests.ps1` | The splats for ssh and the API |
 | `Get-NexusAgentLinkUrl.Tests.ps1` | The link URL derived from the panel address, or the one from the config |
+| `ConvertTo-NexusBrokerUrl.Tests.ps1` | The URL from its parts: encoding, IPv6 brackets, never plain text out |
+| `Get-NexusNodeName.Tests.ps1` | The default node name: lowercase, dashes, at most 63 characters |
+| `Write-NexusSetupMessage.Tests.ps1` | Text to the information stream, never to the output |
+| `Test-NexusSetupRequirement.Tests.ps1` | An old PowerShell and a missing ssh client fail, with the fix per OS |
+| `Test-NexusSecretStorage.Tests.ps1` | File store, a vault, no vault, no SecretManagement |
+| `Read-NexusSetupField.Tests.ps1` | A wrong answer per field shows the inventory's rule and is asked again; a port comes back as a number |
+| `Read-NexusSetupHost.Tests.ps1` | Every answer in the entry, the previous host's defaults, the key file, and a host entered twice |
 | `ConvertTo-NexusShellArgument.Tests.ps1` | Quoting for bash, including quotes inside the value |
 | `ConvertFrom-NexusFactLine.Tests.ps1` | `key=value` answers: an `=` in the value, Windows line endings, empty lines |
 | `Get-NexusUrlPassword.Tests.ps1` | The password from a broker URL, encoded or missing, and a text that is no URL |
 | `Invoke-NexusHostLoop.Tests.ps1` | The shared loop: one after the other with mocks, and in real runspaces. A failing host still gets a result, and the internal marker never leaks out |
+| `Save-NexusUserConfig.Tests.ps1` | The `.psd1` writer reads back unchanged; settings are added without losing the others |
+| `ConvertTo-NexusHostList.Tests.ps1` | Hashtables in, hosts and every problem out (the rules themselves: `Import-NexusInventory.Tests.ps1`) |

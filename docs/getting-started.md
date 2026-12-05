@@ -1,0 +1,97 @@
+# Getting started: your first node on an Azure VM
+
+One path, start to finish: you rent a Linux VM in Azure and add it to your NexusInfra panel as a node. You type two
+commands; the guided setup asks for everything else. You do not write a file, assemble a URL or set up a vault.
+
+Other ways (an inventory file, many hosts, scripts): the [user guide](user-guide.md).
+
+## 1. What you need first
+
+- **A NexusInfra panel** that you administer (v0.4.0 or later; v0.4.1 or later lets the VM connect out, step 2), with
+  its address, e.g. `https://panel.example.com`.
+- **An API token** from that panel, made by a platform administrator, with the scopes `write` and `admin`.
+- **Three values from the `.env` file** of your NexusInfra installation on the panel's server: `RABBITMQ_USER`,
+  `RABBITMQ_PASS` and `INTERNAL_API_TOKEN`. The node's agent needs them.
+- **The broker reachable from the VM.** The agent sends its heartbeats to NexusInfra's broker (RabbitMQ, port 5672),
+  which NexusInfra publishes on `127.0.0.1` unless told otherwise. See
+  [Before you start](user-guide.md#before-you-start) for `BROKER_BIND`; the guided setup checks it from the VM and
+  says what to do when it fails.
+
+## 2. Rent the VM
+
+In the Azure portal, create a virtual machine:
+
+| Setting | Choose |
+|---|---|
+| Image | Ubuntu Server 24.04 LTS |
+| Size | 2 vCPU and 4 GB memory or more (e.g. B2s): Docker and the servers NexusInfra places on it need room |
+| Authentication type | SSH public key; user name `azureuser`; let Azure generate a key pair and **download the `.pem` file** |
+| Inbound ports | SSH (22) only |
+
+Azure's `azureuser` may already use `sudo` without a password, and NexusFleet installs Docker itself.
+
+Write down the VM's public IP address. Then choose how the panel talks to the node's agent:
+
+- **outbound** (recommended, NexusInfra 0.4.1 or later): the agent connects to the panel itself. Nothing else to
+  open in Azure.
+- **direct**: the panel calls the agent on port 9100. Add an inbound rule in the VM's network security group for TCP
+  9100, **from the panel's IP address only**.
+
+## 3. Prepare your computer
+
+Once:
+
+1. **PowerShell 7.6 or later.** On Windows: `winget install Microsoft.PowerShell`, then open *PowerShell 7* in
+   Windows Terminal (not Windows PowerShell 5.1, not Git Bash). On Linux or macOS:
+   [install PowerShell](https://aka.ms/powershell).
+2. **The ssh client.** Windows 10 and 11, Linux and macOS have it; the guided setup checks it and tells you how to
+   install it when it is missing.
+3. **NexusFleet.** Download `NexusFleet-<version>.zip` from the
+   [releases](https://github.com/Tombomeke-Studios/NexusFleet/releases) and unzip it, or clone the repository.
+4. **The key file.** Put the downloaded `.pem` file in `~/.ssh/`. On Windows, ssh refuses a key that other accounts
+   may read ("UNPROTECTED PRIVATE KEY FILE"); limit it to yourself:
+
+   ```powershell
+   icacls "$HOME\.ssh\azure.pem" /inheritance:r /grant:r "$($env:USERNAME):(R)"
+   ```
+
+## 4. Run the guided setup
+
+In PowerShell 7, in the folder where NexusFleet is:
+
+```powershell
+Import-Module ./NexusFleet/NexusFleet.psd1     # from the repository: Import-Module ./NexusFleet.psd1
+Start-NexusFleetSetup
+```
+
+Answer its questions:
+
+| It asks | You answer |
+|---|---|
+| Address of the panel | `https://panel.example.com` |
+| API token | the token from step 1 (typed hidden) |
+| Broker user, password, `INTERNAL_API_TOKEN` | the three values from the `.env` (the password and token hidden) |
+| Address of the machine | the VM's public IP address |
+| SSH user, port | `azureuser`, `22` |
+| SSH private key file | `~/.ssh/azure.pem` |
+| Node name, location | the defaults are fine, e.g. `node-20-31-4-5`, or a location such as `azure-westeurope` |
+| How does the panel reach the agent | `outbound` or `direct`, as chosen in step 2 |
+
+The setup then checks the VM. A failed check comes with a `Fix:` sentence: do what it says, then answer `retry`.
+It shows the plan, and after your `yes` it installs Docker and the agent, registers the node and waits until the
+panel reports it healthy (a few minutes). At the end it shows the status and offers to save the VM for next time.
+
+If the setup offers to store the token and the secrets, that is because this computer already has a SecretManagement
+vault; otherwise they are used for this run only ([security.md](security.md)).
+
+## 5. Next time
+
+The panel's address and the VM are remembered:
+
+```powershell
+Import-Module ./NexusFleet/NexusFleet.psd1
+Connect-NexusInfra                              # asks the token when it was not stored
+Import-NexusInventory | Get-NexusFleetStatus    # the status of your nodes
+```
+
+Another VM: run `Start-NexusFleetSetup` again. Something went wrong: [troubleshooting.md](troubleshooting.md).

@@ -55,7 +55,8 @@ $compose = @('compose', '--project-directory', $PSScriptRoot, '--env-file', $env
 
 if ($Remove) {
     if ($PSCmdlet.ShouldProcess('nexusfleet-node-lab', 'Remove the lab containers and volumes')) {
-        docker @compose down --volumes --remove-orphans
+        # With the profile, so an orchestrator-migrate container is removed too.
+        docker @compose --profile migrate down --volumes --remove-orphans
     }
     return
 }
@@ -108,7 +109,25 @@ if ($BuildFrom) {
         if ($LASTEXITCODE -ne 0) { throw "docker build of $service failed" }
     }
 }
-docker @compose up --detach --build
+# Since NexusInfra 9a8b92a (2026-11-26, after 0.4.1) the database migrations run from their own image
+# (orchestrator-migrate) before the orchestrator, which refuses to start without them. NexusInfra 0.4.x migrates at
+# start and has no such image. So the lab runs that service (compose profile "migrate") only when the image exists:
+# built from a checkout whose orchestrator Dockerfile has the migrate target, or published for this version.
+$migrateImage = "$imageRoot/orchestrator-migrate:$Version"
+if ($BuildFrom) {
+    $orchestratorDockerfile = Join-Path -Path $BuildFrom -ChildPath 'services/orchestrator/Dockerfile'
+    if (Select-String -Path $orchestratorDockerfile -Pattern '\sAS migrate\b' -Quiet) {
+        docker build --file $orchestratorDockerfile --target migrate --tag $migrateImage $BuildFrom
+        if ($LASTEXITCODE -ne 0) { throw 'docker build of orchestrator-migrate failed' }
+    }
+}
+else {
+    docker pull --quiet $migrateImage 2>$null | Out-Null
+}
+docker image inspect $migrateImage 2>$null | Out-Null
+$migrateProfile = if ($LASTEXITCODE -eq 0) { @('--profile', 'migrate') } else { @() }
+
+docker @compose @migrateProfile up --detach --build
 if ($LASTEXITCODE -ne 0) { throw 'docker compose up failed' }
 
 # The agent image as the hosts pull it: published on ghcr.io, or built here and pushed into the lab registry.

@@ -5,7 +5,9 @@ Small internal functions the rest of the module builds on. None is exported.
 | File | What it does |
 |---|---|
 | **Configuration** | |
-| `Get-NexusConfig.ps1` | Reads `config/nexusinfra.psd1` and your `nexusinfra.local.psd1`, checks every value against a rule, and reports every problem at once |
+| `Get-NexusUserFolder.ps1` | The folder of your user account for settings, secrets and logs (`%APPDATA%\NexusFleet`, `~/.config/nexusfleet`, or `NEXUSFLEET_HOME`; K19) |
+| `Get-NexusConfig.ps1` | Reads `config/nexusinfra.psd1`, your `config.psd1` in the user folder and `nexusinfra.local.psd1` (or `NEXUSFLEET_CONFIG`), checks every value against a rule, and reports every problem at once |
+| `Save-NexusUserConfig.ps1`, `ConvertTo-NexusPsd1.ps1` | Writes settings (e.g. the remembered panel address) into `config.psd1` of the user folder, keeping the rest; a small `.psd1` writer |
 | `Merge-NexusHashtable.ps1` | Puts your local config over the default (a deep merge). Warns about unknown keys, which are usually a typo |
 | **Runs and logging** | |
 | `Initialize-NexusRunContext.ps1` | Starts a run: a RunId, its log folder (`Log.Directory`), removing old runs (`Log.KeepRuns`), and the secrets to hide |
@@ -13,12 +15,26 @@ Small internal functions the rest of the module builds on. None is exported.
 | `Write-NexusLog.ps1` | One line per event, one file per host plus `run.log`. Secrets become `***`, longest first. A write that fails gives a warning, never an error |
 | **The connection and secrets** | |
 | `Get-NexusSession.ps1` | The connection of `Connect-NexusInfra`, or the error `NexusFleet.NotConnected` |
-| `Get-NexusStoredToken.ps1`, `Save-NexusStoredToken.ps1` | The only callers of SecretManagement, with clear errors when it or a vault is missing |
+| `Get-NexusSecretStore.ps1` | Where secrets are kept on this machine (`Secrets.Store`): a DPAPI file on Windows, SecretManagement on Linux and macOS (K20) |
+| `Get-NexusStoredToken.ps1`, `Save-NexusStoredToken.ps1` | The only two functions that read and store secrets, in a file or with SecretManagement, with clear errors when something is missing |
+| `Assert-NexusBrokerUrl.ps1` | Checks the broker URL before any host is touched (scheme, user, password, no `<` `>`), without ever showing it |
+| **Asking the user** | |
+| `Read-NexusAnswer.ps1` | The only caller of `Read-Host`: one question, with a default, hidden for a secret, or one of a few choices (`-Choice`, word or first letter; asks again otherwise) — the seam the tests mock |
 | `Get-NexusUrlPassword.ps1` | The password inside the broker URL, so the log can hide it on its own too |
+| **Hosts** | |
+| `Save-NexusUserInventory.ps1` | Records hosts that `Add-NexusNode` installed in `inventory.json` of the user folder (K21) |
+| `ConvertTo-NexusHostList.ps1` | Checks host entries and makes `NexusFleet.Host` objects, with every problem named; shared by `Import-NexusInventory` and `Add-NexusNode` |
 | **Talking to hosts** | |
 | `Get-NexusSshParameter.ps1` | The ssh settings of one host (from the inventory and the config), as a splat for `Invoke-NexusHostCommand` |
 | `Get-NexusApiParameter.ps1` | The connection settings of the session, as a splat for `Invoke-NexusApi` |
 | `Get-NexusAgentLinkUrl.ps1` | The WebSocket URL an outbound agent dials: `Agent.Link.Url`, or the panel address as `ws(s)://` plus `Agent.Link.Path` |
+| `ConvertTo-NexusBrokerUrl.ps1` | Builds the broker URL from user, password, host and port, encoded, as a SecureString; shared by `Set-NexusAgentSecret` and `Start-NexusFleetSetup` |
+| `Get-NexusNodeName.ps1` | The default node name for an address (`node-20-31-4-5`); shared by `Add-NexusNode` and `Start-NexusFleetSetup` |
+| `Write-NexusSetupMessage.ps1` | The guided setup's one way to show text to a person (information stream); mocked in tests |
+| `Test-NexusSetupRequirement.ps1` | PowerShell 7.6+ and an ssh client, each with a `Fix:` for this OS |
+| `Test-NexusSecretStorage.ps1` | Can a secret be stored right now (file store, or SecretManagement with a vault)? The wizard only offers to store then |
+| `Read-NexusSetupField.ps1` | Asks one host field until it passes the inventory's rules (`ConvertTo-NexusHostList`) |
+| `Read-NexusSetupHost.ps1` | Asks one host for the guided setup and checks it against the hosts entered before |
 | `ConvertTo-NexusShellArgument.ps1` | Single-quotes a value for bash, so no value can break out of a remote command |
 | `ConvertFrom-NexusFactLine.ps1` | Reads the `key=value` lines a host prints into a hashtable |
 | **The per-host loop** | |

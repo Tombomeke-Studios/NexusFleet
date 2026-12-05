@@ -21,6 +21,7 @@ BeforeAll {
         }
     }
     $config = @{
+        Platform  = 'NexusInfra'
         Broker    = @{ Host = 'localhost'; Port = 5672 }
         Ssh       = @{ ConnectTimeoutSeconds = 5; KnownHostsFile = '' }
         Preflight = @{ MinDiskFreeMB = 2048; SupportedOs = @('ubuntu'); ThrottleLimit = 4 }

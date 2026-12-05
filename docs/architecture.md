@@ -14,7 +14,8 @@ host (`Invoke-NexusStepSequence`). The public cmdlets that tie this together com
 
 The manifest (`NexusFleet.psd1`) requires PowerShell 7.6+ (Core, LTS) and exports an explicit list of public
 cmdlets. The loader (`NexusFleet.psm1`) dot-sources `src/` folder by folder in a fixed order:
-`core` → `utils` → `transports` → `api` → `steps` → `public`.
+`core` → `utils` → `transports` → `api` → `steps` → `connectors` → `public` (files sorted by full path, and found in
+the subfolders too: `src/connectors/<Name>/`).
 
 ## Components
 
@@ -28,7 +29,7 @@ One responsibility per folder in `src/`. All functions below are internal (not e
 | `transports` | `Invoke-NexusHostCommand`, `Invoke-NexusSshClient` | Running a command on a host (native ssh) |
 | `api` | `Invoke-NexusApi` | The only caller of the NexusInfra REST API |
 | `steps` | `Docker` (10), `RegisterNode` (20), `AgentContainer` (30), `VerifyHealthy` (40), `AgentReachable` (50) | One file per installation step, each calling `Register-NexusStep` |
-| `public` | `Connect-NexusInfra`, `Import-NexusInventory`, `Test-NexusHost`, `Install-NexusNode`, `Get-NexusFleetStatus`, `Export-NexusFleetStatus`, `Get-NexusServer`, `Invoke-NexusFleetAction`, `Remove-NexusNode`, `Sync-NexusFleet` | The exported cmdlets |
+| `public` | `Connect-NexusInfra`, `Import-NexusInventory`, `Test-NexusHost`, `Install-NexusNode`, `Get-NexusFleetStatus`, `Export-NexusFleetStatus`, `Get-NexusServer`, `Invoke-NexusFleetAction`, `Remove-NexusNode`, `Sync-NexusFleet`, `Update-NexusNode` | The exported cmdlets |
 
 ## Contracts
 
@@ -59,7 +60,7 @@ A transport runs one shell command on one host and returns a `NexusFleet.Command
 transport is another file in `src/transports/` returning the same object.
 
 The SSH transport, `Invoke-NexusHostCommand`, calls native `ssh` (experiment E1) with `BatchMode=yes`,
-`ConnectTimeout`, `StrictHostKeyChecking=accept-new` and `LogLevel=INFO` (the only harmless INFO line, the known-hosts notice of a new host, is filtered out; Windows OpenSSH 9.5 reports a refused connection only at INFO); stdin is closed (`-n`) unless a secret is
+`ConnectTimeout`, an optional keepalive (`ServerAliveInterval`, `ServerAliveCountMax` from `Ssh.ServerAliveIntervalSeconds`/`Ssh.ServerAliveCountMax`), `StrictHostKeyChecking=accept-new` and `LogLevel=INFO` (the only harmless INFO line, the known-hosts notice of a new host, is filtered out; Windows OpenSSH 9.5 reports a refused connection only at INFO); stdin is closed (`-n`) unless a secret is
 sent, and secrets go to stdin as bytes, one line each ending in LF only (never on a command line). Host and user names are validated so
 an inventory value can never become an ssh option.
 
@@ -111,13 +112,16 @@ Import-NexusInventory ──► Remove-NexusNode (process: collect hosts)
                           end: ShouldProcess per host ──► PlanOnly per host
                                Invoke-NexusHostLoop ──► Invoke-NexusHostRemoval per host (never throws)
                                  Host   one ssh call: agent container? env file?   unreachable ──► result (nothing touched)
-                                 Node   GET /nodes: registered?                     PlanOnly stops here
-                                 Node   DELETE /nodes/<name>        409 (running servers) ──► result (nothing touched)
+                                 Node   GetNodes: registered?                       PlanOnly stops here
+                                 Node   RemoveNode            NexusFleet.NodeInUse ──► result (nothing touched)
                                  Agent  remove the container and the env file
-                                 Node   back because of a last heartbeat? DELETE again
+                                 Node   back because of a last heartbeat? RemoveNode again
                                  NexusFleet.RemoveResult
                           one result per host, summary in run.log
 ```
+
+`GetNodes` and `RemoveNode` are operations of the active connector ([connectors.md](connectors.md)); for NexusInfra
+they are `GET /nodes` and `DELETE /nodes/<name>`, and a `409` (running servers) is `NexusFleet.NodeInUse`.
 
 The node is deregistered before the agent is removed: only the `DELETE` tells whether NexusInfra refuses the node, and
 a refused node must keep its agent. NexusInfra creates a node again from a heartbeat, so an agent that still runs
@@ -148,7 +152,7 @@ Import-NexusInventory ──► Sync-NexusFleet (process: collect hosts)
                           end: Invoke-NexusHostLoop ──► Invoke-NexusHostInstall -PlanOnly per host
                                  each step's Test; a Test that is not in order leaves State.Detail (what differs)
                                ConvertTo-NexusSyncResult: WouldApply steps ──► Differences; failed preflight ──► Error
-                               GET /nodes ──► nodes not in the inventory ──► Unmanaged results
+                               GetNodes ──► nodes not in the inventory ──► Unmanaged results
                                ShouldProcess per host with differences      -WhatIf stops here
                                approved hosts ──► Install-NexusNode -Confirm:$false ──► Repaired / Error
                           one NexusFleet.SyncResult per host, then per unmanaged node
@@ -160,16 +164,43 @@ steps: a step's `Test` is the comparison and its `Apply` is the repair, so a new
 `NexusFleet.SyncResult`: `Host`, `InSync`, `Differences` (one line per difference), `Repairable`, `Repaired`,
 `Success`, `Error`.
 
+## Data flow of `Update-NexusNode`
+
+```
+Import-NexusInventory ──► Update-NexusNode (process: collect hosts)
+                          end: one host after the other, in this runspace (never in parallel)
+                               after a failed node: the rest get Outcome NotRun, nothing is called
+                               ShouldProcess per node                       -WhatIf: the plan only
+                               Invoke-NexusHostMaintenance
+                                 GET /nodes                 not a node ──► Failed; in maintenance ──► Skipped
+                                 PATCH maintenance true
+                                 -Servers Stop: Get-NexusServer ──► Invoke-NexusFleetAction stop ──► wait
+                                 Install-NexusNode -Force for this host (pull, recreate, healthy, reachable)
+                                 PATCH maintenance false ──► Invoke-NexusFleetAction start
+                                 on a failure: PATCH maintenance false, stopped servers stay stopped
+                          one NexusFleet.MaintenanceResult per host
+```
+
+Rolling maintenance adds no installation logic: the upgrade is the installation with `-Force`, so the agent is
+recreated with exactly the settings `Install-NexusNode` and `Sync-NexusFleet` check.
+
+`NexusFleet.MaintenanceResult`: `Host`, `Success`, `Outcome` (Upgraded, Skipped, Planned, Failed, NotRun), `Step`,
+`Detail`, `Error`, `Servers`, `Install`.
+
 ## Data flow of `Get-NexusFleetStatus`
 
 ```
 Import-NexusInventory ──► Get-NexusFleetStatus (process: collect hosts; none is fine)
-                          end: GET /nodes once (failure → warning, Health 'unknown', hosts still checked)
+                          end: GetNodes once (failure → warning, Health 'unknown', hosts still checked)
                                Invoke-NexusHostLoop ──► Get-NexusHostStatus per host (one ssh call, never throws)
-                               ConvertTo-NexusNodeStatus per node: inventory order first, then nodes only NexusInfra knows
-                          NexusFleet.NodeStatus: Ok + Problem in plain words, NexusInfra fields, host fields
+                               ConvertTo-NexusNodeStatus per node: inventory order first, then nodes only the platform knows
+                          NexusFleet.NodeStatus: Ok + Problem in plain words, platform fields, host fields
                           ──► Export-NexusFleetStatus -Path x.json | x.csv
 ```
+
+`GetNodes` is the active connector's operation ([connectors.md](connectors.md)): it gives every node as a
+`NexusFleet.PlatformNode`, with the problems only the platform can see (for NexusInfra: an agent link that is down).
+`ConvertTo-NexusNodeStatus` reads only those generic fields, never a platform's own.
 
 ## Configuration
 

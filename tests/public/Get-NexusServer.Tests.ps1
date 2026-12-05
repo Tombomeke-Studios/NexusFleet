@@ -92,3 +92,15 @@ Describe 'Get-NexusServer' {
         { Get-NexusServer -Node 'Not A Node' } | Should -Throw
     }
 }
+
+Describe 'Get-NexusServer for a platform without servers' {
+    It 'stops with a clear error that names the platform' {
+        & $module { Register-NexusConnector -Name 'NoServers' }
+        $noServers = & $module { Get-NexusConfig }
+        $noServers.Platform = 'NoServers'
+        Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { $noServers }
+        & $connect
+
+        { Get-NexusServer } | Should -Throw -ErrorId 'NexusFleet.OperationNotSupported*' -ExpectedMessage "*'NoServers'*GetServers*"
+    }
+}

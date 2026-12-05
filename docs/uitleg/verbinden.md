@@ -2,7 +2,9 @@
 
 > Uitleg gegenereerd met Claude Code als studiemateriaal. Niet mijn leerlogboek.
 
-_Stand: `Connect-NexusInfra` (#30), de eerste publieke cmdlet._
+_Stand: `Connect-NexusInfra` (#30), de eerste publieke cmdlet. Sinds #196 vraagt het het token zelf en onthoudt het
+het panel, en staat het token op Windows niet meer in een kluis: zie [eenvoudig-pad.md](eenvoudig-pad.md) en
+[config-en-geheimen.md](config-en-geheimen.md)._
 
 ## 1. Wat het doet
 

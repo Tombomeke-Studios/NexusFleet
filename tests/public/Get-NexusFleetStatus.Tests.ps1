@@ -115,10 +115,12 @@ Describe 'Get-NexusFleetStatus' {
 Describe 'Export-NexusFleetStatus' {
     BeforeAll {
         $statuses = & $module {
-            ConvertTo-NexusNodeStatus -Name 'node-web01' -Node ([pscustomobject]@{
-                    id = 'node-web01'; health = 'healthy'; maintenance = $false; lastHeartbeat = '2026-11-04T07:35:00.000Z'; location = 'home'; agentUrl = 'http://x:9100'
+            ConvertTo-NexusNodeStatus -Platform 'NexusInfra' -Name 'node-web01' -Node ([pscustomobject]@{
+                    PSTypeName = 'NexusFleet.PlatformNode'; Id = 'node-web01'; Name = 'node-web01'; Health = 'healthy'; Maintenance = $false
+                    LastSeen = [datetime]::new(2026, 11, 4, 7, 35, 0, [System.DateTimeKind]::Utc); Location = 'home'; AgentUrl = 'http://x:9100'
+                    Connection = 'direct'; Linked = $null; CpuPercent = $null; RamUsedMb = $null; RamTotalMb = $null; Problem = @(); Raw = $null
                 })
-            ConvertTo-NexusNodeStatus -Name 'node-web02'
+            ConvertTo-NexusNodeStatus -Platform 'NexusInfra' -Name 'node-web02'
         }
     }
 

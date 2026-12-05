@@ -121,18 +121,18 @@ function Sync-NexusFleet {
             ThrottleLimit   = $ThrottleLimit
             Activity        = 'NexusFleet sync: compare'
         }
-        $steps = @(Get-NexusStep)
+        $steps = @(Get-NexusStep -Connector $config.Platform)
         $results = @(Invoke-NexusHostLoop @loop | ForEach-Object { ConvertTo-NexusSyncResult -Plan $_ -Step $steps })
 
-        # 2. Nodes NexusInfra knows that the inventory does not. A failure here is a warning: the hosts still count.
+        # 2. Nodes the platform knows that the inventory does not (the connector's GetNodes). A failure here is a
+        #    warning: the hosts still count.
         $unmanaged = @()
         try {
-            $api = Get-NexusApiParameter -Session $session
-            $nodes = @(Invoke-NexusApi @api -Method GET -Path '/nodes')
-            $unmanaged = @($nodes | Where-Object { $_.id -notin $hosts.Name } | ForEach-Object { ConvertTo-NexusSyncResult -Unmanaged $_.id })
+            $nodes = @(Invoke-NexusPlatformOperation -Name 'GetNodes' -Config $config -Context @{ Session = $session })
+            $unmanaged = @($nodes | Where-Object { $_.Name -notin $hosts.Name } | ForEach-Object { ConvertTo-NexusSyncResult -Unmanaged $_.Name -Platform $config.Platform })
         }
         catch {
-            Write-Warning "NexusInfra could not be asked for the nodes, so unmanaged nodes are not reported: $($_.Exception.Message)"
+            Write-Warning "$($config.Platform) could not be asked for the nodes, so unmanaged nodes are not reported: $($_.Exception.Message)"
         }
 
         # 3. Repair: asked per host, with its differences. ShouldProcess is $false under -WhatIf.

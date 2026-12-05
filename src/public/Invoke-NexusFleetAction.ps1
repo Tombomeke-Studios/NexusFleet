@@ -51,6 +51,8 @@ function Invoke-NexusFleetAction {
     .NOTES
     Needs Connect-NexusInfra first (error NexusFleet.NotConnected otherwise), with a token that has the scope write.
     Logs: logs/<RunId>/run.log.
+    The servers come from the platform's connector (docs/connectors.md); a platform without servers stops with
+    NexusFleet.OperationNotSupported.
 
     .LINK
     https://github.com/Tombomeke-Studios/NexusFleet/blob/dev/docs/user-guide.md#invoke-nexusfleetaction
@@ -92,8 +94,6 @@ function Invoke-NexusFleetAction {
     end {
         $session = Get-NexusSession
         $config = Get-NexusConfig
-        $api = Get-NexusApiParameter -Session $session
-        $batchSize = $config.Servers.BulkMaxIds
         # NexusInfra uses lower case; ValidateSet also accepts Stop or STOP.
         $Action = $Action.ToLower()
 
@@ -101,54 +101,42 @@ function Invoke-NexusFleetAction {
         $planOnly = -not $PSCmdlet.ShouldProcess("$($ids.Count) server(s)", $Action)
         Write-NexusLog -Context $run -Message ("Action $Action on $($ids.Count) server(s)" + $(if ($planOnly) { ', plan only' } else { '' }))
 
+        # What the platform says per server (NexusInfra: POST /deployments/bulk in batches). Not under -WhatIf.
+        $answers = @()
+        if (-not $planOnly -and $ids.Count -gt 0) {
+            $answers = @(Invoke-NexusPlatformOperation -Name 'InvokeServerAction' -Config $config -Context @{ Session = $session; Action = $Action; Ids = @($ids) })
+        }
+
         $failed = 0
-        for ($start = 0; $start -lt $ids.Count; $start += $batchSize) {
-            $batch = @($ids.GetRange($start, [math]::Min($batchSize, $ids.Count - $start)))
-
-            # What NexusInfra says per server, or one error for the whole batch.
-            $answers = @()
-            $batchError = $null
-            if (-not $planOnly) {
-                try {
-                    $response = Invoke-NexusApi @api -Method POST -Path '/deployments/bulk' -Body @{ action = $Action; ids = $batch }
-                    $answers = @($response.results)
-                }
-                catch {
-                    $batchError = $_.Exception.Message
-                    Write-NexusLog -Context $run -Level Error -Message "Action $Action failed for a batch of $($batch.Count) server(s): $batchError"
-                }
+        foreach ($serverId in $ids) {
+            $answer = $answers | Where-Object Id -EQ $serverId | Select-Object -First 1
+            $result = [pscustomobject]@{
+                PSTypeName = 'NexusFleet.ActionResult'
+                Id         = $serverId
+                Name       = $null
+                Action     = $Action
+                Success    = $false
+                PlanOnly   = $planOnly
+                Status     = $null
+                Error      = $null
             }
-
-            foreach ($serverId in $batch) {
-                $answer = $answers | Where-Object id -EQ $serverId | Select-Object -First 1
-                $result = [pscustomobject]@{
-                    PSTypeName = 'NexusFleet.ActionResult'
-                    Id         = $serverId
-                    Name       = $null
-                    Action     = $Action
-                    Success    = $false
-                    PlanOnly   = $planOnly
-                    Status     = $null
-                    Error      = $null
-                }
-                if ($planOnly) {
-                    $result.Success = $true
-                }
-                elseif ($answer) {
-                    $result.Name = $answer.name
-                    $result.Success = [bool]$answer.ok
-                    $result.Status = $answer.status
-                    $result.Error = $answer.error
-                }
-                else {
-                    $result.Error = if ($batchError) { $batchError } else { 'NexusInfra gave no result for this server' }
-                }
-                if (-not $result.Success) {
-                    $failed++
-                    Write-NexusLog -Context $run -Level Warning -Message "$Action $serverId failed: $($result.Error)"
-                }
-                $result
+            if ($planOnly) {
+                $result.Success = $true
             }
+            elseif ($answer) {
+                $result.Name = $answer.Name
+                $result.Success = $answer.Success
+                $result.Status = $answer.Status
+                $result.Error = $answer.Error
+            }
+            else {
+                $result.Error = "$($config.Platform) gave no result for this server"
+            }
+            if (-not $result.Success) {
+                $failed++
+                Write-NexusLog -Context $run -Level Warning -Message "$Action $serverId failed: $($result.Error)"
+            }
+            $result
         }
         Write-NexusLog -Context $run -Message "Action $Action done: $($ids.Count - $failed) of $($ids.Count) server(s) succeeded"
     }
