@@ -88,10 +88,12 @@ function Invoke-NexusHostMaintenance {
         Servers    = @()
         Install    = $null
     }
+    # Logs one line in the host's log, when there is a run context.
+    $logContext = $RunContext
     $log = {
         param($Message, $Level = 'Info')
-        if ($RunContext) {
-            Write-NexusLog -Context $RunContext -HostName $name -Step 'Maintenance' -Level $Level -Message $Message
+        if ($logContext) {
+            Write-NexusLog -Context $logContext -HostName $name -Step 'Maintenance' -Level $Level -Message $Message
         }
     }
     $drained = $false
