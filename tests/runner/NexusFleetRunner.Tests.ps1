@@ -123,6 +123,30 @@ Describe 'ConvertTo-NexusRunnerJob' {
         $parsed.Problems | Should -Contain 'apiToken is required (an nxi_ API token)'
     }
 
+    It 'keeps the passwords of a fresh machine next to the job too, never in it (K24)' {
+        $body = $validBody | ConvertFrom-Json -AsHashtable
+        $body.password = 'login-fake'
+        $body.sudoPassword = 'sudo-fake'
+
+        $parsed = ConvertTo-NexusRunnerJob -Body $body
+
+        $parsed.Problems | Should -BeNullOrEmpty
+        ($parsed.Job | ConvertTo-Json) | Should -Not -Match 'login-fake|sudo-fake|password'
+        ConvertFrom-SecureString -SecureString $parsed.HostSecret.Password -AsPlainText | Should -Be 'login-fake'
+        ConvertFrom-SecureString -SecureString $parsed.HostSecret.SudoPassword -AsPlainText | Should -Be 'sudo-fake'
+    }
+
+    It 'has no host secret without a password' {
+        (ConvertTo-NexusRunnerJob -Body ($validBody | ConvertFrom-Json -AsHashtable)).HostSecret | Should -BeNullOrEmpty
+    }
+
+    It 'refuses a password that is not one line of text' {
+        $parsed = ConvertTo-NexusRunnerJob -Body @{ address = '10.0.0.5'; user = 'tom'; apiToken = 'nxi_x'; password = 5; sudoPassword = "a`nb" }
+
+        $parsed.Problems | Should -Contain 'password must be text'
+        $parsed.Problems | Should -Contain 'sudoPassword must be one line'
+    }
+
     It 'uses port 22 when none is given' {
         (ConvertTo-NexusRunnerJob -Body @{ address = 'h'; user = 'u'; apiToken = 'nxi_x' }).Job.port | Should -Be 22
     }
@@ -196,6 +220,7 @@ Describe 'Invoke-NexusRunnerQueue' {
         $started | Should -Be @($first)
         $state.Jobs[$first].Job.state | Should -Be 'running'
         $state.Jobs[$first].Secret | Should -BeNullOrEmpty
+        $state.Jobs[$first].HostSecret | Should -BeNullOrEmpty
         $state.Jobs[$second].Job.state | Should -Be 'queued'
 
         $null = Wait-Job -Job $state.Jobs[$first].Background -Timeout 30
@@ -363,6 +388,29 @@ Describe 'Invoke-NexusRunnerInstall' {
             $Address -eq '10.0.0.5' -and $User -eq 'fleet' -and $Port -eq 2222 -and $Name -eq 'node-a' -and
             $Location -eq 'home' -and $KeyFile -eq $keyPath -and $null -ne $RabbitMqUrl -and $null -ne $InternalApiToken
         }
+    }
+
+    It 'hands the passwords of a fresh machine to Add-NexusNode (K24)' {
+        Mock Connect-NexusInfra { }
+        Mock Add-NexusNode { [pscustomobject]@{ Host = 'node-a'; Success = $true } }
+        $login = ConvertTo-SecureString -String 'login-fake' -AsPlainText -Force
+        $sudo = ConvertTo-SecureString -String 'sudo-fake' -AsPlainText -Force
+
+        $null = Invoke-NexusRunnerInstall -Job $job -ApiToken $token -Setting $settings -KeyPath $keyPath -Password $login -SudoPassword $sudo
+
+        Should -Invoke Add-NexusNode -Times 1 -Exactly -ParameterFilter {
+            (ConvertFrom-SecureString -SecureString $Password -AsPlainText) -eq 'login-fake' -and
+            (ConvertFrom-SecureString -SecureString $SudoPassword -AsPlainText) -eq 'sudo-fake'
+        }
+    }
+
+    It 'gives Add-NexusNode no password when the job has none' {
+        Mock Connect-NexusInfra { }
+        Mock Add-NexusNode { [pscustomobject]@{ Host = 'node-a'; Success = $true } }
+
+        $null = Invoke-NexusRunnerInstall -Job $job -ApiToken $token -Setting $settings -KeyPath $keyPath
+
+        Should -Invoke Add-NexusNode -Times 1 -Exactly -ParameterFilter { -not $PesterBoundParameters.ContainsKey('Password') }
     }
 
     It 'never throws: a failure comes back as the error' {

@@ -151,8 +151,8 @@ function Initialize-NexusRunnerState {
     The runner's public SSH key, for GET /ssh-key.
 
     .PARAMETER StartJob
-    A script block that starts one job in the background and returns the background job. The runner passes a block
-    around Start-ThreadJob; the tests pass a fake.
+    A script block that starts one job in the background and returns the background job: param($Job, $ApiToken,
+    $HostSecret). The runner passes a block around Start-ThreadJob; the tests pass a fake.
 
     .PARAMETER LogRoot
     Where NexusFleet writes its run folders (the user folder's logs/). The queue reads a running job's log from there,
@@ -249,6 +249,10 @@ function ConvertTo-NexusRunnerJob {
     name, address, user) are NexusFleet's own: Add-NexusNode applies them, and a host it refuses fails the job with
     every problem in its error. So there is one set of rules, not a second copy in the runner.
 
+    password and sudoPassword (optional, K24) are for a freshly installed machine: the login password of user, and
+    its sudo password when that differs. Add-NexusNode uses them only for a host that is not prepared yet. Like the
+    API token they become SecureStrings at once and stay next to the job (HostSecret), never in it.
+
     .PARAMETER Body
     The request body, parsed from JSON into a hashtable.
 
@@ -291,6 +295,14 @@ function ConvertTo-NexusRunnerJob {
     if ($Body['apiToken'] -isnot [string] -or -not $Body['apiToken'].StartsWith('nxi_')) {
         $problems.Add('apiToken is required (an nxi_ API token)')
     }
+    foreach ($field in 'password', 'sudoPassword') {
+        if ($null -ne $Body[$field] -and $Body[$field] -isnot [string]) {
+            $problems.Add("$field must be text")
+        }
+        elseif ($Body[$field] -match '[\r\n]') {
+            $problems.Add("$field must be one line")
+        }
+    }
     if ($problems.Count -gt 0) {
         return @{ Job = $null; Problems = @($problems) }
     }
@@ -311,8 +323,15 @@ function ConvertTo-NexusRunnerJob {
         progress   = $null
         error      = $null
     }
-    # The token stays next to the job, never in it: the job is what GET /jobs shows.
-    @{ Job = $job; Secret = (ConvertTo-SecureString -String $Body['apiToken'] -AsPlainText -Force); Problems = @() }
+    # The secrets stay next to the job, never in it: the job is what GET /jobs shows.
+    $hostSecret = $null
+    if ($Body['password']) {
+        $hostSecret = @{ Password = ConvertTo-SecureString -String $Body['password'] -AsPlainText -Force; SudoPassword = $null }
+        if ($Body['sudoPassword']) {
+            $hostSecret.SudoPassword = ConvertTo-SecureString -String $Body['sudoPassword'] -AsPlainText -Force
+        }
+    }
+    @{ Job = $job; Secret = (ConvertTo-SecureString -String $Body['apiToken'] -AsPlainText -Force); HostSecret = $hostSecret; Problems = @() }
 }
 
 function Invoke-NexusRunnerRequest {
@@ -391,7 +410,7 @@ function Invoke-NexusRunnerRequest {
             return @{ Status = 400; Body = @{ error = 'the job is not valid'; problems = $request.Problems } }
         }
         $id = $request.Job.id
-        $State.Jobs[$id] = @{ Job = $request.Job; Secret = $request.Secret; Background = $null }
+        $State.Jobs[$id] = @{ Job = $request.Job; Secret = $request.Secret; HostSecret = $request.HostSecret; Background = $null }
         $State.Queue.Enqueue($id)
         return @{ Status = 202; Body = @{ id = $id; state = 'queued' } }
     }
@@ -494,7 +513,8 @@ function Invoke-NexusRunnerQueue {
     - A finished job gets state succeeded (every host succeeded) or failed, its results, its log and its error.
     - Beyond KeepFinished finished jobs, the oldest are forgotten.
 
-    The API token of a job is dropped as soon as the job has started: it lives only in the background job.
+    The API token and the host's passwords of a job are dropped as soon as the job has started: they live only in the
+    background job.
 
     .PARAMETER State
     The runner's state (Initialize-NexusRunnerState).
@@ -587,8 +607,9 @@ function Invoke-NexusRunnerQueue {
         $entry = $State.Jobs[$id]
         $entry.Job.state = 'running'
         $entry.Job.startedAt = $Now.ToString('o')
-        $entry.Background = & $State.StartJob $entry.Job $entry.Secret
+        $entry.Background = & $State.StartJob $entry.Job $entry.Secret $entry.HostSecret
         $entry.Secret = $null
+        $entry.HostSecret = $null
         $State.Running = $id
     }
 }
@@ -614,6 +635,12 @@ function Invoke-NexusRunnerInstall {
     .PARAMETER KeyPath
     The runner's private SSH key.
 
+    .PARAMETER Password
+    The login password of the job's user, for a machine that is not prepared yet (K24). Optional.
+
+    .PARAMETER SudoPassword
+    The user's sudo password, when it differs from Password. Optional.
+
     .EXAMPLE
     Invoke-NexusRunnerInstall -Job $job -ApiToken $token -Setting $settings -KeyPath /data/id_ed25519
     #>
@@ -630,7 +657,11 @@ function Invoke-NexusRunnerInstall {
         [hashtable]$Setting,
 
         [Parameter(Mandatory)]
-        [string]$KeyPath
+        [string]$KeyPath,
+
+        [securestring]$Password,
+
+        [securestring]$SudoPassword
     )
 
     $outcome = @{ Results = @(); Error = $null }
@@ -653,6 +684,14 @@ function Invoke-NexusRunnerInstall {
         }
         if ($Job.location) {
             $add.Location = $Job.location
+        }
+        # A fresh machine: Add-NexusNode prepares it with the password first (K24). Without one it asks nobody here,
+        # and the preflight says what is missing.
+        if ($Password) {
+            $add.Password = $Password
+        }
+        if ($SudoPassword) {
+            $add.SudoPassword = $SudoPassword
         }
         $outcome.Results = @(Add-NexusNode @add)
     }

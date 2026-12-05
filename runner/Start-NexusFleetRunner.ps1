@@ -52,13 +52,19 @@ $functionsFile = Join-Path -Path $PSScriptRoot -ChildPath 'NexusFleetRunner.ps1'
 $moduleManifest = $ManifestPath
 $keyPath = $folder.KeyPath
 $startJob = {
-    param($Job, $ApiToken)
+    param($Job, $ApiToken, $HostSecret)
     $jobToRun = $Job
     $jobToken = $ApiToken
+    # The passwords of a fresh machine (K24), or none.
+    $jobHostSecret = if ($HostSecret) { $HostSecret } else { @{} }
     Start-ThreadJob -ScriptBlock {
         . $using:functionsFile
         Import-Module -Name $using:moduleManifest -Force
-        Invoke-NexusRunnerInstall -Job $using:jobToRun -ApiToken $using:jobToken -Setting $using:settings -KeyPath $using:keyPath
+        $install = @{ Job = $using:jobToRun; ApiToken = $using:jobToken; Setting = $using:settings; KeyPath = $using:keyPath }
+        $hostSecret = $using:jobHostSecret
+        if ($hostSecret.Password) { $install.Password = $hostSecret.Password }
+        if ($hostSecret.SudoPassword) { $install.SudoPassword = $hostSecret.SudoPassword }
+        Invoke-NexusRunnerInstall @install
     }
 }.GetNewClosure()
 

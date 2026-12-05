@@ -7,7 +7,7 @@ Not part of the module: the build does not ship it; it is linted and tested (`te
 
 | File | What |
 |---|---|
-| `NexusFleetRunner.ps1` | The functions: settings from the environment, the data folder (SSH key, config), the routes (`Invoke-NexusRunnerRequest`), the job queue, and the work of one job (`Invoke-NexusRunnerInstall`: `Connect-NexusInfra`, then `Add-NexusNode`) |
+| `NexusFleetRunner.ps1` | The functions: settings from the environment, the data folder (SSH key, config), the routes (`Invoke-NexusRunnerRequest`), the job queue, and the work of one job (`Invoke-NexusRunnerInstall`: `Connect-NexusInfra`, then `Add-NexusNode`, with `-Password`/`-SudoPassword` when the panel sent the passwords of a fresh machine, K24) |
 | `Start-NexusFleetRunner.ps1` | The entry point: prepares the folder, then an `HttpListener` loop that answers requests and moves the queue along once a second; one job at a time in a `Start-ThreadJob` thread |
 | `Dockerfile` | Ubuntu 24.04 (by digest), PowerShell from Microsoft's package repository, the ssh client, the module and these two scripts; runs as user `runner`, data in the volume `/data` |
 
