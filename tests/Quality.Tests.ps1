@@ -59,9 +59,13 @@ BeforeDiscovery {
 BeforeAll {
     $root = Join-Path -Path $PSScriptRoot -ChildPath '..'
     . (Join-Path -Path $root -ChildPath 'src/utils/Merge-NexusHashtable.ps1')
+    . (Join-Path -Path $root -ChildPath 'src/utils/Get-NexusUserFolder.ps1')
     . (Join-Path -Path $root -ChildPath 'src/utils/Get-NexusConfig.ps1')
     $defaultConfig = Join-Path -Path $root -ChildPath 'config/nexusinfra.psd1'
     $noLocal = Join-Path -Path $TestDrive -ChildPath 'none.local.psd1'
+    # Your own user folder (and its config.psd1) must never change what these tests see.
+    $savedUserFolder = $env:NEXUSFLEET_HOME
+    $env:NEXUSFLEET_HOME = Join-Path -Path $TestDrive -ChildPath 'user-folder'
 
     # Writes the default config with one key changed: -Value $null removes the key.
     function Write-ChangedConfig {
@@ -89,6 +93,10 @@ BeforeAll {
 
     $testText = (Get-ChildItem -Path (Join-Path -Path $root -ChildPath 'tests') -Filter '*.Tests.ps1' -Recurse |
             Where-Object Name -NE 'Quality.Tests.ps1' | Get-Content -Raw) -join "`n"
+}
+
+AfterAll {
+    $env:NEXUSFLEET_HOME = $savedUserFolder
 }
 
 Describe 'Every config value has a validation rule' {

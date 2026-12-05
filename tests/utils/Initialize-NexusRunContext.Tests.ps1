@@ -1,4 +1,5 @@
 BeforeAll {
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Get-NexusUserFolder.ps1')
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Initialize-NexusRunContext.ps1')
 }
 
@@ -33,18 +34,19 @@ Describe 'Initialize-NexusRunContext' {
         $first.RunId | Should -Not -Be $second.RunId
     }
 
-    It 'uses logs/ in the current folder when the log root is empty or not given (the default of Log.Directory)' {
-        Push-Location -Path $TestDrive
+    It 'uses logs/ in the user folder when the log root is empty or not given (the default of Log.Directory, K18)' {
+        $savedHome = $env:NEXUSFLEET_HOME
+        $env:NEXUSFLEET_HOME = Join-Path -Path $TestDrive -ChildPath 'user-folder'
         try {
             $empty = Initialize-NexusRunContext -LogRoot ''
             $none = Initialize-NexusRunContext -LogRoot $null
         }
         finally {
-            Pop-Location
+            $env:NEXUSFLEET_HOME = $savedHome
         }
 
-        Split-Path -Path $empty.LogDirectory -Parent | Should -Be (Join-Path -Path $TestDrive -ChildPath 'logs')
-        Split-Path -Path $none.LogDirectory -Parent | Should -Be (Join-Path -Path $TestDrive -ChildPath 'logs')
+        Split-Path -Path $empty.LogDirectory -Parent | Should -Be (Join-Path -Path $TestDrive -ChildPath 'user-folder/logs')
+        Split-Path -Path $none.LogDirectory -Parent | Should -Be (Join-Path -Path $TestDrive -ChildPath 'user-folder/logs')
     }
 
     It 'creates a log root that does not exist yet, also several folders deep' {

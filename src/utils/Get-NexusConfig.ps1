@@ -4,12 +4,21 @@ function Get-NexusConfig {
     Reads and validates the NexusInfra-specific configuration.
 
     .DESCRIPTION
-    Reads config/nexusinfra.psd1, applies config/nexusinfra.local.psd1 on top when it exists, and checks
-    every value against a list of rules. All problems are reported in one error, so a broken config can
-    be fixed in one go. Returns the config as a hashtable, e.g. $config.Agent.Port.
+    Reads config/nexusinfra.psd1 and applies, each on top of the one before, when they exist (K18):
+
+      1. config/nexusinfra.psd1          the defaults of the module
+      2. <user folder>/config.psd1       your own settings, e.g. the panel address Connect-NexusInfra remembers
+      3. the local override              the file $env:NEXUSFLEET_CONFIG names, or else config/nexusinfra.local.psd1
+
+    The most specific wins, as with git config: a file for this session or this clone beats your user settings,
+    which beat the defaults. Then every value is checked against a list of rules. All problems are reported in one
+    error, so a broken config can be fixed in one go. Returns the config as a hashtable, e.g. $config.Agent.Port.
 
     .PARAMETER Path
     The config file. Default: config/nexusinfra.psd1 of the module.
+
+    .PARAMETER UserPath
+    Your own settings. Default: config.psd1 in the user folder (Get-NexusUserFolder).
 
     .PARAMETER LocalPath
     The optional local override. Default: the file $env:NEXUSFLEET_CONFIG names, and when it is not set,
@@ -27,6 +36,8 @@ function Get-NexusConfig {
         [ValidateNotNullOrEmpty()]
         [string]$Path = (Join-Path -Path $PSScriptRoot -ChildPath '../../config/nexusinfra.psd1'),
 
+        [string]$UserPath,
+
         [string]$LocalPath
     )
 
@@ -35,6 +46,9 @@ function Get-NexusConfig {
     }
     # A clean full path for messages (no 'src/utils/../../').
     $Path = (Resolve-Path -Path $Path).ProviderPath
+    if (-not $UserPath) {
+        $UserPath = Join-Path -Path (Get-NexusUserFolder) -ChildPath 'config.psd1'
+    }
     if (-not $LocalPath -and $env:NEXUSFLEET_CONFIG) {
         if (-not (Test-Path -Path $env:NEXUSFLEET_CONFIG -PathType Leaf)) {
             throw "NEXUSFLEET_CONFIG names the config file '$env:NEXUSFLEET_CONFIG', which does not exist."
@@ -57,7 +71,7 @@ function Get-NexusConfig {
 
     $config = $null
     $filesRead = [System.Collections.Generic.List[string]]::new()
-    foreach ($file in $Path, $LocalPath) {
+    foreach ($file in $Path, $UserPath, $LocalPath) {
         if (-not (Test-Path -Path $file -PathType Leaf)) {
             continue
         }
@@ -119,6 +133,7 @@ function Get-NexusConfig {
         @{ Key = 'Log.Directory'; Expect = "a folder path or ''"; Test = { param($v) $v -is [string] } }
         @{ Key = 'Log.KeepRuns'; Expect = 'a whole number 0-10000 (0 keeps every run)'; Test = { param($v) $v -is [int] -and $v -ge 0 -and $v -le 10000 } }
         @{ Key = 'Servers.PageSize'; Expect = 'a whole number 1-200 (NexusInfra gives at most 200 per page)'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 200 } }
+        @{ Key = 'Secrets.Store'; Expect = "'Auto', 'File' or 'SecretManagement'"; Test = { param($v) $v -is [string] -and $v -in 'Auto', 'File', 'SecretManagement' } }
         @{ Key = 'Servers.BulkMaxIds'; Expect = 'a whole number 1-100 (NexusInfra refuses more than 100)'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 100 } }
     )
 
