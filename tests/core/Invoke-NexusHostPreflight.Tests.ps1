@@ -4,7 +4,8 @@ param()
 
 BeforeAll {
     foreach ($file in 'core/ConvertTo-NexusCommandResult', 'transports/Invoke-NexusSshClient', 'transports/Invoke-NexusHostCommand',
-        'utils/Initialize-NexusRunContext', 'utils/Write-NexusLog', 'utils/Get-NexusSshParameter', 'utils/ConvertFrom-NexusFactLine', 'core/Invoke-NexusHostPreflight') {
+        'utils/Initialize-NexusRunContext', 'utils/Write-NexusLog', 'utils/Get-NexusSshParameter', 'utils/ConvertFrom-NexusFactLine', 'core/Invoke-NexusHostPreflight',
+        'core/Register-NexusConnector', 'core/Get-NexusConnector', 'core/Invoke-NexusPlatformOperation', 'connectors/NexusInfra/Connector') {
         . (Join-Path -Path $PSScriptRoot -ChildPath "../../src/$file.ps1")
     }
 
@@ -13,6 +14,7 @@ BeforeAll {
         Location = 'home'; Role = $null; KeyFile = $null; AgentUrl = 'http://10.0.0.5:9100'
     }
     $config = @{
+        Platform  = 'NexusInfra'
         Broker    = @{ Host = 'broker.example.com'; Port = 5672 }
         Ssh       = @{ ConnectTimeoutSeconds = 7; KnownHostsFile = '' }
         Preflight = @{ MinDiskFreeMB = 2048; SupportedOs = @('ubuntu'); ThrottleLimit = 10 }
@@ -51,7 +53,7 @@ Describe 'Invoke-NexusHostPreflight' {
     It 'uses the host''s address, port, user and key and the configured ssh settings' {
         $withKey = $hostInfo.PSObject.Copy()
         $withKey.KeyFile = 'C:\keys\fleet'
-        $sshConfig = @{ Broker = $config.Broker; Preflight = $config.Preflight; Ssh = @{ ConnectTimeoutSeconds = 7; KnownHostsFile = 'C:\keys\known_hosts' } }
+        $sshConfig = @{ Platform = 'NexusInfra'; Broker = $config.Broker; Preflight = $config.Preflight; Ssh = @{ ConnectTimeoutSeconds = 7; KnownHostsFile = 'C:\keys\known_hosts' } }
 
         $null = Invoke-NexusHostPreflight -HostInfo $withKey -Config $sshConfig
 
@@ -76,7 +78,7 @@ Describe 'Invoke-NexusHostPreflight' {
         }
 
         It 'also checks from the host that the agent link''s address can be reached' {
-            $facts = @{ link = 'yes' }
+            $facts = @{ agentlink = 'yes' }
 
             $result = Invoke-NexusHostPreflight -HostInfo $outbound -Config $config -LinkUrl $linkUrl
 
@@ -89,7 +91,7 @@ Describe 'Invoke-NexusHostPreflight' {
             $sent = @{}
             Mock -CommandName Invoke-NexusHostCommand -ParameterFilter { $Command -like '*os-release*' } -MockWith {
                 $sent.Script = $Command
-                Get-FactsResult -Change @{ link = 'yes' }
+                Get-FactsResult -Change @{ agentlink = 'yes' }
             }
 
             $null = Invoke-NexusHostPreflight -HostInfo $outbound -Config $config -LinkUrl $linkUrl
@@ -104,7 +106,7 @@ Describe 'Invoke-NexusHostPreflight' {
         }
 
         It 'fails AgentLink when the host cannot reach the link''s address' {
-            $facts = @{ link = 'no' }
+            $facts = @{ agentlink = 'no' }
 
             $result = Invoke-NexusHostPreflight -HostInfo $outbound -Config $config -LinkUrl $linkUrl
 
@@ -114,7 +116,7 @@ Describe 'Invoke-NexusHostPreflight' {
         }
 
         It 'fails AgentLink when the control plane does not support the agent link' {
-            $facts = @{ link = 'yes' }
+            $facts = @{ agentlink = 'yes' }
 
             $result = Invoke-NexusHostPreflight -HostInfo $outbound -Config $config -LinkUrl $linkUrl -LinkUnsupported
 
@@ -212,5 +214,44 @@ Describe 'Invoke-NexusHostPreflight' {
         $log = (Get-Content -Path (Join-Path -Path $runContext.LogDirectory -ChildPath 'node-web01.log')) -join "`n"
         $log | Should -Match 'step=OS .*Pass'
         $log | Should -Match 'WARNING .*step=Docker'
+    }
+
+    Context 'the platform''s own checks' {
+        It 'has none of NexusInfra''s checks for a platform without GetHostChecks' {
+            Register-NexusConnector -Name 'Bare'
+            $bare = $config.Clone()
+            $bare.Platform = 'Bare'
+
+            $result = Invoke-NexusHostPreflight -HostInfo $hostInfo -Config $bare
+
+            $result.Success | Should -BeTrue
+            $result.Checks.Name | Should -Be @('Reachable', 'SshAuth', 'OS', 'Sudo', 'DiskSpace', 'Docker')
+            Should -Invoke -CommandName Invoke-NexusHostCommand -ParameterFilter { $Command -like '*/dev/tcp/*' } -Times 0 -Exactly
+        }
+
+        It 'runs a check of another platform, with its fix' {
+            Register-NexusConnector -Name 'Probe' -Operation @{
+                GetHostChecks = { [pscustomobject]@{ Name = 'Port9001'; Test = 'true'; Pass = 'free'; Fail = 'port 9001 is taken'; Fix = 'Fix: stop what uses it.' } }
+            }
+            $probe = $config.Clone()
+            $probe.Platform = 'Probe'
+            $facts = @{ port9001 = 'no' }
+
+            $result = Invoke-NexusHostPreflight -HostInfo $hostInfo -Config $probe
+
+            $result.Step | Should -Be 'Port9001'
+            $result.Error | Should -Be 'port 9001 is taken. Fix: stop what uses it.'
+        }
+
+        It 'fails at Preflight, without throwing, for a platform no connector has' {
+            $unknown = $config.Clone()
+            $unknown.Platform = 'Nope'
+
+            $result = Invoke-NexusHostPreflight -HostInfo $hostInfo -Config $unknown
+
+            $result.Success | Should -BeFalse
+            $result.Step | Should -Be 'Preflight'
+            $result.Error | Should -BeLike "*'Nope'*"
+        }
     }
 }

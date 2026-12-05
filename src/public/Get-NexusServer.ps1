@@ -49,6 +49,8 @@ function Get-NexusServer {
 
     .NOTES
     Needs Connect-NexusInfra first (error NexusFleet.NotConnected otherwise).
+    The servers come from the platform's connector (docs/connectors.md); a platform without servers stops with
+    NexusFleet.OperationNotSupported.
 
     .LINK
     https://github.com/Tombomeke-Studios/NexusFleet/blob/dev/docs/user-guide.md#get-nexusserver
@@ -74,30 +76,9 @@ function Get-NexusServer {
 
     $session = Get-NexusSession
     $config = Get-NexusConfig
-    $api = Get-NexusApiParameter -Session $session
-    $pageSize = $config.Servers.PageSize
 
-    # The filters as NexusInfra names them, escaped so a space or & in a name cannot break the query.
-    $filter = ''
-    if ($Node) { $filter += "&nodeId=$([uri]::EscapeDataString($Node))" }
-    if ($Status) { $filter += "&status=$([uri]::EscapeDataString($Status))" }
-    if ($Name) { $filter += "&q=$([uri]::EscapeDataString($Name))" }
-
-    # Page after page, until every server NexusInfra counted (total) has been read.
-    $offset = 0
-    do {
-        $page = Invoke-NexusApi @api -Method GET -Path "/deployments?limit=$pageSize&offset=$offset$filter"
-        $items = @($page.items)
-        foreach ($item in $items) {
-            [pscustomobject]@{
-                PSTypeName = 'NexusFleet.Server'
-                Id         = $item.id
-                Name       = $item.name
-                Status     = $item.status
-                Node       = $item.nodeId
-                Type       = $item.type
-            }
-        }
-        $offset += $items.Count
-    } while ($items.Count -gt 0 -and $offset -lt $page.total)
+    # The platform reads its servers (NexusInfra: GET /deployments, page after page). A platform without servers
+    # stops with NexusFleet.OperationNotSupported.
+    $filter = @{ Session = $session; Node = $Node; Status = $Status; Name = $Name }
+    Invoke-NexusPlatformOperation -Name 'GetServers' -Config $config -Context $filter
 }

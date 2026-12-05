@@ -28,7 +28,7 @@ function Import-NexusInventory {
 
     .PARAMETER Path
     The inventory file (JSON). Several files can come in through the pipeline; each is read and checked on its own.
-    Default: inventory.json in your NexusFleet user folder, where Add-NexusNode records the hosts it added (K20).
+    Default: inventory.json in your NexusFleet user folder, where Add-NexusNode records the hosts it added (K21).
 
     .EXAMPLE
     Import-NexusInventory -Path ./config/inventory.json
@@ -86,7 +86,7 @@ function Import-NexusInventory {
     process {
         $message = "Inventory file not found: '$Path'."
         if (-not $Path) {
-            # Without -Path: the hosts Add-NexusNode recorded in the user folder (K20).
+            # Without -Path: the hosts Add-NexusNode recorded in the user folder (K21).
             $Path = Join-Path -Path (Get-NexusUserFolder) -ChildPath 'inventory.json'
             $message = "No inventory in your NexusFleet folder yet ('$Path'). Add a host with Add-NexusNode, or pass -Path."
         }

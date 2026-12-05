@@ -5,7 +5,7 @@ use the shared helper `tests/steps/TestStepContext.ps1`.
 
 | File | Notable cases |
 |---|---|
-| `Connector.Tests.ps1` | The connector is registered with its config sections, and its steps are the ones a NexusInfra run uses |
+| `Connector.Tests.ps1` | The connector is registered with its config sections, and its steps are the ones a NexusInfra run uses. `GetNodes`: every field of a `NexusFleet.PlatformNode`, a heartbeat that is a `[datetime]` or never (1970), an outbound node's link. `RemoveNode`: the `DELETE`, a `409` as `NexusFleet.NodeInUse`, other errors as they are. `GetHostChecks`, `Connect`, `GetServers` and `InvokeServerAction` are tested through `Invoke-NexusHostPreflight`, `Connect-NexusInfra`, `Get-NexusServer` and `Invoke-NexusFleetAction` in `tests/public/` |
 | `RegisterNode.Tests.ps1` | A node that exists with other values; a rollback that deletes only a record this run created |
 | `AgentContainer.Tests.ps1` | Every setting the Test inspects, including the three that fail silently. The secrets go over stdin and never appear on the command line. `-Force`. The rollback keeps the backups volume |
 | `VerifyHealthy.Tests.ps1` | Waiting for healthy, a time-out, and the wait for a new agent, so an old heartbeat cannot count |

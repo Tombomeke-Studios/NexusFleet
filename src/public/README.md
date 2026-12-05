@@ -5,7 +5,8 @@ when the two do not match.
 
 | File | Cmdlet | In short |
 |---|---|---|
-| `Connect-NexusInfra.ps1` | `Connect-NexusInfra` | Connects to the panel. Checks the account role and the token's `admin` scope. Asks for the token when none is stored and stores it; remembers `-BaseUrl` |
+| `Connect-NexusFleet.ps1` | `Connect-NexusFleet` | Connects to the platform of the config: `-Platform` must agree with it (`NexusFleet.PlatformMismatch`); the token check is the connector's `Connect` operation. Keeps the session (with its `Platform`). Asks for the token when none is given or stored, and stores it; remembers `-BaseUrl`. `-Save` stores a given token |
+| `Connect-NexusInfra.ps1` | `Connect-NexusInfra` | The short form: `Connect-NexusFleet -Platform NexusInfra` with the same parameters. NexusInfra's check (account role, the token's `admin` scope, features) is in its connector |
 | `Import-NexusInventory.ps1` | `Import-NexusInventory` | Reads the inventory JSON into `NexusFleet.Host` objects. Checks every field and reports every problem at once |
 | `Test-NexusHost.ps1` | `Test-NexusHost` | The preflight of every host, in parallel; changes nothing |
 | `Install-NexusNode.ps1` | `Install-NexusNode` | Turns hosts into healthy nodes, idempotent and with rollback. `-WhatIf` shows the plan; `-Force` is for after a secret changed |

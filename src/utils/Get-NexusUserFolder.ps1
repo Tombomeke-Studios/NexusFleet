@@ -5,7 +5,7 @@ function Get-NexusUserFolder {
 
     .DESCRIPTION
     A module installed from the PowerShell Gallery has no repository clone to keep your own files in, so they live in
-    a folder of your user account (K18 in docs/ontwerpkeuzes.md):
+    a folder of your user account (K19 in docs/ontwerpkeuzes.md):
 
       Windows        %APPDATA%\NexusFleet               e.g. C:\Users\tom\AppData\Roaming\NexusFleet
       Linux, macOS   $XDG_CONFIG_HOME/nexusfleet        or ~/.config/nexusfleet when XDG_CONFIG_HOME is not set

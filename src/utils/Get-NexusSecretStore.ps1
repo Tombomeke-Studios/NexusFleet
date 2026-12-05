@@ -4,7 +4,7 @@ function Get-NexusSecretStore {
     Decides where NexusFleet keeps secrets on this machine: 'File' or 'SecretManagement'.
 
     .DESCRIPTION
-    The choice of K19 in docs/ontwerpkeuzes.md, in one place (config Secrets.Store):
+    The choice of K20 in docs/ontwerpkeuzes.md, in one place (config Secrets.Store):
 
       Auto              Windows: File. Linux and macOS: SecretManagement.
       File              a file per secret in the user folder, made with Export-Clixml. On Windows a SecureString in

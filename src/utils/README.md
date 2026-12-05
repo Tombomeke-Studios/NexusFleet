@@ -5,7 +5,7 @@ Small internal functions the rest of the module builds on. None is exported.
 | File | What it does |
 |---|---|
 | **Configuration** | |
-| `Get-NexusUserFolder.ps1` | The folder of your user account for settings, secrets and logs (`%APPDATA%\NexusFleet`, `~/.config/nexusfleet`, or `NEXUSFLEET_HOME`; K18) |
+| `Get-NexusUserFolder.ps1` | The folder of your user account for settings, secrets and logs (`%APPDATA%\NexusFleet`, `~/.config/nexusfleet`, or `NEXUSFLEET_HOME`; K19) |
 | `Get-NexusConfig.ps1` | Reads `config/nexusinfra.psd1`, your `config.psd1` in the user folder and `nexusinfra.local.psd1` (or `NEXUSFLEET_CONFIG`), checks every value against a rule, and reports every problem at once |
 | `Save-NexusUserConfig.ps1`, `ConvertTo-NexusPsd1.ps1` | Writes settings (e.g. the remembered panel address) into `config.psd1` of the user folder, keeping the rest; a small `.psd1` writer |
 | `Merge-NexusHashtable.ps1` | Puts your local config over the default (a deep merge). Warns about unknown keys, which are usually a typo |
@@ -15,14 +15,14 @@ Small internal functions the rest of the module builds on. None is exported.
 | `Write-NexusLog.ps1` | One line per event, one file per host plus `run.log`. Secrets become `***`, longest first. A write that fails gives a warning, never an error |
 | **The connection and secrets** | |
 | `Get-NexusSession.ps1` | The connection of `Connect-NexusInfra`, or the error `NexusFleet.NotConnected` |
-| `Get-NexusSecretStore.ps1` | Where secrets are kept on this machine (`Secrets.Store`): a DPAPI file on Windows, SecretManagement on Linux and macOS (K19) |
+| `Get-NexusSecretStore.ps1` | Where secrets are kept on this machine (`Secrets.Store`): a DPAPI file on Windows, SecretManagement on Linux and macOS (K20) |
 | `Get-NexusStoredToken.ps1`, `Save-NexusStoredToken.ps1` | The only two functions that read and store secrets, in a file or with SecretManagement, with clear errors when something is missing |
 | `Assert-NexusBrokerUrl.ps1` | Checks the broker URL before any host is touched (scheme, user, password, no `<` `>`), without ever showing it |
 | **Asking the user** | |
 | `Read-NexusAnswer.ps1` | The only caller of `Read-Host`: one question, with a default or hidden for a secret (the seam the tests mock) |
 | `Get-NexusUrlPassword.ps1` | The password inside the broker URL, so the log can hide it on its own too |
 | **Hosts** | |
-| `Save-NexusUserInventory.ps1` | Records hosts that `Add-NexusNode` installed in `inventory.json` of the user folder (K20) |
+| `Save-NexusUserInventory.ps1` | Records hosts that `Add-NexusNode` installed in `inventory.json` of the user folder (K21) |
 | `ConvertTo-NexusHostList.ps1` | Checks host entries and makes `NexusFleet.Host` objects, with every problem named; shared by `Import-NexusInventory` and `Add-NexusNode` |
 | **Talking to hosts** | |
 | `Get-NexusSshParameter.ps1` | The ssh settings of one host (from the inventory and the config), as a splat for `Invoke-NexusHostCommand` |

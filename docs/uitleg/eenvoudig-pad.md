@@ -14,32 +14,33 @@ API-token en onthoudt het adres en het token. Het broker-adres is standaard dat 
 
 | Pad | Inhoud |
 |---|---|
-| `src/public/Connect-NexusInfra.ps1` | Token vragen als er geen is, `-BaseUrl` en `-AllowUnencryptedHttp` onthouden |
+| `src/public/Connect-NexusFleet.ps1` | Token vragen als er geen is, `-BaseUrl` en `-AllowUnencryptedHttp` onthouden. `Connect-NexusInfra` (de korte vorm) geeft zijn parameters gewoon door |
 | `src/utils/Save-NexusUserConfig.ps1`, `ConvertTo-NexusPsd1.ps1` | Een instelling in `config.psd1` van de gebruikersmap schrijven |
 | `src/utils/Get-NexusConfig.ps1` | Een lege `Broker.Host` wordt de host van `Api.BaseUrl` |
 | `src/utils/ConvertTo-NexusHostList.ps1` | De controles van een host, gedeeld door `Import-NexusInventory` en `Add-NexusNode` |
 | `src/public/Add-NexusNode.ps1` | De nieuwe cmdlet |
-| `src/utils/Save-NexusUserInventory.ps1` | Schrijft de nieuwe nodes in `inventory.json` van de gebruikersmap (K20) |
+| `src/utils/Save-NexusUserInventory.ps1` | Schrijft de nieuwe nodes in `inventory.json` van de gebruikersmap (K21) |
 | `src/public/Import-NexusInventory.ps1` | Zonder `-Path`: die `inventory.json` |
 | `tests/public/Connect-NexusInfra.Tests.ps1`, `Add-NexusNode.Tests.ps1`, `tests/utils/Save-NexusUserConfig.Tests.ps1`, `ConvertTo-NexusHostList.Tests.ps1` | De tests |
 
 ## 3. Hoe het werkt
 
-**Het token vragen** (`Connect-NexusInfra`). Zonder `-Token` probeert de cmdlet eerst het bewaarde token. Lukt dat
+**Het token vragen** (`Connect-NexusFleet`, en dus ook `Connect-NexusInfra`). Zonder `-Token` probeert de cmdlet eerst het bewaarde token. Lukt dat
 niet omdat er niets bewaard is, dan vraagt hij het zelf:
 
 ```powershell
 catch {
     $caught = $_
-    if ($caught.FullyQualifiedErrorId -notlike 'NexusFleet.TokenNotStored*' -and ...) {
+    $nothingStored = $caught.FullyQualifiedErrorId -like 'NexusFleet.TokenNotStored*' -or ...
+    if (-not $nothingStored) {
         $PSCmdlet.ThrowTerminatingError($caught)
     }
-    $Token = Read-NexusAnswer -Prompt "API token for $BaseUrl (nxi_..., scopes write and admin)" -AsSecureString
+    $Token = Read-NexusAnswer -Prompt "API token for $BaseUrl" -AsSecureString
 ```
 
 Alleen "niets bewaard" leidt tot de vraag; een andere fout (een kapotte config) wordt gewoon gemeld. Een leeg
 antwoord geeft `NexusFleet.TokenEmpty`. Na een geslaagde verbinding wordt een gevraagd token bewaard. Lukt dat niet
-(Linux zonder SecretManagement), dan blijft de verbinding werken en zegt een waarschuwing dat de volgende sessie
+(geen SecretManagement of geen kluis), dan blijft de verbinding werken en zegt een waarschuwing dat de volgende sessie
 opnieuw vraagt.
 
 **Onthouden.** Pas als de verbinding gelukt is (zo wordt een tikfout in het adres nooit onthouden):
@@ -54,7 +55,7 @@ $settingsPath = Save-NexusUserConfig -Setting $remember
 
 `Save-NexusUserConfig` leest `config.psd1` (als het bestaat), zet de nieuwe waarden erin en schrijft het hele bestand
 opnieuw met `ConvertTo-NexusPsd1`. Die functie roept zichzelf aan voor een geneste tabel (*recursie*) en schrijft
-tekst die `Import-PowerShellDataFile` weer kan lezen. Daarna leest `Connect-NexusInfra` de config opnieuw: wint een
+tekst die `Import-PowerShellDataFile` weer kan lezen. Daarna leest `Connect-NexusFleet` de config opnieuw: wint een
 lokaal bestand met een ander adres, dan volgt een waarschuwing.
 
 **Het broker-adres** (`Get-NexusConfig`), na de controle van alle regels:
@@ -98,7 +99,7 @@ Dat is de gewone installatie, met de gewone preflight en stappen. `-WhatIf` hoef
 - **Geen tweede installatiepad.** `Add-NexusNode` had zijn eigen preflight en stappen kunnen krijgen. Verworpen:
   dan zouden twee wegen uit elkaar groeien. Daarom verhuisden de controles naar `ConvertTo-NexusHostList` (een
   `refactor`-commit zonder gedragswijziging) en roept `Add-NexusNode` gewoon `Install-NexusNode` aan.
-- **Alleen geslaagde hosts onthouden** (K20): een mislukte host zou anders als probleem en als drift blijven terugkomen.
+- **Alleen geslaagde hosts onthouden** (K21): een mislukte host zou anders als probleem en als drift blijven terugkomen.
 
 ## 5. PowerShell-concepten
 
@@ -138,12 +139,12 @@ Add-NexusNode -Address -oProxyCommand=x -User fleet            # NexusFleet.Host
 Add-NexusNode -Address 1.2.3.4, 1.2.3.5 -User fleet -Name a    # -Name kan maar bij één adres
 
 # Tests
-Invoke-Pester -Path ./tests/public/Connect-NexusInfra.Tests.ps1, ./tests/public/Add-NexusNode.Tests.ps1 -Output Detailed
+Invoke-Pester -Path ./tests/public/Connect-NexusInfra.Tests.ps1, ./tests/public/Connect-NexusFleet.Tests.ps1, ./tests/public/Add-NexusNode.Tests.ps1 -Output Detailed
 ```
 
 ## 7. Controlevragen
 
-1. Wanneer vraagt `Connect-NexusInfra` het token zelf, en waarom niet bij elke fout van `Get-NexusStoredToken`?
+1. Wanneer vraagt `Connect-NexusFleet` het token zelf, en waarom niet bij elke fout van `Get-NexusStoredToken`?
 2. Waarom wordt `-BaseUrl` pas onthouden na een geslaagde verbinding?
 3. Waarom schrijft `ConvertTo-NexusPsd1` een `.psd1` en geen JSON?
 4. Hoe zorgt `Add-NexusNode` ervoor dat er geen tweede installatiepad is, en hoe komt `-WhatIf` bij `Install-NexusNode`?

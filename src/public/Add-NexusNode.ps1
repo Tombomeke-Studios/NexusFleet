@@ -20,7 +20,7 @@ function Add-NexusNode {
 
     The name of each node is node-<address> with dots as dashes (node-20-31-4-5), unless -Name is given for a single
     address. A host that was installed successfully is recorded in inventory.json of your NexusFleet user folder
-    (K20), so Import-NexusInventory (without -Path) gives it to Get-NexusFleetStatus, Sync-NexusFleet and
+    (K21), so Import-NexusInventory (without -Path) gives it to Get-NexusFleetStatus, Sync-NexusFleet and
     Remove-NexusNode later. Adding the same host again updates its entry.
 
     -WhatIf shows the plan per host and changes nothing (nothing is recorded either). The agent's secrets come from
@@ -172,7 +172,7 @@ function Add-NexusNode {
     }
     $results = @($list.Hosts | Install-NexusNode @install)
 
-    # Record the hosts that are now nodes, so status, drift and removal know them later (K20).
+    # Record the hosts that are now nodes, so status, drift and removal know them later (K21).
     $installed = @($results | Where-Object { $_.Success -and -not $_.PlanOnly } | ForEach-Object Host)
     if ($installed.Count -gt 0 -and $PSCmdlet.ShouldProcess('your NexusFleet inventory (inventory.json in the user folder)', "Record $($installed -join ', ')")) {
         $inventoryPath = Save-NexusUserInventory -HostInfo @($list.Hosts | Where-Object Name -In $installed)

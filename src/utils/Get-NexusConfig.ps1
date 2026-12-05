@@ -4,7 +4,7 @@ function Get-NexusConfig {
     Reads and validates the NexusInfra-specific configuration.
 
     .DESCRIPTION
-    Reads config/nexusinfra.psd1 and applies, each on top of the one before, when they exist (K18):
+    Reads config/nexusinfra.psd1 and applies, each on top of the one before, when they exist (K19):
 
       1. config/nexusinfra.psd1          the defaults of the module
       2. <user folder>/config.psd1       your own settings, e.g. the panel address Connect-NexusInfra remembers

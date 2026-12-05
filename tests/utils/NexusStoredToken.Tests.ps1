@@ -4,7 +4,7 @@
     Justification = 'Test data: a fake token, never a real secret.')]
 param()
 
-# Get-NexusStoredToken and Save-NexusStoredToken: the only two functions that know where secrets live (K19).
+# Get-NexusStoredToken and Save-NexusStoredToken: the only two functions that know where secrets live (K20).
 BeforeAll {
     foreach ($file in 'Merge-NexusHashtable', 'Get-NexusUserFolder', 'Get-NexusConfig', 'Get-NexusSecretStore', 'Get-NexusStoredToken', 'Save-NexusStoredToken') {
         . (Join-Path -Path $PSScriptRoot -ChildPath "../../src/utils/$file.ps1")

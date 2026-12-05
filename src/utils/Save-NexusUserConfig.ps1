@@ -5,7 +5,7 @@ function Save-NexusUserConfig {
 
     .DESCRIPTION
     How NexusFleet remembers something for later sessions, e.g. the panel address of Connect-NexusInfra -BaseUrl
-    (K18). The file has the same structure as config/nexusinfra.psd1 and is read by Get-NexusConfig between the
+    (K19). The file has the same structure as config/nexusinfra.psd1 and is read by Get-NexusConfig between the
     defaults and the local override. You may edit it by hand too.
 
     Each setting is named 'Section.Key', e.g. 'Api.BaseUrl'. The existing file is read, the given settings are put in

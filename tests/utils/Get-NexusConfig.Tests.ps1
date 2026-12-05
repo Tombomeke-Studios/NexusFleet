@@ -73,7 +73,7 @@ Describe 'Get-NexusConfig' {
         }
     }
 
-    Context 'your user settings (config.psd1 in the user folder, K18)' {
+    Context 'your user settings (config.psd1 in the user folder, K19)' {
         BeforeEach {
             $userFolder = (New-Item -Path (Join-Path -Path $TestDrive -ChildPath 'user-folder') -ItemType Directory -Force).FullName
             $userConfig = Join-Path -Path $userFolder -ChildPath 'config.psd1'

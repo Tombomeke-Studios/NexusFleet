@@ -79,15 +79,17 @@ VM as a node in at most three commands, without writing a file or opening NexusI
 a group starts. One group = one branch, in this order.
 
 ### `feature/config-and-secrets`
-- [x] Decide (K-keuze) where config, inventory, logs and secrets live outside the repository clone (#189) — K18: the user folder
-- [x] Store secrets without SecretManagement (DPAPI on Windows; a deliberate choice for Linux/macOS); SecretManagement stays optional (#190) — K19
+- [x] Decide (K-keuze) where config, inventory, logs and secrets live outside the repository clone (#189) — K19: the user folder
+- [ ] **[Tom]** Confirm K19 (the per-user folder), a proposal in `docs/ontwerpkeuzes.md`
+- [ ] Store secrets without SecretManagement (DPAPI on Windows; a deliberate choice for Linux/macOS); SecretManagement stays optional (#190) — K20 is a proposal: `Secrets.Store` Auto/File are built, but the default stays SecretManagement until Tom decides
+- [ ] **[Tom]** Decide K20 (secrets without a vault: DPAPI on Windows, and the choice for Linux/macOS) in `docs/ontwerpkeuzes.md`
 - [x] Validate the broker URL before anything runs on a host (scheme, user, password, no `<` `>`, host matches `Broker.Host`) (#191)
 - [x] `Set-NexusAgentSecret`: asks user, password and `INTERNAL_API_TOKEN` separately and builds the broker URL itself (#192)
 
 ### `feature/simple-path`
 - [x] `Connect-NexusInfra -BaseUrl` remembers the panel address (and `-AllowUnencryptedHttp` for a lab) for later sessions and prompts for the token itself (#196)
 - [x] The broker host defaults to the panel's host (#197)
-- [x] `Add-NexusNode -Address`: one or a few hosts without an inventory file, through the same preflight and steps (#198) — K20: recorded in the user inventory
+- [x] `Add-NexusNode -Address`: one or a few hosts without an inventory file, through the same preflight and steps (#198) — K21: recorded in the user inventory
 
 ### `feature/enrollment` — with NexusInfra (CLAUDE.md 2d)
 - [ ] Design agent enrollment: `docs/agent-enrollment.md` and a K-keuze (per-node credentials vs. the shared ones)
@@ -109,7 +111,7 @@ a group starts. One group = one branch, in this order.
 - [ ] Progress per step per host, and a log line when a step starts
 - [ ] A time-out per host for the whole installation
 - [ ] A log line while waiting for the apt lock (unattended-upgrades)
-- [ ] `Get-NexusFleetConfig` / `Set-NexusFleetConfig` and inventory cmdlets (e.g. remove a host from the user inventory, K20)
+- [ ] `Get-NexusFleetConfig` / `Set-NexusFleetConfig` and inventory cmdlets (e.g. remove a host from the user inventory, K21)
 - [ ] NexusInfra: the installer completes an existing `.env` (broker bind, broker user)
 
 ## Phase 5 — Extras (only after `v1.0.0`, in this order)
@@ -132,9 +134,11 @@ Design: K15 in `docs/ontwerpkeuzes.md` and [docs/connectors.md](docs/connectors.
 Portainer connector, nothing changes for NexusInfra: existing tests and the CI demo stay green unchanged.
 - [x] Inventory of what is NexusInfra-specific and the connector contract: K15, `docs/connectors.md` (#175)
 - [x] Connector registry (`Register-NexusConnector`, `Get-NexusConnector`), config key `Platform`, steps with `-Connector`; the NexusInfra steps move to `src/connectors/NexusInfra/` (#176)
-- [ ] Platform operations `GetNodes` and `RemoveNode` (`NexusFleet.PlatformNode`); status, drift, removal and `VerifyHealthy` use them (#177)
-- [ ] `Connect-NexusFleet -Platform` with `Connect-NexusInfra` as its short form; `GetServers` and `InvokeServerAction` for the server cmdlets (#178)
-- [ ] The Broker and AgentLink preflight checks come from the NexusInfra connector (`GetHostChecks`) (#179)
+- [x] Platform operations `GetNodes` and `RemoveNode` (`NexusFleet.PlatformNode`); status, drift and removal use them. `VerifyHealthy`, `RegisterNode` and `AgentReachable` are NexusInfra's own steps and keep calling its API directly (#177)
+- [ ] **[Tom]** Confirm K17 (what a `NexusFleet.PlatformNode` carries, and that the connector adds its own problems), a proposal in `docs/ontwerpkeuzes.md`
+- [x] `Connect-NexusFleet -Platform` with `Connect-NexusInfra` as its short form; `GetServers` and `InvokeServerAction` for the server cmdlets (#178)
+- [ ] **[Tom]** Confirm K18 (`-Platform` must be the config's platform, `NexusFleet.PlatformMismatch`), a proposal in `docs/ontwerpkeuzes.md`
+- [x] The Broker and AgentLink preflight checks come from the NexusInfra connector (`GetHostChecks`) (#179)
 - [ ] Portainer connector: operations, steps (agent container, register environment, verify up), tests, a lab for the integration test (#180)
 - [ ] A test that no cmdlet prompts when every parameter is given, so other tools can call NexusFleet (#181)
 - [ ] `docs/connectors.md` complete with both connectors, and `docs/uitleg/connectoren.md` (#182)

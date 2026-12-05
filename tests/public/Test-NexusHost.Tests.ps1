@@ -7,6 +7,7 @@ param()
 BeforeAll {
     $module = Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../NexusFleet.psd1') -Force -PassThru
     $config = @{
+        Platform  = 'NexusInfra'
         Broker    = @{ Host = 'broker.example.com'; Port = 5672 }
         Ssh       = @{ ConnectTimeoutSeconds = 5; KnownHostsFile = '' }
         Preflight = @{ MinDiskFreeMB = 2048; SupportedOs = @('ubuntu'); ThrottleLimit = 10 }

@@ -5,7 +5,7 @@ function Save-NexusStoredToken {
 
     .DESCRIPTION
     One of the two functions that know where secrets live (the other is Get-NexusStoredToken). Get-NexusSecretStore
-    says where (config Secrets.Store, K19):
+    says where (config Secrets.Store, K20):
 
       File              <user folder>/secrets/<name>.clixml, written with Export-Clixml. On Windows the SecureString
                         in it is encrypted with DPAPI: only your Windows account on this computer can read it back.

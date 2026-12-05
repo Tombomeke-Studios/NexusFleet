@@ -1,7 +1,7 @@
 function Save-NexusUserInventory {
     <#
     .SYNOPSIS
-    Records hosts in inventory.json of the user folder, so later runs (status, drift, removal) know them (K20).
+    Records hosts in inventory.json of the user folder, so later runs (status, drift, removal) know them (K21).
 
     .DESCRIPTION
     Add-NexusNode installs hosts that are in no inventory file. To let Get-NexusFleetStatus, Sync-NexusFleet and

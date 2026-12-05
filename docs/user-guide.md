@@ -7,6 +7,7 @@ reference is in its help: `Get-Help <cmdlet> -Full`, and the overview is in `Get
 - [Before you start](#before-you-start)
 - [Install the module](#install-the-module)
 - [Connect-NexusInfra](#connect-nexusinfra)
+- [Connect-NexusFleet](#connect-nexusfleet)
 - [Import-NexusInventory](#import-nexusinventory)
 - [Test-NexusHost](#test-nexushost)
 - [Install-NexusNode](#install-nexusnode)
@@ -115,15 +116,17 @@ is `admin` or `owner`, and that the token has the `admin` scope.
 
 The first time, give the panel's address. Connect-NexusInfra asks for the API token itself (hidden: never type it as
 the prompt of `Read-Host`), and after a successful connection it remembers the address in your
-[user folder](configuration.md#your-user-folder) and stores the token:
+[user folder](configuration.md#your-user-folder) and stores the token (with SecretManagement, when it and a vault
+are there; otherwise the next session asks again):
 
 ```powershell
 Connect-NexusInfra -BaseUrl https://panel.example.com
 ```
 
 ```text
-API token for https://panel.example.com (nxi_..., scopes write and admin): ********
+API token for https://panel.example.com: ********
 
+Platform     : NexusInfra
 BaseUrl      : https://panel.example.com
 User         : admin@example.com
 PlatformRole : owner
@@ -152,9 +155,9 @@ Set-NexusAgentSecret
 ```
 
 ```text
-BrokerHost BrokerPort BrokerUser Store Saved
----------- ---------- ---------- ----- -----
-10.0.0.2         5672 nexusinfra File   True
+BrokerHost BrokerPort BrokerUser Store            Saved
+---------- ---------- ---------- -----            -----
+10.0.0.2         5672 nexusinfra SecretManagement  True
 ```
 
 With all three parameters it asks nothing (for scripts):
@@ -164,9 +167,25 @@ Set-NexusAgentSecret -BrokerUser nexusinfra -BrokerPassword $brokerPassword -Int
 ```
 
 Where the secrets go depends on `Secrets.Store` ([configuration.md](configuration.md#secrets-where-secrets-are-kept)):
-on Windows a file in your user folder that only your Windows account can decrypt, on Linux and macOS SecretManagement.
+by default SecretManagement (a vault); with `File` on Windows a file in your user folder that only your Windows account
+can decrypt.
 `Install-NexusNode` reads them from there. The broker URL is checked before any host is touched: no `<` or `>` of an
 example, a user and a password, `amqp://` or `amqps://` (`NexusFleet.BrokerUrlInvalid` otherwise).
+
+## Connect-NexusFleet
+
+The general form of `Connect-NexusInfra`, for any platform NexusFleet has a connector for
+([connectors.md](connectors.md)). `Connect-NexusInfra` is exactly `Connect-NexusFleet -Platform NexusInfra`.
+
+```powershell
+Connect-NexusFleet -Platform NexusInfra -BaseUrl https://panel.example.com
+```
+
+The platform's own check of the token runs (for NexusInfra the one above), and the connection remembers the
+platform. `-Platform` must be the platform the config chooses (the key `Platform`), because every cmdlet after it
+uses that platform's connector: another one stops with `NexusFleet.PlatformMismatch`. Without `-Platform`, the
+config's platform is used. It asks for the token, remembers the address and takes `-AllowUnencryptedHttp` exactly
+like `Connect-NexusInfra` above.
 
 ## Add-NexusNode
 

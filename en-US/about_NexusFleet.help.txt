@@ -70,7 +70,8 @@ THE WORKFLOW
            $hosts | Sync-NexusFleet
 
 THE CMDLETS
-    Connect-NexusInfra       Connects to a panel and checks the token's rights.
+    Connect-NexusFleet       Connects to the platform of the config (-Platform).
+    Connect-NexusInfra       Short form: Connect-NexusFleet -Platform NexusInfra.
     Import-NexusInventory    Reads and checks the inventory of hosts.
     Test-NexusHost           Checks in parallel whether hosts are ready.
     Install-NexusNode        Turns hosts into healthy nodes, with rollback.
@@ -140,6 +141,7 @@ TROUBLESHOOTING
     guide (docs/troubleshooting.md) lists the common problems and fixes.
 
 SEE ALSO
+    Connect-NexusFleet
     Connect-NexusInfra
     Import-NexusInventory
     Test-NexusHost

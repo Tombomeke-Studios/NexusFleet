@@ -455,9 +455,61 @@ Format per keuze:
   NexusInfra niet verandert: de bestaande tests en de CI-demo moeten ongewijzigd groen blijven. Het ontwerp in het
   Engels, en hoe je een connector schrijft: [connectors.md](connectors.md).
 
+### K17 — Wat een platform over een node zegt: `NexusFleet.PlatformNode` (#177)
+
+- **Vraag:** status, drift en verwijderen lazen de velden van NexusInfra zelf (`id`, `health`, `lastHeartbeat`,
+  `connection`, `linked`, `maintenance`, `cpuPercent`, ...). Achter een connector mag de motor die namen niet meer
+  kennen. Maar `ConvertTo-NexusNodeStatus` heeft controles die alleen bij NexusInfra bestaan (de agent link, het
+  verschil tussen `reach` in de inventaris en `connection` in NexusInfra) en toont velden die NexusInfra geeft
+  (onderhoud, CPU, RAM). Waar komen die?
+- **Opties:**
+  1. `PlatformNode` heeft alleen `Id`, `Name`, `Location`, `Health`, `LastSeen` en `Raw`; de status leest de rest uit
+     `Raw` (de velden van NexusInfra);
+  2. elke connector maakt zelf het hele statusobject;
+  3. `PlatformNode` krijgt ook de velden die meer platformen kunnen hebben (`Maintenance`, `Connection`, `Linked`,
+     `AgentUrl`, `CpuPercent`, `RamUsedMb`, `RamTotalMb`, `$null` als het platform ze niet heeft) en een lijst
+     `Problem`: wat alleen het platform zelf kan zien, al in gewone woorden.
+- **Keuze (voorstel van Claude Code, door Tom te bevestigen):** optie 3.
+  - De `GetNodes` van NexusInfra zet elk record om: id = `Id` = `Name` (de naam in de inventaris), een hartslag van
+    1970 = nooit (`LastSeen` `$null`), geen `connection` = `direct`, en een outbound node waarvan de link niet op is
+    krijgt het probleem "its agent link is down" in `Problem`.
+  - `ConvertTo-NexusNodeStatus` leest alleen de velden van `PlatformNode`. Het voegt de algemene problemen toe (niet
+    geregistreerd, niet healthy, `reach` tegen `Connection`, de host, de agent-container) aan de `Problem` van de
+    connector. Het krijgt de naam van het platform (`-Platform`), zodat de zinnen kloppen ("not registered in
+    Portainer"); voor NexusInfra blijven ze letterlijk dezelfde.
+  - Het statusobject (`NexusFleet.NodeStatus`) houdt dezelfde eigenschappen, in dezelfde volgorde: de tabelweergave,
+    de CSV-export en wie de uitvoer al gebruikt, merken niets.
+- **Verworpen:** optie 1: dan leest de motor nog steeds de veldnamen van NexusInfra, alleen via een omweg, en een
+  tweede platform moet zijn velden onder die namen in `Raw` zetten. Optie 2: elke connector zou dezelfde logica
+  (inventaris, host, agent-container) opnieuw schrijven, en het statusobject zou per platform verschillen.
+- **Gevolg:** `PlatformNode` is groter dan in het eerste ontwerp (K15), maar elk veld zegt iets dat ook bij een ander
+  platform kan bestaan; wat een platform niet heeft, is `$null`. `RemoveNode` meldt een weigering met de fout-id
+  `NexusFleet.NodeInUse`; `Remove-NexusNode` laat de host dan ongemoeid, zoals vroeger bij een `409`. De stappen van
+  NexusInfra (`RegisterNode`, `VerifyHealthy`, `AgentReachable`) blijven de API van NexusInfra zelf aanroepen: ze
+  zitten in de connector, dus daar mag dat.
+
+### K18 — `Connect-NexusFleet -Platform` moet het platform van de config zijn (#178)
+
+- **Vraag:** `Connect-NexusFleet` krijgt `-Platform`. Maar elke cmdlet daarna (`Install-NexusNode`,
+  `Get-NexusFleetStatus`, ...) kiest zijn connector uit de config (`Platform`). Wat als die twee verschillen?
+- **Opties:**
+  1. de sessie bepaalt het platform: elke cmdlet leest het platform uit de sessie in plaats van uit de config;
+  2. `-Platform` moet gelijk zijn aan `Platform` in de config; anders stopt `Connect-NexusFleet` met
+     `NexusFleet.PlatformMismatch`, nog voor er iets verstuurd is. Zonder `-Platform` geldt de config.
+- **Keuze (voorstel van Claude Code, door Tom te bevestigen):** optie 2. De config blijft de enige plek die het
+  platform kiest, zoals voor elke andere waarde. De sessie onthoudt het platform wel (`Platform`), zodat je ziet waarmee
+  je verbonden bent. `Connect-NexusInfra` blijft bestaan als verkorte vorm (`Connect-NexusFleet -Platform NexusInfra`,
+  met dezelfde parameters), zodat geen script of document breekt.
+- **Verworpen:** optie 1: dan zouden sessie en config elk een deel van de keuze maken (de stappen komen uit de config,
+  de verbinding uit de sessie), en moet elke cmdlet het platform uit twee plaatsen halen. Een verschil tussen de twee
+  zou pas halverwege een installatie opvallen.
+- **Gevolg:** van platform wisselen is: `Platform` in `config/nexusinfra.local.psd1` aanpassen, en dan
+  `Connect-NexusFleet`. Wie de config achteraf verandert zonder opnieuw te verbinden, krijgt de fouten van het nieuwe
+  platform met de sessie van het oude; dat wordt niet apart gecontroleerd.
+
 ## Keuzes na de eerste demo op de lab-VM's (fase 4f)
 
-### K18 — Waar config, inventaris, logs en geheimen staan (#189)
+### K19 — Waar config, inventaris, logs en geheimen staan (#189)
 
 - **Vraag:** de eigen bestanden van de gebruiker (`config/nexusinfra.local.psd1`, `config/inventory.json`, `logs/`)
   staan vandaag in de clone van de repository. Zodra NexusFleet uit de PowerShell Gallery komt, is er geen clone:
@@ -475,15 +527,15 @@ Format per keuze:
     (`NEXUSFLEET_CONFIG`, het node-lab) wint van alles.
   - **Logs:** `Log.Directory = ''` betekent nu `logs/` in de gebruikersmap, niet meer in de map waar je het commando
     start. Een eigen pad blijft mogelijk. CI haalt de logs daar op (`collect-lab-logs`).
-  - **Geheimen:** `secrets/` in dezelfde map, zie K19.
-  - **Inventaris:** `inventory.json` in dezelfde map, voor hosts die `Add-NexusNode` toevoegt (K20).
+  - **Geheimen:** `secrets/` in dezelfde map, zie K20.
+  - **Inventaris:** `inventory.json` in dezelfde map, voor hosts die `Add-NexusNode` toevoegt (K21).
 - **Verworpen:** optie 1 en 2, om de redenen hierboven. Ook verworpen: de gebruikersmap boven het lokale bestand
   laten winnen. Dan zou een adres dat `Connect-NexusInfra` onthoudt stil een bestand overschrijven dat Tom zelf
   schreef.
 - **Gevolg:** wie vroeger `logs/` in de repository opende, vindt ze nu in de gebruikersmap. Een bestand in de
   repository dat een waarde zet, wint van wat `Connect-NexusInfra` onthoudt; `Connect-NexusInfra` zegt dat dan.
 
-### K19 — Geheimen bewaren zonder kluis (#190)
+### K20 — Geheimen bewaren zonder kluis (#190)
 
 - **Vraag:** bij de demo van 4 december waren voor het bewaren van drie geheimen twee extra modules, een kluis en
   een kluiswachtwoord nodig dat elke sessie terugkwam (F5). Kan het eenvoudiger, zonder een geheim ooit als leesbare
@@ -496,18 +548,20 @@ Format per keuze:
   versleuteling met een sleutel in een ander bestand (dan ligt de sleutel naast het slot) · (c) daar
   SecretManagement gebruiken als het er is, en anders weigeren te bewaren: de gebruiker geeft het geheim dan per run
   mee, of `Connect-NexusInfra` vraagt het token opnieuw.
-- **Keuze (voorstel van Claude Code, door Tom te bevestigen):** een nieuwe sleutel `Secrets.Store` met standaard
-  `Auto`: op Windows een bestand per geheim in `secrets/` van de gebruikersmap (DPAPI), op Linux en macOS optie (c).
+- **Nog niet beslist (Tom kiest).** Wat er nu staat: de standaard blijft `SecretManagement`, zoals vroeger, dus
+  niets verandert zolang Tom niet kiest. Het voorstel van Claude Code is gebouwd als keuze die je zelf aanzet:
+  een nieuwe sleutel `Secrets.Store` met de waarde `Auto`: op Windows een bestand per geheim in `secrets/` van de gebruikersmap (DPAPI), op Linux en macOS optie (c).
   `File` en `SecretManagement` kiezen het zelf; `File` op Linux of macOS wordt geweigerd
   (`NexusFleet.SecretFileUnsupported`). Op Windows wordt een geheim dat vroeger met SecretManagement bewaard werd nog
   altijd gevonden als er geen bestand is, zodat niets van vroeger breekt. Alleen `Get-NexusStoredToken` en
   `Save-NexusStoredToken` weten waar een geheim staat (via `Get-NexusSecretStore`).
 - **Verworpen:** (a), omdat "600 en een waarschuwing" nog altijd een leesbaar geheim op schijf is, in back-ups en
   op elke schijf zonder versleuteling; (b), omdat het alleen het probleem verplaatst en moeilijk uit te leggen is.
-- **Gevolg:** de doelgebruiker (Windows) heeft geen extra module en geen kluiswachtwoord meer nodig. Wie op Linux of
+- **Gevolg als Tom het voorstel kiest** (de standaard wordt dan `Auto`): de doelgebruiker (Windows) heeft geen extra
+  module en geen kluiswachtwoord meer nodig. Wie op Linux of
   macOS werkt, kiest bewust voor een kluis of voor geheimen per run.
 
-### K20 — `Add-NexusNode` schrijft de hosts in de inventaris van de gebruiker (#198)
+### K21 — `Add-NexusNode` schrijft de hosts in de inventaris van de gebruiker (#198)
 
 - **Vraag:** `Add-NexusNode -Address` installeert hosts zonder inventarisbestand (F3). Maar `Get-NexusFleetStatus`,
   `Sync-NexusFleet` en `Remove-NexusNode` werken met hosts uit een inventaris. Moet `Add-NexusNode` de hosts ergens
@@ -516,7 +570,7 @@ Format per keuze:
   vóór de installatie · (3) alleen de hosts bewaren die na de installatie een gezonde node zijn.
 - **Keuze (voorstel van Claude Code, door Tom te bevestigen):** optie 3. Na een geslaagde installatie (niet bij
   `-WhatIf`, niet bij een mislukte host) schrijft `Save-NexusUserInventory` de host in `inventory.json` in de
-  gebruikersmap (K18), in hetzelfde formaat als elke inventaris. Een host met dezelfde naam, of hetzelfde adres en
+  gebruikersmap (K19), in hetzelfde formaat als elke inventaris. Een host met dezelfde naam, of hetzelfde adres en
   dezelfde poort, wordt vervangen in plaats van verdubbeld. `Import-NexusInventory` zonder `-Path` leest dat bestand,
   dus `Import-NexusInventory | Get-NexusFleetStatus` werkt meteen. `Add-NexusNode` vraagt daarvoor `ShouldProcess`.
 - **Verworpen:** optie 1, omdat de doelgebruiker dan na de eerste stap toch een JSON-bestand moet schrijven, precies

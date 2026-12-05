@@ -5,7 +5,7 @@ The first connector (K15). Its config sections: `Api`, `Agent`, `Broker`, `Healt
 
 | Order | File | Ensures | Rollback |
 |---|---|---|---|
-| — | `Connector.ps1` | Registers the connector `NexusInfra` and names its config sections | — |
+| — | `Connector.ps1` | Registers the connector `NexusInfra`, names its config sections, and holds its platform operations: `GetHostChecks` (the preflight checks Broker and, for `reach: outbound`, AgentLink), `Connect` (the token check of `Connect-NexusFleet`: `GET /me`, `GET /users`, `GET /config`), `GetServers` (`GET /deployments`, page after page), `InvokeServerAction` (`POST /deployments/bulk` in batches), `GetNodes` (`GET /nodes` as `NexusFleet.PlatformNode` objects) and `RemoveNode` (`DELETE /nodes/<id>`; a `409` is `NexusFleet.NodeInUse`) | — |
 | 20 | `RegisterNode.ps1` | NexusInfra has a node record with the host's name, location and agent URL (`POST /nodes`) | deletes the record, but only when this run created it |
 | 30 | `AgentContainer.ps1` | The agent runs with every setting, including the three that fail silently (restart policy, port, backups volume). Its secrets go to `/etc/nexusinfra/agent.env` (mode 600) over stdin | removes the container and the env file; never the backups volume |
 | 40 | `VerifyHealthy.ps1` | NexusInfra reports the node healthy. After a new agent started, it first waits until the old agent's last heartbeat no longer counts | nothing to undo |

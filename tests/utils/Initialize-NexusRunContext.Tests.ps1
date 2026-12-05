@@ -34,7 +34,7 @@ Describe 'Initialize-NexusRunContext' {
         $first.RunId | Should -Not -Be $second.RunId
     }
 
-    It 'uses logs/ in the user folder when the log root is empty or not given (the default of Log.Directory, K18)' {
+    It 'uses logs/ in the user folder when the log root is empty or not given (the default of Log.Directory, K19)' {
         $savedHome = $env:NEXUSFLEET_HOME
         $env:NEXUSFLEET_HOME = Join-Path -Path $TestDrive -ChildPath 'user-folder'
         try {

@@ -5,11 +5,11 @@ function Get-NexusStoredToken {
 
     .DESCRIPTION
     One of the two functions that know where secrets live (the other is Save-NexusStoredToken). Get-NexusSecretStore
-    says where to look (config Secrets.Store, K19):
+    says where to look (config Secrets.Store, K20):
 
       File              <user folder>/secrets/<name>.clixml, read with Import-Clixml (Windows: DPAPI-encrypted).
                         When there is no such file, a secret stored earlier with SecretManagement is still found,
-                        so secrets stored before K19 keep working.
+                        so secrets stored before K20 keep working.
       SecretManagement  Get-Secret from the default vault.
 
     Gives a clear error, with how to store the secret, when nothing is stored or SecretManagement is missing.

@@ -12,10 +12,11 @@ Plus:
 
 | File | What it proves |
 |---|---|
+| `Connect-NexusFleet.Tests.ps1` | The platform from `-Platform` or the config, `NexusFleet.PlatformMismatch`, a platform without `Connect`, and `Connect-NexusInfra` as the short form |
 | `Connect-NexusInfra.LocalHttp.Tests.ps1` | The connection against a real local HTTP server, which a mock of `Invoke-RestMethod` cannot replace |
 | `Import-NexusInventory.Tests.ps1` | Every field rule of the inventory, defaults, duplicates, and every problem reported at once |
 | `Install-NexusNode.Outbound.Integration.Tests.ps1` | The outbound host of the node lab (`reach: outbound`). With a control plane that has the agent link: a healthy node with no open port, controlled over the link, and a second run that changes nothing. Without it (0.4.0): `Test-NexusHost` refuses the host on `AgentLink`. Which part runs is decided when Pester discovers the tests, so it never skips while the lab runs |
-| `Get-NexusServer.Tests.ps1` | Every page is read, the filters reach NexusInfra escaped, and nothing but GET is sent |
+| `Get-NexusServer.Tests.ps1` | Every page is read, the filters reach NexusInfra escaped, nothing but GET is sent, and a platform without servers gives `NexusFleet.OperationNotSupported` |
 | `Invoke-NexusFleetAction.Tests.ps1` | Batches of at most 100, a result per server, a failed batch that does not stop the next, and `-WhatIf` sending nothing |
 | `Remove-NexusNode.Integration.Tests.ps1` | Removal in the node lab: the plan, the nodes gone and staying gone, a second run that changes nothing, one failing host; plus `Get-NexusServer` and `Invoke-NexusFleetAction` against a real NexusInfra |
 | `Sync-NexusFleet.Tests.ps1` | Drift against the fake fleet: a changed label, a missing agent, an unmanaged node, a host that cannot be compared; `-WhatIf` changes nothing and the repair touches only what drifted |
