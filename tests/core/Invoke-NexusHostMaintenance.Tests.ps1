@@ -1,0 +1,231 @@
+# Invoke-NexusHostMaintenance against a small fake panel: the order of drain, stop, upgrade, undrain and start, and
+# what is left behind when one of them fails. Install-NexusNode is mocked: the upgrade itself is the installation,
+# which has its own tests.
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '',
+    Justification = 'Pester: variables set in BeforeAll/BeforeEach are used in It blocks and mocks; the analyzer does not look across script blocks.')]
+param()
+
+BeforeAll {
+    $module = Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../NexusFleet.psd1') -Force -PassThru
+    . (Join-Path -Path $PSScriptRoot -ChildPath 'FakeFleet.ps1')
+    $config = & $module { Get-NexusConfig }
+    $session = Get-FakeSession
+    $hostInfo = Get-FakeHostInfo -Name 'node-web01' -Address '10.0.0.5'
+
+    $maintain = {
+        param([string]$Servers = 'Keep', [switch]$PlanOnly, [hashtable]$InstallParameter = @{})
+        & $module {
+            param($HostInfo, $Config, $Session, $Servers, $PlanOnly, $InstallParameter)
+            Invoke-NexusHostMaintenance -HostInfo $HostInfo -Config $Config -Session $Session -Servers $Servers `
+                -PlanOnly:$PlanOnly -InstallParameter $InstallParameter
+        } $hostInfo $config $session $Servers $PlanOnly $InstallParameter
+    }
+}
+
+AfterAll {
+    Remove-Module -Name NexusFleet -Force -ErrorAction SilentlyContinue
+}
+
+Describe 'Invoke-NexusHostMaintenance' {
+    BeforeEach {
+        # The panel: one healthy node with two running servers and one stopped one. Calls lists every change, in order.
+        $panel = @{
+            Nodes       = @{ 'node-web01' = @{ id = 'node-web01'; health = 'healthy'; maintenance = $false } }
+            Servers     = @(
+                [pscustomobject]@{ Id = 'srv-1'; Name = 'survival'; Status = 'running'; Node = 'node-web01' }
+                [pscustomobject]@{ Id = 'srv-2'; Name = 'creative'; Status = 'running'; Node = 'node-web01' }
+                [pscustomobject]@{ Id = 'srv-3'; Name = 'old'; Status = 'stopped'; Node = 'node-web01' }
+            )
+            Calls       = [System.Collections.Generic.List[string]]::new()
+            # Set by a test: what fails, and servers that never report stopped.
+            InstallFail = $false
+            StartFail   = $false
+            PatchFail   = $null
+            Stuck       = $false
+        }
+        Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith {
+            if ($Method -eq 'GET' -and $Path -eq '/nodes') {
+                return @($panel.Nodes.Values | ForEach-Object { [pscustomobject]$_ })
+            }
+            if ($Method -eq 'PATCH' -and $Path -match '^/nodes/([^/]+)/maintenance$') {
+                $panel.Calls.Add("maintenance $($Body.maintenance)")
+                if ($panel.PatchFail -eq $Body.maintenance) {
+                    throw [System.InvalidOperationException]::new('NexusInfra is unreachable')
+                }
+                $panel.Nodes[$Matches[1]].maintenance = $Body.maintenance
+                return
+            }
+            throw "the fake panel does not know: $Method $Path"
+        }
+        Mock -ModuleName NexusFleet -CommandName Get-NexusServer -MockWith {
+            @($panel.Servers | Where-Object Node -EQ $Node)
+        }
+        Mock -ModuleName NexusFleet -CommandName Invoke-NexusFleetAction -MockWith {
+            $panel.Calls.Add("$Action $($Id -join ',')")
+            foreach ($serverId in $Id) {
+                $server = $panel.Servers | Where-Object Id -EQ $serverId
+                $ok = -not ($Action -eq 'start' -and $panel.StartFail)
+                if ($ok -and -not $panel.Stuck) {
+                    $server.Status = if ($Action -eq 'stop') { 'stopped' } else { 'running' }
+                }
+                [pscustomobject]@{ Id = $serverId; Action = $Action; Success = $ok; Error = $(if (-not $ok) { 'node offline' }) }
+            }
+        }
+        Mock -ModuleName NexusFleet -CommandName Install-NexusNode -MockWith {
+            $panel.Calls.Add('install')
+            [pscustomobject]@{
+                PSTypeName = 'NexusFleet.InstallResult'; Host = $InputObject[0].Name; Success = -not $panel.InstallFail
+                Step = $(if ($panel.InstallFail) { 'VerifyHealthy' }); Error = $(if ($panel.InstallFail) { 'did not become healthy within 60 s' })
+            }
+        }
+        Mock -ModuleName NexusFleet -CommandName Start-Sleep -MockWith { }
+    }
+
+    Context 'servers kept running (Keep)' {
+        It 'drains, upgrades with a forced installation, and undrains' {
+            $result = & $maintain
+
+            $result.PSObject.TypeNames | Should -Contain 'NexusFleet.MaintenanceResult'
+            $result.Success | Should -BeTrue
+            $result.Outcome | Should -Be 'Upgraded'
+            $result.Step | Should -BeNullOrEmpty
+            $result.Install.Success | Should -BeTrue
+            $panel.Calls | Should -Be @('maintenance True', 'install', 'maintenance False')
+            $panel.Nodes['node-web01'].maintenance | Should -BeFalse
+        }
+
+        It 'never stops a server' {
+            $null = & $maintain
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusFleetAction -Times 0 -Exactly
+            @($panel.Servers | Where-Object Status -EQ 'running').Count | Should -Be 2
+        }
+
+        It 'upgrades one host, forced, and passes the secrets on' {
+            $secrets = Get-FakeSecretSet
+            $null = & $maintain -InstallParameter $secrets
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Install-NexusNode -Times 1 -Exactly -ParameterFilter {
+                $Force -and $ThrottleLimit -eq 1 -and @($InputObject).Count -eq 1 -and
+                $InputObject[0].Name -eq 'node-web01' -and $RabbitMqUrl -and $InternalApiToken
+            }
+        }
+    }
+
+    Context 'servers stopped (Stop)' {
+        It 'stops only the running servers before the upgrade and starts them after the undrain' {
+            $result = & $maintain -Servers Stop
+
+            $result.Success | Should -BeTrue
+            $result.Servers | Should -Be @('srv-1', 'srv-2')
+            $result.Detail | Should -Match '2 server\(s\) stopped and started again'
+            $panel.Calls | Should -Be @('maintenance True', 'stop srv-1,srv-2', 'install', 'maintenance False', 'start srv-1,srv-2')
+            ($panel.Servers | Where-Object Id -EQ 'srv-3').Status | Should -Be 'stopped'
+        }
+
+        It 'does not upgrade when the servers do not stop in time, and leaves them listed' {
+            $panel.Stuck = $true
+
+            $result = & $maintain -Servers Stop
+
+            $result.Success | Should -BeFalse
+            $result.Outcome | Should -Be 'Failed'
+            $result.Step | Should -Be 'StopServers'
+            $result.Error | Should -Match 'did not stop within 120 s'
+            $result.Error | Should -Match 'still stopped: srv-1, srv-2'
+            $panel.Calls | Should -Not -Contain 'install'
+            $panel.Calls[-1] | Should -Be 'maintenance False'
+        }
+
+        It 'reports servers that did not start again after a good upgrade' {
+            $panel.StartFail = $true
+
+            $result = & $maintain -Servers Stop
+
+            $result.Success | Should -BeFalse
+            $result.Step | Should -Be 'StartServers'
+            $result.Error | Should -Match 'agent was upgraded, but server\(s\) did not start: srv-1 \(node offline\)'
+            $panel.Nodes['node-web01'].maintenance | Should -BeFalse
+        }
+    }
+
+    Context 'a failed upgrade' {
+        It 'names the installation step, takes the node out of maintenance, and keeps stopped servers stopped' {
+            $panel.InstallFail = $true
+
+            $result = & $maintain -Servers Stop
+
+            $result.Success | Should -BeFalse
+            $result.Step | Should -Be 'Upgrade (VerifyHealthy)'
+            $result.Error | Should -Match 'the agent upgrade failed: did not become healthy'
+            $result.Error | Should -Match 'still stopped: srv-1, srv-2'
+            $panel.Calls | Should -Be @('maintenance True', 'stop srv-1,srv-2', 'install', 'maintenance False')
+        }
+
+        It 'says so when the node cannot be taken out of maintenance again' {
+            $panel.InstallFail = $true
+            $panel.PatchFail = $false
+
+            $result = & $maintain
+
+            $result.Success | Should -BeFalse
+            $result.Error | Should -Match 'still in maintenance: take it out in the panel'
+        }
+
+        It 'changes nothing when the node cannot be drained' {
+            $panel.PatchFail = $true
+
+            $result = & $maintain -Servers Stop
+
+            $result.Success | Should -BeFalse
+            $result.Step | Should -Be 'Drain'
+            $panel.Calls | Should -Be @('maintenance True')
+        }
+    }
+
+    Context 'nodes it leaves alone' {
+        It 'skips a node that was already in maintenance' {
+            $panel.Nodes['node-web01'].maintenance = $true
+
+            $result = & $maintain -Servers Stop
+
+            $result.Success | Should -BeTrue
+            $result.Outcome | Should -Be 'Skipped'
+            $result.Detail | Should -Match 'already in maintenance'
+            $panel.Calls | Should -BeNullOrEmpty
+            $panel.Nodes['node-web01'].maintenance | Should -BeTrue
+        }
+
+        It 'fails for a host that is not a node yet' {
+            $panel.Nodes.Clear()
+
+            $result = & $maintain
+
+            $result.Success | Should -BeFalse
+            $result.Step | Should -Be 'Node'
+            $result.Error | Should -Match 'not a node in NexusInfra.*Install-NexusNode'
+            $panel.Calls | Should -BeNullOrEmpty
+        }
+    }
+
+    Context 'the plan (-PlanOnly)' {
+        It 'says what it would do, with the servers it would stop, and changes nothing' {
+            $result = & $maintain -Servers Stop -PlanOnly
+
+            $result.Success | Should -BeTrue
+            $result.Outcome | Should -Be 'Planned'
+            $result.Servers | Should -Be @('srv-1', 'srv-2')
+            $result.Detail | Should -Match 'would drain, stop 2 server\(s\), upgrade the agent to .*node-agent'
+            $panel.Calls | Should -BeNullOrEmpty
+            Should -Invoke -ModuleName NexusFleet -CommandName Install-NexusNode -Times 0 -Exactly
+        }
+
+        It 'plans no servers when they are kept' {
+            $result = & $maintain -PlanOnly
+
+            $result.Servers | Should -BeNullOrEmpty
+            $result.Detail | Should -Not -Match 'server'
+            Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusServer -Times 0 -Exactly
+        }
+    }
+}

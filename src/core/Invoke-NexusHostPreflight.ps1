@@ -8,10 +8,12 @@ function Invoke-NexusHostPreflight {
       1. One ssh call ('true'): Reachable and SshAuth. Exit 255 with "Permission denied" means the host answered but
          refused the key (SshAuth fails); any other exit 255 means it could not be reached. Then nothing else runs.
       2. One ssh call with a small script that prints key=value facts: OS, sudo, free disk space on /, Docker, and
-         whether the broker (config Broker.Host:Port) can be reached from the host.
-    Checks: Reachable, SshAuth, OS, Sudo, DiskSpace, Docker, Broker, and for a host with reach "outbound" also
-    AgentLink: the control plane must support the agent link, and the host must reach the link's address (the
-    host and port of -LinkUrl), because that agent connects to the control plane itself. Each is Pass, Fail or Warning. A missing Docker
+         the answer (yes or no) of each test of the platform's own checks.
+    Checks: Reachable, SshAuth, OS, Sudo, DiskSpace, Docker, then the platform's own checks: the connector's
+    GetHostChecks operation (docs/connectors.md), left out when the platform has none. For NexusInfra: Broker (the
+    broker, config Broker.Host:Port, can be reached from the host) and, for a host with reach "outbound",
+    AgentLink (the control plane supports the agent link, and the host reaches the link's address). Each check is
+    Pass, Fail or Warning, and a failed one ends with a "Fix:" sentence. A missing Docker
     is only a Warning: Install-NexusNode installs it. Success is $true when no check failed; Step is the first
     failed check and Error its detail. Any unexpected error becomes a failed result (Step 'Preflight'), so one bad
     host never stops the others.
@@ -20,10 +22,11 @@ function Invoke-NexusHostPreflight {
     A NexusFleet.Host from Import-NexusInventory.
 
     .PARAMETER Config
-    The NexusFleet config (Get-NexusConfig): Broker, Ssh and Preflight are used.
+    The NexusFleet config (Get-NexusConfig): Platform, Ssh and Preflight are used, and the platform's checks use
+    their own sections (NexusInfra: Broker).
 
     .PARAMETER LinkUrl
-    The agent link URL (Get-NexusAgentLinkUrl), for a host with reach "outbound".
+    The agent link URL (Get-NexusAgentLinkUrl), for a host with reach "outbound"; passed to the platform's checks.
 
     .PARAMETER LinkUnsupported
     The connected control plane does not list the agent-link feature: an outbound host then fails AgentLink.
@@ -52,20 +55,23 @@ function Invoke-NexusHostPreflight {
         [switch]$LinkUnsupported
     )
 
-    $outbound = $HostInfo.Reach -eq 'outbound'
-    # The link's host and port, for the reachability test on the host. Only a plain host name or address is put in
-    # the script; anything else would be a way to run something else on the host.
-    $link = $null
-    if ($outbound -and $LinkUrl) {
-        $uri = [uri]$LinkUrl
-        if ($uri.DnsSafeHost -match '^[A-Za-z0-9.:-]+$') {
-            $link = @{ Host = $uri.DnsSafeHost; Port = $uri.Port }
-        }
+    # What to do about a failed check, in plain words, added to its Detail (and so to the Error of the result).
+    # A message that only says what failed leaves the user searching (verbeterplan, F11).
+    $user = $HostInfo.User
+    $fixes = @{
+        Reachable = "Fix: check that the host is on, that the address and port in the inventory are right, and that port $($HostInfo.Port) is open from this machine."
+        SshAuth   = "Fix: check the user and keyFile in the inventory; the public key must be in ~/.ssh/authorized_keys of $user on the host."
+        OS        = 'Fix: use a supported OS (Preflight.SupportedOs in the config).'
+        Sudo      = "Fix: on the host, as root: echo '$user ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/$user && chmod 440 /etc/sudoers.d/$user"
+        DiskSpace = 'Fix: free up or add disk space on /.'
     }
 
     $checks = [System.Collections.Generic.List[object]]::new()
     $addCheck = {
         param([string]$Name, [string]$Status, [string]$Detail)
+        if ($Status -eq 'Fail' -and $fixes.ContainsKey($Name)) {
+            $Detail = "$Detail. $($fixes[$Name])"
+        }
         $checks.Add([pscustomobject]@{ Name = $Name; Status = $Status; Detail = $Detail })
         if ($RunContext) {
             $level = @{ Pass = 'Info'; Warning = 'Warning'; Fail = 'Error' }[$Status]
@@ -77,6 +83,14 @@ function Invoke-NexusHostPreflight {
 
     $unexpected = $null
     try {
+        # The platform's own checks (the connector's GetHostChecks), each: Name, Test (a shell condition, or $null
+        # when the check fails without asking the host), Pass, Fail and Fix. A platform may have none.
+        $platformChecks = @()
+        if ((Get-NexusConnector -Name $Config.Platform).Operation.GetHostChecks) {
+            $context = @{ HostInfo = $HostInfo; LinkUrl = $LinkUrl; LinkUnsupported = [bool]$LinkUnsupported }
+            $platformChecks = @(Invoke-NexusPlatformOperation -Name 'GetHostChecks' -Config $Config -Context $context)
+        }
+
         # 1. Can we get in?
         $login = Invoke-NexusHostCommand @ssh -Command 'true'
         if ($login.TransportFailed) {
@@ -92,19 +106,20 @@ function Invoke-NexusHostPreflight {
             & $addCheck 'Reachable' 'Pass' "$($HostInfo.Address):$($HostInfo.Port) answers"
             & $addCheck 'SshAuth' 'Pass' "logged in as $($HostInfo.User)"
 
-            # 2. The facts, in one connection. Broker host and port were validated by Get-NexusConfig.
+            # 2. The facts, in one connection.
             $script = @'
 . /etc/os-release 2>/dev/null; echo "os=${ID:-unknown}"; echo "osversion=${VERSION_ID:-}"
 if sudo -n true 2>/dev/null; then echo "sudo=yes"; else echo "sudo=no"; fi
 echo "diskfreemb=$(df -Pm / | awk 'NR==2 {print $4}')"
 if command -v docker >/dev/null 2>&1; then echo "docker=$(docker --version 2>/dev/null)"; else echo "docker="; fi
-if timeout 3 bash -c '</dev/tcp/{BrokerHost}/{BrokerPort}' 2>/dev/null; then echo "broker=yes"; else echo "broker=no"; fi
 '@
-            $script = $script.Replace('{BrokerHost}', $Config.Broker.Host).Replace('{BrokerPort}', "$($Config.Broker.Port)")
-            if ($link) {
-                # A here-string has no newline after its last line, so the check starts with one of its own.
-                $script += "`nif timeout 3 bash -c '</dev/tcp/$($link.Host)/$($link.Port)' 2>/dev/null; then echo `"link=yes`"; else echo `"link=no`"; fi`n"
+            # Each test of a platform check on a line of its own, printing <name>=yes or <name>=no. A here-string has
+            # no newline after its last line, so every line starts with one.
+            foreach ($check in $platformChecks | Where-Object Test) {
+                $key = $check.Name.ToLowerInvariant()
+                $script += "`nif $($check.Test) 2>/dev/null; then echo `"$key=yes`"; else echo `"$key=no`"; fi"
             }
+            $script += "`n"
             $answer = Invoke-NexusHostCommand @ssh -Command $script
 
             $facts = ConvertFrom-NexusFactLine -Text $answer.StdOut
@@ -140,26 +155,16 @@ if timeout 3 bash -c '</dev/tcp/{BrokerHost}/{BrokerPort}' 2>/dev/null; then ech
                 & $addCheck 'Docker' 'Warning' 'Docker is not installed; Install-NexusNode will install it'
             }
 
-            $broker = "$($Config.Broker.Host):$($Config.Broker.Port)"
-            if ($facts.broker -eq 'yes') {
-                & $addCheck 'Broker' 'Pass' "broker $broker reachable from the host"
-            }
-            else {
-                & $addCheck 'Broker' 'Fail' "broker $broker is not reachable from the host (the agent needs it for heartbeats)"
-            }
-
-            if ($outbound) {
-                if ($LinkUnsupported) {
-                    & $addCheck 'AgentLink' 'Fail' 'the control plane does not support the agent link (it lists no agent-link feature); use reach direct, or a NexusInfra with the agent link'
+            # The platform's checks: Pass when its test printed yes; a check without a test always fails.
+            foreach ($check in $platformChecks) {
+                if ($check.Fix) {
+                    $fixes[$check.Name] = $check.Fix
                 }
-                elseif (-not $link) {
-                    & $addCheck 'AgentLink' 'Fail' "no agent link URL to check (got '$LinkUrl'); set Agent.Link.Url or Api.BaseUrl in the config"
-                }
-                elseif ($facts.link -eq 'yes') {
-                    & $addCheck 'AgentLink' 'Pass' "agent link $($link.Host):$($link.Port) reachable from the host"
+                if ($check.Test -and $facts[$check.Name.ToLowerInvariant()] -eq 'yes') {
+                    & $addCheck $check.Name 'Pass' $check.Pass
                 }
                 else {
-                    & $addCheck 'AgentLink' 'Fail' "agent link $($link.Host):$($link.Port) is not reachable from the host (the agent connects to the control plane there)"
+                    & $addCheck $check.Name 'Fail' $check.Fail
                 }
             }
         }

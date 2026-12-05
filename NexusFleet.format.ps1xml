@@ -1,0 +1,252 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Default table views for NexusFleet's result objects (FormatsToProcess in NexusFleet.psd1).
+  Without them PowerShell shows these objects as long lists, nested objects included, and you have to type
+  Format-Table with the right columns every time. A view only changes what you see: the objects keep every
+  property, so Select-Object, Where-Object, Export-Csv and Format-List still work on all of them.
+  -Wrap on the last column: an error message is shown whole, over several lines, instead of cut off with "...".
+-->
+<Configuration>
+  <ViewDefinitions>
+
+    <!-- Install-NexusNode and Sync-NexusFleet's repair -->
+    <View>
+      <Name>NexusFleet.InstallResult</Name>
+      <ViewSelectedBy>
+        <TypeName>NexusFleet.InstallResult</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Host</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Success</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Changed</Label></TableColumnHeader>
+          <TableColumnHeader><Label>PlanOnly</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Step</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Error</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <Wrap />
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Host</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Success</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Changed</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>PlanOnly</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Step</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Error</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <!-- Test-NexusHost -->
+    <View>
+      <Name>NexusFleet.PreflightResult</Name>
+      <ViewSelectedBy>
+        <TypeName>NexusFleet.PreflightResult</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Host</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Address</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Success</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Step</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Error</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <Wrap />
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Host</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Address</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Success</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Step</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Error</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <!-- Get-NexusFleetStatus -->
+    <View>
+      <Name>NexusFleet.NodeStatus</Name>
+      <ViewSelectedBy>
+        <TypeName>NexusFleet.NodeStatus</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Name</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Ok</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Health</Label></TableColumnHeader>
+          <TableColumnHeader><Label>AgentState</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Problem</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <Wrap />
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Name</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Ok</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Health</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>AgentState</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Problem</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <!-- Remove-NexusNode -->
+    <View>
+      <Name>NexusFleet.RemoveResult</Name>
+      <ViewSelectedBy>
+        <TypeName>NexusFleet.RemoveResult</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Host</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Success</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Changed</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Node</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Agent</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Error</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <Wrap />
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Host</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Success</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Changed</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Node</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Agent</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Error</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <!-- Sync-NexusFleet: the differences are a list, shown one per line -->
+    <View>
+      <Name>NexusFleet.SyncResult</Name>
+      <ViewSelectedBy>
+        <TypeName>NexusFleet.SyncResult</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Host</Label></TableColumnHeader>
+          <TableColumnHeader><Label>InSync</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Repaired</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Success</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Differences</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Error</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <Wrap />
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Host</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>InSync</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Repaired</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Success</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>$_.Differences -join [Environment]::NewLine</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>Error</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <!-- Invoke-NexusFleetAction -->
+    <View>
+      <Name>NexusFleet.ActionResult</Name>
+      <ViewSelectedBy>
+        <TypeName>NexusFleet.ActionResult</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Name</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Action</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Success</Label></TableColumnHeader>
+          <TableColumnHeader><Label>PlanOnly</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Status</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Error</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <Wrap />
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Name</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Action</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Success</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>PlanOnly</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Status</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Error</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <!-- Update-NexusNode -->
+    <View>
+      <Name>NexusFleet.MaintenanceResult</Name>
+      <ViewSelectedBy>
+        <TypeName>NexusFleet.MaintenanceResult</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Host</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Success</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Outcome</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Detail</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Error</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <Wrap />
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Host</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Success</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Outcome</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Detail</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Error</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <!-- Set-NexusAgentSecret -->
+    <View>
+      <Name>NexusFleet.AgentSecret</Name>
+      <ViewSelectedBy>
+        <TypeName>NexusFleet.AgentSecret</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>BrokerHost</Label></TableColumnHeader>
+          <TableColumnHeader><Label>BrokerPort</Label></TableColumnHeader>
+          <TableColumnHeader><Label>BrokerUser</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Store</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Saved</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <Wrap />
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>BrokerHost</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>BrokerPort</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>BrokerUser</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Store</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Saved</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+  </ViewDefinitions>
+</Configuration>

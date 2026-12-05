@@ -1,12 +1,15 @@
 # User guide
 
-This guide takes you from a fresh admin machine to a fleet of healthy NexusInfra nodes. Each cmdlet's full
+This guide takes you from a fresh admin machine to a fleet of healthy NexusInfra nodes. For a first node with the
+guided setup, [getting started](getting-started.md) is shorter. Each cmdlet's full
 reference is in its help: `Get-Help <cmdlet> -Full`, and the overview is in `Get-Help about_NexusFleet`.
 
 - [What NexusFleet does](#what-nexusfleet-does)
 - [Before you start](#before-you-start)
 - [Install the module](#install-the-module)
+- [Start-NexusFleetSetup](#start-nexusfleetsetup): the guided setup
 - [Connect-NexusInfra](#connect-nexusinfra)
+- [Connect-NexusFleet](#connect-nexusfleet)
 - [Import-NexusInventory](#import-nexusinventory)
 - [Test-NexusHost](#test-nexushost)
 - [Install-NexusNode](#install-nexusnode)
@@ -47,7 +50,8 @@ inventory.json ─► Import-NexusInventory ─► Test-NexusHost ─► Install
 
 - PowerShell 7.6 or later (`pwsh`).
 - The OpenSSH client (`ssh`), with a key the hosts accept.
-- To store secrets: SecretManagement and a vault.
+- To store secrets: SecretManagement and a vault (the default store, `Secrets.Store`; storing without a vault is
+  still an open choice, K20). Without one, pass the secrets on every run, or let the cmdlets ask for them.
 
   ```powershell
   Install-Module Microsoft.PowerShell.SecretManagement, Microsoft.PowerShell.SecretStore -Scope CurrentUser
@@ -106,24 +110,143 @@ Then tell NexusFleet where things are, in `config/nexusinfra.local.psd1` next to
 
 Every value is described in [configuration.md](configuration.md).
 
+## Start-NexusFleetSetup
+
+The easiest start: one command that asks everything it needs, one question at a time, and checks every answer at once.
+
+```powershell
+Start-NexusFleetSetup
+```
+
+It goes through six steps and only calls the cmdlets below, so the result is exactly what they would do:
+
+1. **What this computer needs:** PowerShell 7.6 or later and an ssh client. For what is missing, it says how to
+   install it, and stops.
+2. **Your panel:** its address and an API token (typed hidden). `Connect-NexusInfra` checks them at once and
+   remembers the address. A wrong token or address can be typed again. An `http://` address of another machine is
+   only accepted when you say it is a lab on a network you trust.
+3. **The agent's secrets:** the broker user and password and `INTERNAL_API_TOKEN` from NexusInfra's `.env`. The
+   broker URL is built and checked for you (no `<` `>` of an example).
+4. **The machines, one by one:** address, SSH user, port, key file, node name, location, and whether the panel can
+   reach the agent (`direct`) or the agent connects out (`outbound`, behind NAT or a cloud firewall). Each answer is
+   checked with the rules of an inventory. Then `Test-NexusHost` checks the machine; for every failed check you see
+   its `Fix:` sentence, fix it, and choose `retry`, or `skip` the machine.
+5. **The plan:** what `Install-NexusNode -WhatIf` would do per machine. Nothing changes before you answer `yes`.
+6. **Install:** `Install-NexusNode`, then the status (`Get-NexusFleetStatus`). It offers to save the machines in
+   `inventory.json` of your [user folder](configuration.md#your-user-folder), so next time
+   `Import-NexusInventory | Get-NexusFleetStatus` works without the wizard.
+
+Secrets are only stored when this computer can already store them (SecretManagement with a vault, see
+[security.md](security.md)) and you say yes; otherwise they are used for this run only and asked again next time. The
+wizard never installs a module or creates a vault.
+
+The wizard is the interactive path: it needs a person at the keyboard, and `Ctrl+C` stops it at any question. For
+scripts, use the cmdlets below with parameters; they never ask anything when every parameter is given.
+
 ## Connect-NexusInfra
 
 Connects to the panel and checks, before anything else, that the token may manage nodes. It checks that the account
-is `admin` or `owner`, and that the token has the `admin` scope. `-Save` stores the token for the next session.
+is `admin` or `owner`, and that the token has the `admin` scope.
+
+The first time, give the panel's address. Connect-NexusInfra asks for the API token itself (hidden: never type it as
+the prompt of `Read-Host`), and after a successful connection it remembers the address in your
+[user folder](configuration.md#your-user-folder) and stores the token (with SecretManagement, when it and a vault
+are there; otherwise the next session asks again):
 
 ```powershell
-Connect-NexusInfra -Token (Read-Host -AsSecureString 'API token') -Save
+Connect-NexusInfra -BaseUrl https://panel.example.com
 ```
 
 ```text
+API token for https://panel.example.com: ********
+
+Platform     : NexusInfra
 BaseUrl      : https://panel.example.com
 User         : admin@example.com
 PlatformRole : owner
 TokenSaved   : True
-RunId        : 20261104T073500Z-1a2b3c
+Remembered   : True
+RunId        : 20261205T073500Z-1a2b3c
 ```
 
 In a later session, `Connect-NexusInfra` alone is enough. The connection lasts for the PowerShell session.
+
+- A lab panel without TLS on a trusted network: `Connect-NexusInfra -BaseUrl http://192.168.0.117:9400
+  -AllowUnencryptedHttp` (remembered too; one warning per session).
+- In a script, pass the token: `Connect-NexusInfra -Token $token`; `-Save` stores a given token as well.
+- A `config/nexusinfra.local.psd1` that sets `Api.BaseUrl` wins over the remembered address; Connect-NexusInfra warns
+  when that happens.
+
+## Set-NexusAgentSecret
+
+Stores the two secrets every node agent needs: the broker URL (`RABBITMQ_URL`) and NexusInfra's `INTERNAL_API_TOKEN`.
+You never put the URL together yourself: it asks the broker user (`RABBITMQ_USER` in the control plane's `.env`,
+default `nexusinfra`), the broker password (`RABBITMQ_PASS`) and the token, the secrets hidden, and builds
+`amqp://<user>:<password>@<Broker.Host>:<Broker.Port>` with the user and password URL-encoded.
+
+```powershell
+Set-NexusAgentSecret
+```
+
+```text
+BrokerHost BrokerPort BrokerUser Store            Saved
+---------- ---------- ---------- -----            -----
+10.0.0.2         5672 nexusinfra SecretManagement  True
+```
+
+With all three parameters it asks nothing (for scripts):
+
+```powershell
+Set-NexusAgentSecret -BrokerUser nexusinfra -BrokerPassword $brokerPassword -InternalApiToken $internalToken
+```
+
+Where the secrets go depends on `Secrets.Store` ([configuration.md](configuration.md#secrets-where-secrets-are-kept)):
+by default SecretManagement (a vault); with `File` on Windows a file in your user folder that only your Windows account
+can decrypt.
+`Install-NexusNode` reads them from there. The broker URL is checked before any host is touched: no `<` or `>` of an
+example, a user and a password, `amqp://` or `amqps://` (`NexusFleet.BrokerUrlInvalid` otherwise).
+
+## Connect-NexusFleet
+
+The general form of `Connect-NexusInfra`, for any platform NexusFleet has a connector for
+([connectors.md](connectors.md)). `Connect-NexusInfra` is exactly `Connect-NexusFleet -Platform NexusInfra`.
+
+```powershell
+Connect-NexusFleet -Platform NexusInfra -BaseUrl https://panel.example.com
+```
+
+The platform's own check of the token runs (for NexusInfra the one above), and the connection remembers the
+platform. `-Platform` must be the platform the config chooses (the key `Platform`), because every cmdlet after it
+uses that platform's connector: another one stops with `NexusFleet.PlatformMismatch`. Without `-Platform`, the
+config's platform is used. It asks for the token, remembers the address and takes `-AllowUnencryptedHttp` exactly
+like `Connect-NexusInfra` above.
+
+## Add-NexusNode
+
+Turns one or a few machines into nodes without an inventory file: the address, the SSH user and the key are enough.
+It builds the same hosts as `Import-NexusInventory` and runs `Install-NexusNode` on them, so the preflight, the steps,
+the rollback and the results are exactly the same.
+
+```powershell
+Add-NexusNode -Address 20.31.4.5 -User azureuser -KeyFile ~/.ssh/azure.pem
+```
+
+```text
+Host            Success Changed PlanOnly Step Error
+----            ------- ------- -------- ---- -----
+node-20-31-4-5     True    True    False
+```
+
+- The node is named `node-<address>`; give `-Name` for one machine to choose it, and `-Location` for what NexusInfra
+  shows. `-Address 20.31.4.5, 20.31.4.6` adds several at once.
+- `-WhatIf` shows the plan and changes nothing.
+- A machine that became a node is recorded in `inventory.json` in your [user folder](configuration.md#your-user-folder),
+  so `Import-NexusInventory` without `-Path` gives it to the other cmdlets later:
+
+  ```powershell
+  Import-NexusInventory | Get-NexusFleetStatus
+  Import-NexusInventory | Sync-NexusFleet -WhatIf
+  ```
 
 ## Import-NexusInventory
 
@@ -156,11 +279,11 @@ node-vps01    False Reachable cannot reach 203.0.113.10:2222 over ssh: ... Conne
 
 ## Install-NexusNode
 
-Store the agent's two secrets once (or pass `-RabbitMqUrl` and `-InternalApiToken` each time):
+Store the agent's two secrets once with [`Set-NexusAgentSecret`](#set-nexusagentsecret) (or pass `-RabbitMqUrl` and
+`-InternalApiToken` each time):
 
 ```powershell
-Set-Secret -Name NexusFleet-RabbitMqUrl -Secret (Read-Host -AsSecureString 'RABBITMQ_URL')
-Set-Secret -Name NexusFleet-InternalApiToken -Secret (Read-Host -AsSecureString 'INTERNAL_API_TOKEN')
+Set-NexusAgentSecret
 ```
 
 First the plan, then the installation:
@@ -308,9 +431,47 @@ $hosts | Sync-NexusFleet -Confirm:$false  # repairs without asking
 - A host that cannot be compared (unreachable, no sudo) is reported with an `Error`; the others still run.
 - A changed agent secret is not visible as drift. Use `Install-NexusNode -Force` after changing one.
 
+## Update-NexusNode
+
+Rolling maintenance: a new agent version on every node, without taking the fleet down. The nodes are done one after
+the other, so at most one node is out of the pool, and a bad version stops the run on the first node.
+
+```powershell
+$hosts | Update-NexusNode -WhatIf                # the plan per node, nothing changes
+$hosts | Update-NexusNode                        # asks per node
+$hosts | Update-NexusNode -Confirm:$false        # does every node without asking
+$hosts | Update-NexusNode -Servers Stop          # stops each node's servers during its upgrade
+```
+
+```text
+Host        Success Outcome  Detail                                                        Error
+----        ------- -------  ------                                                        -----
+node-home01    True Upgraded agent upgraded to ghcr.io/tombomeke-studios/nexusinfra/no…
+node-home02   False Failed                                                                 the agent upgrade failed: …
+node-home03   False NotRun                                                                 not run: node-home02 failed first, …
+```
+
+Per node:
+
+1. **Drain**: the node goes into maintenance. NexusInfra places no new servers on it; what runs keeps running.
+2. **Servers**: only with `-Servers Stop` (or `Maintenance.Servers = 'Stop'`): its running servers are stopped, and
+   it waits until NexusInfra reports them stopped (`Maintenance.StopTimeoutSeconds`).
+3. **Upgrade**: `Install-NexusNode -Force` for that host: the image in `Agent.Image` is pulled, the agent container
+   recreated, and the node must be healthy and reachable again.
+4. **Undrain**: the node comes out of maintenance; the servers of step 2 are started again.
+
+- To move to a new agent version, set `Agent.Image` in your config first. With the same image name (`:community`)
+  the newest image under that name is pulled.
+- The default keeps the servers running: they are containers of their own, and the new agent reports what runs when
+  it starts.
+- A node that is already in maintenance when the run starts is skipped (`Skipped`): someone drained it on purpose.
+- The failed node is taken out of maintenance again; after a failed upgrade it is offline, and NexusInfra places
+  nothing on a node that is not healthy. Servers stopped for it stay stopped; its result lists them in `Servers`.
+
 ## Logs
 
-Every run writes to `logs/<RunId>/` in the current folder, or under `Log.Directory` when you set that in your config
+Every run writes to `logs/<RunId>/` in your NexusFleet user folder (`%APPDATA%\NexusFleet` on Windows,
+`~/.config/nexusfleet` on Linux and macOS), or under `Log.Directory` when you set that in your config
 (see [configuration](configuration.md#log-the-run-logs)): `run.log` for the run, and one file per host. One line per
 event, with secrets replaced by `***`:
 
@@ -323,7 +484,8 @@ A dry run is logged too. Add `-Verbose` to see the lines while the cmdlet runs.
 
 ## Results are objects
 
-Every cmdlet returns objects, not text. Filter, sort, group and export them like any PowerShell output:
+Every cmdlet returns objects, not text. Filter, sort, group and export them like any PowerShell output (their default
+view is a table with the columns that matter, so no `Format-Table` is needed; `Format-List *` shows every property):
 
 ```powershell
 $results = $hosts | Install-NexusNode

@@ -53,6 +53,25 @@ Describe 'Invoke-NexusHostCommand' {
             $seen.Args | Should -Contain '-n'
         }
 
+        It 'adds a keepalive when an interval is given, so a host that freezes fails instead of hanging' {
+            Mock -CommandName Invoke-NexusSshClient -MockWith { $seen.Args = $ArgumentList; [pscustomobject]@{ Output = @(); ExitCode = 0 } }
+
+            $null = Invoke-NexusHostCommand @target -Command 'true' -ServerAliveIntervalSeconds 15 -ServerAliveCountMax 4
+
+            $joined = $seen.Args -join ' '
+            $joined | Should -Match '-o ServerAliveInterval=15'
+            $joined | Should -Match '-o ServerAliveCountMax=4'
+            $seen.Args[-1] | Should -Be 'true'
+        }
+
+        It 'leaves the keepalive to ssh without an interval' {
+            Mock -CommandName Invoke-NexusSshClient -MockWith { $seen.Args = $ArgumentList; [pscustomobject]@{ Output = @(); ExitCode = 0 } }
+
+            $null = Invoke-NexusHostCommand @target -Command 'true'
+
+            ($seen.Args -join ' ') | Should -Not -Match 'ServerAlive'
+        }
+
         It 'uses the key file and the known_hosts file when given' {
             Mock -CommandName Invoke-NexusSshClient -MockWith { $seen.Args = $ArgumentList; [pscustomobject]@{ Output = @(); ExitCode = 0 } }
 

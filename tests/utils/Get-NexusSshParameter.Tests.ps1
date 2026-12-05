@@ -36,4 +36,22 @@ Describe 'Get-NexusSshParameter' {
         $ssh.KeyFile | Should -Be '/keys/node-a'
         $ssh.KnownHostsFile | Should -Be '/keys/known_hosts'
     }
+
+    It 'passes the keepalive of the config when its interval is set' {
+        $withKeepalive = @{ Ssh = @{ ConnectTimeoutSeconds = 7; KnownHostsFile = ''; ServerAliveIntervalSeconds = 15; ServerAliveCountMax = 4 } }
+
+        $ssh = Get-NexusSshParameter -HostInfo $hostInfo -Config $withKeepalive
+
+        $ssh.ServerAliveIntervalSeconds | Should -Be 15
+        $ssh.ServerAliveCountMax | Should -Be 4
+    }
+
+    It 'leaves the keepalive out when its interval is 0' {
+        $keepaliveOff = @{ Ssh = @{ ConnectTimeoutSeconds = 7; KnownHostsFile = ''; ServerAliveIntervalSeconds = 0; ServerAliveCountMax = 4 } }
+
+        $ssh = Get-NexusSshParameter -HostInfo $hostInfo -Config $keepaliveOff
+
+        $ssh.Keys | Should -Not -Contain 'ServerAliveIntervalSeconds'
+        $ssh.Keys | Should -Not -Contain 'ServerAliveCountMax'
+    }
 }

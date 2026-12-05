@@ -111,6 +111,22 @@ Describe 'Import-NexusInventory' {
                 Should -Throw -ErrorId 'NexusFleet.InventoryNotFound*' -ExpectedMessage '*missing.json*'
         }
 
+        It 'reads inventory.json of the user folder without -Path, and says how to add a host when there is none' {
+            $savedUserFolder = $env:NEXUSFLEET_HOME
+            $env:NEXUSFLEET_HOME = Join-Path -Path $TestDrive -ChildPath 'user-folder'
+            try {
+                { Import-NexusInventory } | Should -Throw -ErrorId 'NexusFleet.InventoryNotFound*' -ExpectedMessage '*No inventory in your NexusFleet folder yet*Add-NexusNode*'
+
+                $null = New-Item -Path $env:NEXUSFLEET_HOME -ItemType Directory -Force
+                Write-TestInventory @{ hosts = @(@{ name = 'node-a'; address = '10.0.0.5'; user = 'fleet'; location = 'home' }) } |
+                    Move-Item -Destination (Join-Path -Path $env:NEXUSFLEET_HOME -ChildPath 'inventory.json')
+                (Import-NexusInventory).Name | Should -Be 'node-a'
+            }
+            finally {
+                $env:NEXUSFLEET_HOME = $savedUserFolder
+            }
+        }
+
         It 'fails clearly when the file is not valid JSON' {
             $path = Write-TestInventory '{ "hosts": [ { "name": "node-a", '
 

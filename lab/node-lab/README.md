@@ -5,7 +5,7 @@ The whole installation end to end, with nothing but Docker. The integration test
 
 ```text
 Docker network 172.29.50.0/24
-  control plane   rabbitmq · orchestrator · gateway (127.0.0.1:29400) · control-room
+  control plane   rabbitmq · orchestrator (· orchestrator-migrate, after 0.4.x) · gateway (127.0.0.1:29400) · control-room
   node1           fresh Ubuntu, ssh on 127.0.0.1:2231
   node2           fresh Ubuntu, ssh on 127.0.0.1:2232
   node3           fresh Ubuntu, ssh on 127.0.0.1:2233, the outbound host (reach "outbound")
@@ -26,7 +26,11 @@ For a NexusInfra change that is only on NexusInfra's `dev` (or any other branch)
 ./lab/node-lab/Start-NodeLab.ps1 -Version agentlink-community -BuildFrom ../NexusInfra
 ```
 
-That builds the four images under the published names with that tag, so the compose file uses them. The hosts run
+That builds the four images under the published names with that tag, so the compose file uses them. A checkout from
+after 2026-11-26 (NexusInfra 9a8b92a) also gets the fifth, `orchestrator-migrate`: since then the database migrations
+run from their own image before the orchestrator, which refuses to start without them. The lab runs that service
+(compose profile `migrate`) whenever its image exists, built or published; NexusInfra 0.4.x has none and migrates at
+start. The hosts run
 their own Docker and cannot see this machine's images, so the agent image also goes into the lab registry
 (`registry`, 172.29.50.30:5000, pushed through `127.0.0.1:29500`), and the lab config points `Agent.Image` there.
 The host image allows that registry over plain HTTP (`node/Dockerfile`, `/etc/docker/daemon.json`). CI does the same

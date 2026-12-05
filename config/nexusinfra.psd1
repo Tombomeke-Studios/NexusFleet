@@ -3,7 +3,11 @@
 # needs the keys you change, with the same structure, e.g. @{ Api = @{ BaseUrl = 'https://panel.example.com' } }
 # Values verified against NexusInfra docs/images.md ("Adding a machine") at nexusfleet-baseline (v0.4.0).
 @{
-    Api       = @{
+    # The platform the hosts become nodes of: the connector a run uses (K15, docs/connectors.md). The sections below
+    # that belong to NexusInfra (Api, Agent, Broker, Health, Maintenance, Servers) are only read by its connector.
+    Platform    = 'NexusInfra'
+
+    Api         = @{
         # The gateway (port 9400) fronts the orchestrator and passes nxi_ tokens through.
         BaseUrl              = 'http://localhost:9400'
         TimeoutSeconds       = 30
@@ -16,7 +20,7 @@
         SecretName           = 'NexusFleet-ApiToken'
     }
 
-    Agent     = @{
+    Agent       = @{
         Image           = 'ghcr.io/tombomeke-studios/nexusinfra/node-agent:community'
         ContainerName   = 'nexusinfra-node-agent'
         Port            = 9100
@@ -55,7 +59,7 @@
         }
     }
 
-    Docker    = @{
+    Docker      = @{
         # Installed by Install-NexusNode when Docker is missing: Ubuntu's own package, no extra apt repository.
         Package               = 'docker.io'
         # How long apt waits for another apt (unattended-upgrades on a fresh VM) to finish.
@@ -63,20 +67,25 @@
     }
 
     # The RabbitMQ broker as the nodes reach it (the agent connects to it). Only host and port: the full
-    # RABBITMQ_URL contains credentials and is passed as a secret at install time.
-    Broker    = @{
-        Host = 'localhost'
+    # RABBITMQ_URL contains credentials and is passed as a secret at install time. Host '' means the host of
+    # Api.BaseUrl (the broker runs on the control plane); set it when the nodes reach the broker under another name.
+    Broker      = @{
+        Host = ''
         Port = 5672
     }
 
-    Ssh       = @{
+    Ssh         = @{
         # How long ssh waits for a connection.
-        ConnectTimeoutSeconds = 10
+        ConnectTimeoutSeconds      = 10
         # Own known_hosts file, or '' for ssh's default (~/.ssh/known_hosts).
-        KnownHostsFile        = ''
+        KnownHostsFile             = ''
+        # Keepalive: a host that freezes while a command runs fails after interval x count seconds without an
+        # answer, instead of keeping the whole run waiting. 0 turns the keepalive off.
+        ServerAliveIntervalSeconds = 15
+        ServerAliveCountMax        = 4
     }
 
-    Preflight = @{
+    Preflight   = @{
         # Test-NexusHost fails a host below this free space on / (Docker images and the agent need room).
         MinDiskFreeMB = 2048
         # Values of ID in /etc/os-release that NexusFleet supports.
@@ -85,12 +94,12 @@
         ThrottleLimit = 10
     }
 
-    Install   = @{
+    Install     = @{
         # How many hosts Install-NexusNode installs at the same time (each one downloads Docker and the agent image).
         ThrottleLimit = 5
     }
 
-    Health    = @{
+    Health      = @{
         # NexusInfra marks a node degraded after 3 s and offline after 10 s without a heartbeat.
         DegradedAfterSeconds = 3
         OfflineAfterSeconds  = 10
@@ -99,14 +108,30 @@
         PollIntervalSeconds  = 2
     }
 
-    Log       = @{
-        # The folder that holds one folder per run (<RunId>/), or '' for logs/ in the folder you run NexusFleet from.
+    Maintenance = @{
+        # Update-NexusNode: what happens to the servers on a node while its agent is upgraded. Keep: they keep
+        # running (recreating the agent does not stop them). Stop: stopped before the upgrade, started after it.
+        Servers            = 'Keep'
+        # How long Update-NexusNode waits until the stopped servers are reported stopped.
+        StopTimeoutSeconds = 120
+    }
+
+    Log         = @{
+        # The folder that holds one folder per run (<RunId>/), or '' for logs/ in your NexusFleet user folder
+        # (%APPDATA%\NexusFleet on Windows, ~/.config/nexusfleet on Linux and macOS; K19).
         Directory = ''
         # How many run folders to keep; starting a run removes the oldest beyond this number. 0 keeps every run.
         KeepRuns  = 50
     }
 
-    Servers   = @{
+    Secrets     = @{
+        # Where Connect-NexusInfra and Set-NexusAgentSecret keep secrets. K20 is still open (Tom decides), so the
+        # default stays SecretManagement, as before. 'File' (Windows only): a file in your user folder, encrypted for
+        # your Windows account (DPAPI, no vault). 'Auto': File on Windows, SecretManagement on Linux and macOS.
+        Store = 'SecretManagement'
+    }
+
+    Servers     = @{
         # How many servers Get-NexusServer asks per request. NexusInfra gives at most 200 per page.
         PageSize   = 200
         # How many servers Invoke-NexusFleetAction sends per request. NexusInfra refuses more than 100.

@@ -3,8 +3,8 @@
 param()
 
 BeforeAll {
-    $module = Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../NexusFleet.psd1') -Force -PassThru
-    . (Join-Path -Path $PSScriptRoot -ChildPath 'TestStepContext.ps1')
+    $module = Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../../NexusFleet.psd1') -Force -PassThru
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../../steps/TestStepContext.ps1')
     $step = & $module { Get-NexusStep } | Where-Object Name -EQ 'AgentContainer'
 
     # What the inspect script prints for a container that is exactly right; tests change or drop one line.

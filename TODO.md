@@ -71,6 +71,50 @@ Results go in `docs/ontwerpkeuzes.md`; scripts in `lab/`. These decide choices t
 - [ ] **[Tom]** Check the three "Klaar als" criteria (CLAUDE.md section 9) on the real VMs
 - [ ] Merge `dev → main`, tag `v1.0.0`
 
+## Phase 4f — Usability after the first lab-VM demo
+
+Plan and reasons: [docs/verbeterplan.md](docs/verbeterplan.md) (Dutch). The demo on the lab VMs (2026-12-04) met all
+three "Klaar als" criteria, but took far too many small steps. Goal: a user who knows little PowerShell or Linux adds a
+VM as a node in at most three commands, without writing a file or opening NexusInfra's `.env`. Issues are created when
+a group starts. One group = one branch, in this order.
+
+### `feature/config-and-secrets`
+- [x] Decide (K-keuze) where config, inventory, logs and secrets live outside the repository clone (#189) — K19: the user folder
+- [ ] **[Tom]** Confirm K19 (the per-user folder), a proposal in `docs/ontwerpkeuzes.md`
+- [ ] Store secrets without SecretManagement (DPAPI on Windows; a deliberate choice for Linux/macOS); SecretManagement stays optional (#190) — K20 is a proposal: `Secrets.Store` Auto/File are built, but the default stays SecretManagement until Tom decides
+- [ ] **[Tom]** Decide K20 (secrets without a vault: DPAPI on Windows, and the choice for Linux/macOS) in `docs/ontwerpkeuzes.md`
+- [x] Validate the broker URL before anything runs on a host (scheme, user, password, no `<` `>`, host matches `Broker.Host`) (#191)
+- [x] `Set-NexusAgentSecret`: asks user, password and `INTERNAL_API_TOKEN` separately and builds the broker URL itself (#192)
+
+### `feature/enrollment` — with NexusInfra (CLAUDE.md 2d)
+- [ ] Design agent enrollment: `docs/agent-enrollment.md` and a K-keuze (per-node credentials vs. the shared ones)
+- [ ] **[Tom]** Choose the enrollment variant and approve the change in NexusInfra
+- [ ] NexusInfra: the enrollment endpoint and the `GET /config` feature (`fleet-support:`), one line in `docs/nexusinfra-wijzigingen.md`
+- [ ] The steps get the agent's credentials from the control plane when it supports enrollment; else the current secrets
+- [ ] Check the control plane before the nodes: warn when the broker is only published on `127.0.0.1` or runs without an own user
+
+### `feature/panel-add-node` — with NexusInfra (CLAUDE.md 2d)
+Tom, 2026-12-05: the panel's "Add node" button runs NexusFleet, as the demo of real use. After connectors and guided setup.
+- [ ] Design: `docs/panel-integration.md` and a K-keuze (who runs NexusFleet, where the SSH key lives, how secrets and progress flow) (#206)
+- [ ] NexusFleet: a non-interactive entry point with JSON output for the panel (#206)
+- [ ] NexusInfra: the button calls it (`fleet-support:`), one line in `docs/nexusinfra-wijzigingen.md` (#206)
+
+### `feature/getting-started`
+- [x] `docs/getting-started.md`: the Azure scenario, one path; the README points there first (#209)
+- [ ] Control-plane checklist: what NexusInfra needs, how to check and fix each point
+- [ ] Troubleshooting for Windows: PowerShell 7 in Windows Terminal (not Git Bash/mintty), `Unblock-File`, VirtualBox on Hyper-V, `Read-Host`'s argument is the prompt
+
+### `feature/lab-vms`
+- [x] `lab/vm-template/`: the template script (netplan on `en*`, hostname from the machine-id, IP on the console, user `fleet`), the linked-clone script and a README (#213)
+- [x] `lab/demo/README.md` section 2: Bridged network, 1 vCPU per node on Hyper-V, a snapshot `fresh` before the first run, `node-broken` as a closed port (#214)
+
+### Later, after agreement
+- [ ] Progress per step per host, and a log line when a step starts
+- [ ] A time-out per host for the whole installation
+- [ ] A log line while waiting for the apt lock (unattended-upgrades)
+- [ ] `Get-NexusFleetConfig` / `Set-NexusFleetConfig` and inventory cmdlets (e.g. remove a host from the user inventory, K21)
+- [ ] NexusInfra: the installer completes an existing `.env` (broker bind, broker user)
+
 ## Phase 5 — Extras (only after `v1.0.0`, in this order)
 
 The first two extras were built before `v1.0.0` at Tom's request (2026-11-10), while the demo on the lab VMs waits.
@@ -83,11 +127,23 @@ The first two extras were built before `v1.0.0` at Tom's request (2026-11-10), w
 - [x] `Sync-NexusFleet` — compare a desired state (JSON) with reality; report differences; repair with `-WhatIf` support (#160) — the desired state is the inventory plus the config (K14)
 
 ### `feature/rolling-maintenance`
-- [ ] Per node: maintenance on (`PATCH /nodes/:id/maintenance`), move or stop servers, upgrade the agent, verify, maintenance off; stop the whole run at the first failure
+- [x] Per node: maintenance on (`PATCH /nodes/:id/maintenance`), stop servers or keep them running, upgrade the agent, verify, maintenance off; stop the whole run at the first failure — `Update-NexusNode` (#187, K16)
+- [ ] Move servers to another node during the upgrade: `Update-NexusNode -Servers Move` via `POST /deployments/:id/migrate` (#188) — [Tom] needed for delivery, or are Keep and Stop enough?
 
 ### `feature/connectors`
-- [ ] Connector contract (connect, register node, list nodes and status, remove node, run action) with NexusInfra as the main connector; values stay in config
-- [ ] Documentation: how to write a connector for another platform
+Approved by the teacher on 2026-10-29 (quote and approach in [docs/verbeterplan.md](docs/verbeterplan.md), section 6).
+Design: K15 in `docs/ontwerpkeuzes.md` and [docs/connectors.md](docs/connectors.md). Built in small PRs; until the
+Portainer connector, nothing changes for NexusInfra: existing tests and the CI demo stay green unchanged.
+- [x] Inventory of what is NexusInfra-specific and the connector contract: K15, `docs/connectors.md` (#175)
+- [x] Connector registry (`Register-NexusConnector`, `Get-NexusConnector`), config key `Platform`, steps with `-Connector`; the NexusInfra steps move to `src/connectors/NexusInfra/` (#176)
+- [x] Platform operations `GetNodes` and `RemoveNode` (`NexusFleet.PlatformNode`); status, drift and removal use them. `VerifyHealthy`, `RegisterNode` and `AgentReachable` are NexusInfra's own steps and keep calling its API directly (#177)
+- [ ] **[Tom]** Confirm K17 (what a `NexusFleet.PlatformNode` carries, and that the connector adds its own problems), a proposal in `docs/ontwerpkeuzes.md`
+- [x] `Connect-NexusFleet -Platform` with `Connect-NexusInfra` as its short form; `GetServers` and `InvokeServerAction` for the server cmdlets (#178)
+- [ ] **[Tom]** Confirm K18 (`-Platform` must be the config's platform, `NexusFleet.PlatformMismatch`), a proposal in `docs/ontwerpkeuzes.md`
+- [x] The Broker and AgentLink preflight checks come from the NexusInfra connector (`GetHostChecks`) (#179)
+- [ ] Portainer connector: operations, steps (agent container, register environment, verify up), tests, a lab for the integration test (#180)
+- [ ] A test that no cmdlet prompts when every parameter is given, so other tools can call NexusFleet (#181)
+- [ ] `docs/connectors.md` complete with both connectors, and `docs/uitleg/connectoren.md` (#182)
 
 ### `feature/secure-connection`
 - [ ] Extra steps: Caddy in front of the agent with an IP allowlist, agent bound to `127.0.0.1`
@@ -100,10 +156,6 @@ The first two extras were built before `v1.0.0` at Tom's request (2026-11-10), w
 ### `feature/publish`
 - [ ] Publish to the PowerShell Gallery from CI on a tag
 
-### `feature/guided-setup` — proposed, not yet agreed
-- [ ] **[Tom]** Propose the guided setup to the teacher as an extra; on a yes, add a changelog line to `docs/projectvoorstel.md`
-- [ ] `Start-NexusFleetSetup` — an interactive, guided setup in the normal terminal (no full-screen TUI) that only calls the existing cmdlets and explains every failed check (#93)
-
 ## Phase 6 — Delivery
 
 - [ ] **[Tom]** Final report (Dutch), with the measurements and the decisions from `docs/ontwerpkeuzes.md`
@@ -113,6 +165,27 @@ The first two extras were built before `v1.0.0` at Tom's request (2026-11-10), w
 ---
 
 ## Done
+
+### Phase 4f — `feature/guided-setup` (#205)
+
+Tom, 2026-12-05: part of the MVP's usability, no change to the proposal.
+- [x] `Start-NexusFleetSetup` — an interactive, guided setup in the normal terminal (no full-screen TUI) that only calls the existing cmdlets and explains every failed check (#93)
+- [x] Bug: a port that is not a whole number is reported as a problem, not a cast exception (#208)
+
+### Phase 4f — `feature/simple-path` (#204)
+
+- [x] `Connect-NexusInfra -BaseUrl` remembers the panel address (and `-AllowUnencryptedHttp` for a lab) for later sessions and prompts for the token itself (#196)
+- [x] The broker host defaults to the panel's host (#197)
+- [x] `Add-NexusNode -Address`: one or a few hosts without an inventory file, through the same preflight and steps (#198) — K21: recorded in the user inventory
+
+### Phase 4f — `feature/quick-wins` (#174)
+
+- [x] Default table views for every result type (`NexusFleet.format.ps1xml`), so `Format-Table` is no longer needed (#169)
+- [x] Warn once per session that the API token goes over `http://`, not on every call (K5 stays) (#170)
+- [x] A plain-words fix hint on every failed preflight check and step (what to do, not only what failed) (#171)
+- [x] Warn when a local config file is not read because of its name (e.g. `nexusinfra.local.psd`) (#172)
+- [x] ssh keepalive (`ServerAliveInterval`, `ServerAliveCountMax` from the config): a host that freezes fails instead of hanging the run (#173)
+
 
 ### Phase 4e — READMEs (#92)
 

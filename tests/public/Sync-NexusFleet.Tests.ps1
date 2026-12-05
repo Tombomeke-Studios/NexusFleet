@@ -39,7 +39,9 @@ Describe 'Sync-NexusFleet' {
         Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith { Invoke-FakeApi -Fake $fake -Method $Method -Path $Path -Body $Body }
         Mock -ModuleName NexusFleet -CommandName Start-Sleep -MockWith { }
         Mock -ModuleName NexusFleet -CommandName Get-NexusStoredToken -MockWith {
-            ConvertTo-SecureString -String "stored-$SecretName" -AsPlainText -Force
+            # A stored broker URL must be a valid one (Assert-NexusBrokerUrl); the token is any text.
+            $text = if ($SecretName -like '*RabbitMq*') { 'amqp://fleet:stored-pass@broker:5672' } else { "stored-$SecretName" }
+            ConvertTo-SecureString -String $text -AsPlainText -Force
         }
         # The starting point of every test: three healthy nodes, exactly as the inventory wants them.
         $null = $hosts | Install-NexusNode -ThrottleLimit 1

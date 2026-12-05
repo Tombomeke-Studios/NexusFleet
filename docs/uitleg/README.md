@@ -28,3 +28,10 @@ Eén bestand per onderwerp. Elk bestand groeit mee wanneer de code van dat onder
 | Bulkacties en uitschrijven | [bulkacties-en-uitschrijven.md](bulkacties-en-uitschrijven.md) | `Remove-NexusNode`, `Get-NexusServer`, `Invoke-NexusFleetAction`: de volgorde van uitschrijven, pagina's, pakketten van 100 |
 | Drift detection | [drift-detection.md](drift-detection.md) | `Sync-NexusFleet`: de inventaris als gewenste staat, de droge run als vergelijking, verschillen in woorden, herstellen |
 | Gedeelde hulpfuncties | [gedeelde-hulpfuncties.md](gedeelde-hulpfuncties.md) | De gedeelde lus per server (`Invoke-NexusHostLoop`), ssh- en API-parameters, `sleutel=waarde` lezen |
+| Weergave | [weergave.md](weergave.md) | De standaardtabellen voor de resultaten (`NexusFleet.format.ps1xml`): hoe PowerShell ze kiest, waarom de objecten heel blijven |
+| Rolling onderhoud | [rolling-onderhoud.md](rolling-onderhoud.md) | `Update-NexusNode`: de nodes na elkaar in onderhoud, de upgrade als installatie met `-Force`, stoppen bij de eerste fout |
+| Connectoren | [connectoren.md](connectoren.md) | De extra "connectoren" (K15): het register van platformen, stappen per platform, de sleutel `Platform` |
+| Gebruikersmap en geheimen | [config-en-geheimen.md](config-en-geheimen.md) | De gebruikersmap (K19), geheimen zonder kluis (K20), de controle van de broker-URL, `Set-NexusAgentSecret`, `Read-NexusAnswer` |
+| Het eenvoudige pad | [eenvoudig-pad.md](eenvoudig-pad.md) | `Connect-NexusFleet` vraagt het token en onthoudt het panel, het broker-adres van het panel, `Add-NexusNode` zonder inventarisbestand (K21) |
+| Begeleide setup | [begeleide-setup.md](begeleide-setup.md) | `Start-NexusFleetSetup`: de zes stappen, één vraagfunctie (`Read-NexusAnswer -Choice`), velden controleren met de regels van de inventaris |
+| Lab-VM's | [lab-vms.md](lab-vms.md) | De VirtualBox-template (`prepare-template.sh`) en de klonen met snapshot `fresh` (`New-NexusLabVm.ps1`) |

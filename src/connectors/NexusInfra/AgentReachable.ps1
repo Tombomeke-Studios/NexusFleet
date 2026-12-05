@@ -4,7 +4,7 @@
 # A closed or unforwarded port, or a different token, leaves a node that is healthy but cannot run anything.
 # GET /nodes/<id>/disk is the smallest NexusInfra call that makes that trip: it only reads, it is for platform
 # administrators, and NexusInfra answers 502 when the agent cannot be reached or refuses the token.
-Register-NexusStep -Name 'AgentReachable' -Order 50 -Description 'NexusInfra reaches the agent' -Test {
+Register-NexusStep -Connector 'NexusInfra' -Name 'AgentReachable' -Order 50 -Description 'NexusInfra reaches the agent' -Test {
     param($Context)
     try {
         $null = Invoke-NexusStepApi -Context $Context -Method GET -Path "/nodes/$($Context.HostInfo.Name)/disk"
