@@ -14,6 +14,11 @@
 | `Get-NexusAgentLinkUrl.Tests.ps1` | The link URL derived from the panel address, or the one from the config |
 | `ConvertTo-NexusBrokerUrl.Tests.ps1` | The URL from its parts: encoding, IPv6 brackets, never plain text out |
 | `Get-NexusNodeName.Tests.ps1` | The default node name: lowercase, dashes, at most 63 characters |
+| `Write-NexusSetupMessage.Tests.ps1` | Text to the information stream, never to the output |
+| `Test-NexusSetupRequirement.Tests.ps1` | An old PowerShell and a missing ssh client fail, with the fix per OS |
+| `Test-NexusSecretStorage.Tests.ps1` | File store, a vault, no vault, no SecretManagement |
+| `Read-NexusSetupField.Tests.ps1` | A wrong answer per field shows the inventory's rule and is asked again; a port comes back as a number |
+| `Read-NexusSetupHost.Tests.ps1` | Every answer in the entry, the previous host's defaults, the key file, and a host entered twice |
 | `ConvertTo-NexusShellArgument.Tests.ps1` | Quoting for bash, including quotes inside the value |
 | `ConvertFrom-NexusFactLine.Tests.ps1` | `key=value` answers: an `=` in the value, Windows line endings, empty lines |
 | `Get-NexusUrlPassword.Tests.ps1` | The password from a broker URL, encoded or missing, and a text that is no URL |
