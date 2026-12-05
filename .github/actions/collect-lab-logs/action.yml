@@ -1,5 +1,5 @@
 # Everything needed to follow a failure after a lab job, kept as one artifact: what every lab container said, the
-# agent's log on each node-lab host, and NexusFleet's own run logs (logs/<RunId>/), next to whatever the job already
+# agent's log on each node-lab host, and NexusFleet's own run logs (logs/<RunId>/ in the user folder), next to whatever the job already
 # put in TestResults/. Best effort: a host without an agent makes docker logs fail, and that must not fail the job.
 name: Collect the lab logs
 description: Collects the container, agent and NexusFleet logs into TestResults/ and uploads them as an artifact.
@@ -29,11 +29,14 @@ runs:
             }
         }
         if (Test-Path -Path ./logs) { Copy-Item -Path ./logs -Destination ./TestResults/nexusfleet-logs -Recurse -Force }
+        # Since K19 the run logs go to logs/ in the user folder (ubuntu: ~/.config/nexusfleet); ./logs for older runs.
+        $userLogs = Join-Path -Path $HOME -ChildPath '.config/nexusfleet/logs'
+        if (Test-Path -Path $userLogs) { Copy-Item -Path $userLogs -Destination ./TestResults/nexusfleet-user-logs -Recurse -Force }
         exit 0
 
     - name: Keep the results and the logs
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: ${{ inputs.artifact }}
         path: TestResults/

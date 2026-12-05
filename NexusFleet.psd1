@@ -16,14 +16,25 @@
     # Explicit lists, never '*': only the public cmdlets are visible to the user.
     # Each public cmdlet is added here when it lands in src/public/.
     FunctionsToExport    = @(
+        'Connect-NexusFleet'
         'Connect-NexusInfra'
         'Import-NexusInventory'
         'Test-NexusHost'
         'Install-NexusNode'
         'Get-NexusFleetStatus'
         'Export-NexusFleetStatus'
+        'Remove-NexusNode'
+        'Get-NexusServer'
+        'Invoke-NexusFleetAction'
+        'Sync-NexusFleet'
+        'Set-NexusAgentSecret'
+        'Add-NexusNode'
+        'Start-NexusFleetSetup'
+        'Update-NexusNode'
     )
     CmdletsToExport      = @()
+    # Default table views for the result objects (Host, Success, Step, Error ...), so no Format-Table is needed.
+    FormatsToProcess     = @('NexusFleet.format.ps1xml')
     VariablesToExport    = @()
     AliasesToExport      = @()
 

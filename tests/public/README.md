@@ -12,9 +12,20 @@ Plus:
 
 | File | What it proves |
 |---|---|
+| `Connect-NexusFleet.Tests.ps1` | The platform from `-Platform` or the config, `NexusFleet.PlatformMismatch`, a platform without `Connect`, and `Connect-NexusInfra` as the short form |
 | `Connect-NexusInfra.LocalHttp.Tests.ps1` | The connection against a real local HTTP server, which a mock of `Invoke-RestMethod` cannot replace |
 | `Import-NexusInventory.Tests.ps1` | Every field rule of the inventory, defaults, duplicates, and every problem reported at once |
 | `Install-NexusNode.Outbound.Integration.Tests.ps1` | The outbound host of the node lab (`reach: outbound`). With a control plane that has the agent link: a healthy node with no open port, controlled over the link, and a second run that changes nothing. Without it (0.4.0): `Test-NexusHost` refuses the host on `AgentLink`. Which part runs is decided when Pester discovers the tests, so it never skips while the lab runs |
+| `Get-NexusServer.Tests.ps1` | Every page is read, the filters reach NexusInfra escaped, nothing but GET is sent, and a platform without servers gives `NexusFleet.OperationNotSupported` |
+| `Invoke-NexusFleetAction.Tests.ps1` | Batches of at most 100, a result per server, a failed batch that does not stop the next, and `-WhatIf` sending nothing |
+| `Remove-NexusNode.Integration.Tests.ps1` | Removal in the node lab: the plan, the nodes gone and staying gone, a second run that changes nothing, one failing host; plus `Get-NexusServer` and `Invoke-NexusFleetAction` against a real NexusInfra |
+| `Update-NexusNode.Tests.ps1` | The rolling part (per-node work mocked): one node after the other, the stop at the first failure, `-WhatIf`, the server mode from the config, the secrets passed on, only for NexusInfra |
+| `Update-NexusNode.Integration.Tests.ps1` | In the node lab: every agent recreated and every node healthy and undrained after a rolling run; a drained node skipped; a host that is not a node stops the run before the next node |
+| `Sync-NexusFleet.Tests.ps1` | Drift against the fake fleet: a changed label, a missing agent, an unmanaged node, a host that cannot be compared; `-WhatIf` changes nothing and the repair touches only what drifted |
+| `Sync-NexusFleet.Integration.Tests.ps1` | In the node lab: a label changed through the API and an agent removed on the host are reported, repaired, and gone on the next run |
+| `Start-NexusFleetSetup.Tests.ps1` | The whole wizard with every cmdlet it calls mocked and the answers fed per question: the happy path, a failed check retried or skipped, a wrong token retried or stopped, cancelling at the plan, invalid answers asked again, no secret storage, a missing requirement |
+| `Add-NexusNode.Tests.ps1` | Through `Install-NexusNode` on the fake fleet: the node name, the recorded user inventory (updated, kept, never a failed host, nothing with `-WhatIf`), and every invalid host refused before anything is touched |
+| `Set-NexusAgentSecret.Tests.ps1` | No question when every parameter is given, only the missing ones otherwise; the URL built and encoded; an empty secret or an example's `< >` refused; `-WhatIf`; no secret in output or log |
 | `Scale.Tests.ps1` | Generated inventories of 50 and 100 hosts, some unreachable and some failing. Exactly one correct result per host, and no crash |
 
 The integration tests skip themselves without a running lab. In CI a skip fails the job, because there the labs are

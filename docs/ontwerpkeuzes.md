@@ -254,6 +254,11 @@ Format per keuze:
   `config/nexusinfra.local.psd1` nodig, met een waarschuwing bij elke oproep. Anders stopt `Invoke-NexusApi` met
   `NexusApi.UnencryptedNotAllowed`, vóór er iets verstuurd is.
 - **Gevolg:** veilig als standaard; de beveiligde verbinding (TLS, extra) maakt de uitzondering overbodig.
+- **Bijgestuurd na de eerste demo op de lab-VM's (#170, voorstel van Claude Code, door Tom te bevestigen):** de
+  waarschuwing bij **elke** oproep gaf tot tien keer dezelfde regel per commando (elke API-oproep, ook in de parallelle
+  runspaces), en verborg zo de meldingen die er wel toe doen. Nu waarschuwt `Connect-NexusInfra` één keer, voor de hele
+  sessie, en schrijft dat ook in de log; `Invoke-NexusApi` waarschuwt niet meer. De regel zelf (weigeren zonder
+  `Api.AllowUnencryptedHttp`) is ongewijzigd.
 
 ---
 
@@ -347,3 +352,257 @@ Format per keuze:
   sleutel van de link, want daarmee kan een node zich voordoen als een andere node.
 - **Nog niet opgelost:** de broker heeft nog zijn eigen poort (5672) nodig. Een netwerk dat alleen 443 doorlaat,
   blokkeert dus nog altijd de heartbeats.
+
+## Keuzes tijdens de extra's (fase 5)
+
+### K12 — Een node uitschrijven: eerst NexusInfra, dan de server (#157)
+
+- **Vraag:** in welke volgorde haalt `Remove-NexusNode` een node weg: eerst de agent van de server, of eerst het
+  record in NexusInfra?
+- **Gevonden:** NexusInfra weigert `DELETE /nodes/<id>` met `409` zolang er een server op de node draait of start.
+  Er is geen andere aanroep die dat vooraf zegt. En NexusInfra maakt een node opnieuw aan uit een heartbeat
+  (`upsertNode`), dus een agent die nog draait, zet een verwijderd record binnen de seconde terug.
+- **Keuze:** eerst `DELETE` (de weigering is dan de beveiliging: een geweigerde node houdt zijn agent en er is niets
+  veranderd), dan de agent en zijn env-bestand weg, dan nog één keer kijken en opnieuw `DELETE` als een laatste
+  heartbeat de node teruggezet heeft. Docker en het backup-volume blijven staan.
+- **Verworpen:** eerst de agent weghalen. Dan staat een node die NexusInfra weigert zonder agent, en zijn de servers
+  erop niet meer te besturen. Ook verworpen: zelf de draaiende servers tellen met `GET /deployments?nodeId=` vóór de
+  `DELETE`. Dat bootst een regel van NexusInfra na op een tweede plaats; verandert de regel daar, dan klopt de
+  controle hier niet meer.
+- **Gevolg:** een droge run (`-WhatIf`) kan niet zeggen of NexusInfra de node zal weigeren.
+
+### K13 — Bulkacties: één verzoek per 100 servers, na elkaar (#158)
+
+- **Vraag:** hoe stuurt `Invoke-NexusFleetAction` een actie naar meer dan 100 servers, en moet dat parallel?
+- **Gevonden:** `POST /deployments/bulk` weigert meer dan 100 ids (`MAX_BULK`) en antwoordt altijd `200` met een
+  resultaat per server. De orchestrator verwerkt de servers van één verzoek bewust na elkaar: bij elke start leest
+  hij de bezetting van de nodes, en tien starts tegelijk zouden allemaal dezelfde stand lezen.
+- **Keuze:** pakketten van `Servers.BulkMaxIds` (config, 100), na elkaar. Een pakket dat helemaal mislukt, geeft
+  zijn servers die fout; het volgende pakket wordt toch verstuurd. `ShouldProcess` één keer voor de hele groep.
+- **Verworpen:** de pakketten parallel versturen: dat doorkruist precies wat de orchestrator met zijn volgorde wil
+  bereiken. Ook verworpen: per server een eigen `POST /deployments/<id>/stop`: honderden verzoeken lopen tegen de
+  limiet van de gateway aan (429), en het bulk-endpoint bestaat al.
+
+### K14 — Drift detection: de inventaris is de gewenste staat (#160)
+
+- **Vraag:** het voorstel zegt dat `Sync-NexusFleet` "een gewenste staat (JSON)" vergelijkt met de werkelijkheid. Is
+  dat een nieuw bestand, en hoe wordt er vergeleken en hersteld?
+- **Gevonden:** de gewenste staat bestaat al. De inventaris (JSON) zegt welke servers nodes zijn, met naam, locatie,
+  `agentUrl` en `reach`; de config zegt hoe de agent-container moet draaien. En elke installatiestap heeft al een
+  `Test` die nagaat of de server daarvoor in orde is: dat is een vergelijking van gewenst met werkelijk.
+- **Keuze:** geen tweede bestand. `Sync-NexusFleet` draait per server de droge run van de installatie. Elke stap die
+  niet in orde is, is één verschil; de stap zegt zelf in woorden wat er afwijkt (`State.Detail`). Herstellen is
+  `Install-NexusNode` op de servers met verschillen, die alleen de stappen toepast die niet in orde zijn. Nodes die
+  NexusInfra kent maar de inventaris niet, worden gemeld (`Unmanaged`) en nooit verwijderd.
+- **Verworpen:** een apart "desired state"-bestand met een eigen vergelijker. Dan staat dezelfde kennis (wat is een
+  goede node?) op twee plaatsen, en moet elke nieuwe stap ook daar bijgeschreven worden. Ook verworpen: onbekende
+  nodes automatisch verwijderen. Een vergeten regel in de inventaris zou dan een draaiende node kosten.
+- **Gevolg:** een nieuwe installatiestap wordt vanzelf ook op drift gecontroleerd. Wat de stappen niet kunnen zien,
+  ziet `Sync-NexusFleet` ook niet: een gewijzigd geheim van de agent wordt nooit teruggelezen van de server.
+
+### K15 — Connectoren: wat is NexusInfra, wat is NexusFleet (extra, goedgekeurd 2026-10-29)
+
+- **Vraag:** de docent keurde de extra goed: "NexusFleet moet ook voor een ander platform dan NexusInfra kunnen
+  werken, door alles wat specifiek is voor NexusInfra achter een connector te zetten." Wat is vandaag specifiek voor
+  NexusInfra, waar komt de grens, en hoe ziet een connector eruit zonder dat de code moeilijker uit te leggen wordt?
+- **Inventaris (de stand op `dev` na #174):**
+
+  | Onderdeel | NexusInfra-specifiek? | Waarom |
+  |---|---|---|
+  | Inventaris, `Import-NexusInventory` | nee | hosts, adressen, gebruikers, sleutels: elk platform heeft dat nodig |
+  | Transport (`ssh`), stap-runner, rollback, parallelle lus, logging, `-WhatIf`, resultaatobjecten, weergave | nee | de motor van NexusFleet |
+  | Preflight: Reachable, SshAuth, OS, Sudo, DiskSpace, Docker | nee | gaan over de host zelf |
+  | Preflight: Broker, AgentLink | **ja** | de RabbitMQ-broker en de agent link bestaan alleen bij NexusInfra |
+  | Stap `Docker` (10) | nee | elk platform met een agent-container heeft Docker nodig |
+  | Stappen `RegisterNode`, `AgentContainer`, `VerifyHealthy`, `AgentReachable` (20–50) | **ja** | `/nodes`, de agent-image, `NODE_ID`, `RABBITMQ_URL`, heartbeats, `/nodes/<id>/disk` |
+  | `Invoke-NexusApi` | grotendeels | Bearer-token, foutcodes en retries zijn algemeen; de paden zijn NexusInfra |
+  | `Connect-NexusInfra` (`/me`, `/users`, `/config`) | **ja** | hoe je controleert dat een token nodes mag beheren |
+  | `Get-NexusFleetStatus`, `Sync-NexusFleet`, `Remove-NexusNode` | gemengd | de lus en de vergelijking zijn algemeen; `GET /nodes`, `DELETE /nodes/<id>`, `health`, `lastHeartbeat` niet |
+  | `Get-NexusServer`, `Invoke-NexusFleetAction` | **ja** | `/deployments`, `/deployments/bulk` |
+  | Config: `Api`, `Agent`, `Broker`, `Health`, `Servers` | **ja** | waarden van NexusInfra |
+  | Config: `Ssh`, `Preflight`, `Docker`, `Install`, `Log` | nee | over de hosts en de module |
+
+- **Opties:**
+  1. een aparte module per platform, zoals SecretManagement en zijn extensies (`NexusFleet.NexusInfra`,
+     `NexusFleet.Portainer`);
+  2. een map per platform binnen de module (`src/connectors/<Naam>/`), die zich registreert zoals een stap dat doet;
+  3. alles laten zoals het is en per platform `if`-blokken toevoegen.
+- **Keuze (voorstel van Claude Code, door Tom te bevestigen):** optie 2, naar hetzelfde patroon als de stappen.
+  - Een connector is een map `src/connectors/<Naam>/` met één bestand `Connector.ps1`, dat
+    `Register-NexusConnector` aanroept met de **platform-operaties** als scriptblokken (verbinden, nodes ophalen in
+    een vaste vorm, een node verwijderen, servers ophalen, een bulkactie), en de **stappen van dat platform**
+    (`Register-NexusStep -Connector '<Naam>'`) in dezelfde map.
+  - De motor kiest de connector uit de config: een nieuwe sleutel `Platform` (standaard `'NexusInfra'`). Alleen de
+    stappen zonder connector (`Docker`) en die van de gekozen connector draaien.
+  - Elke connector geeft nodes terug in één vorm (`NexusFleet.PlatformNode`: `Id`, `Name`, `Location`, `Health`
+    `healthy|degraded|offline|unknown`, `LastSeen`), zodat status, drift en verwijderen niets van het platform weten.
+  - De config-secties blijven waar ze zijn: geen bestaande sleutel verhuist, dus geen enkel lokaal bestand breekt.
+    Elke connector zegt welke secties van hem zijn.
+  - De bestaande cmdlets blijven werken zoals nu. Er komt `Connect-NexusFleet -Platform <Naam>` bij;
+    `Connect-NexusInfra` wordt daar een verkorte vorm van.
+  - **Het bewijs dat het contract klopt:** een tweede, echte connector. Voorstel: **Portainer** (CE). Het heeft
+    hetzelfde model als NexusInfra: een agent-container op elke host (`portainer/agent`, poort 9001) en een REST-API
+    waarin je die host als "environment" registreert (`POST /api/endpoints`, `EndpointCreationType=2`), opvraagt
+    (`GET /api/endpoints`) en verwijdert (`DELETE /api/endpoints/<id>`), met een API-sleutel (`X-API-Key`). Een
+    verzonnen demo-platform zou alleen bewijzen dat het contract op zichzelf past.
+- **Verworpen:** optie 1 (aparte modules): voor een schoolproject en twee platformen te veel publicatie- en
+  versiewerk, en moeilijker te testen in één CI. Het contract wordt wel zo gemaakt dat een map later een eigen module
+  kan worden. Optie 3: elke nieuwe connector zou in alle bestanden `if`-blokken toevoegen; dat is precies wat de
+  extra wil vermijden.
+- **Gevolg:** de motor praat met "een platform" in plaats van met NexusInfra. Een platform toevoegen is een map
+  toevoegen. Het tweede punt van de docent (aanroepbaar door andere tools) wordt bewaakt met een test: geen cmdlet
+  vraagt iets interactief als alle parameters gegeven zijn. De ombouw gebeurt in kleine PR's waarin het gedrag voor
+  NexusInfra niet verandert: de bestaande tests en de CI-demo moeten ongewijzigd groen blijven. Het ontwerp in het
+  Engels, en hoe je een connector schrijft: [connectors.md](connectors.md).
+
+### K16 — Rolling onderhoud: de upgrade is een installatie met `-Force` (#187)
+
+- **Vraag:** het voorstel zegt "per node: in onderhoud zetten, servers verplaatsen, agent upgraden, terugzetten, en
+  stoppen zodra er iets misloopt". Wat doet NexusInfra zelf al, en wat moet NexusFleet toevoegen?
+- **Gevonden (NexusInfra, ook in 0.4.0):** `PATCH /nodes/:id/maintenance` betekent "laat draaien wat er draait, neem
+  niets nieuws aan"; het stopt geen servers. Een server op een node in onderhoud kan niet starten (409). Een agent die
+  opnieuw start, stopt de servers niet: dat zijn eigen containers, en de nieuwe agent meldt bij het starten wat er
+  draait (#244). Verplaatsen bestaat (`POST /deployments/:id/migrate`), maar alleen voor een gestopte server, zonder
+  databases, en het kopiëren loopt op de achtergrond.
+- **Keuze:** een nieuwe cmdlet `Update-NexusNode`. Hij doet de nodes één na één, nooit tegelijk, en per node:
+  onderhoud aan, eventueel de servers stoppen (`-Servers Stop`), `Install-NexusNode -Force` voor die ene server
+  (image ophalen, agent opnieuw maken, wachten op healthy en bereikbaar), onderhoud uit, de gestopte servers weer
+  starten. De eerste node die mislukt, stopt de run; de nodes erna krijgen `NotRun`. Standaard blijven de servers
+  draaien (`Keep`): dan merkt geen enkele server iets van de upgrade.
+- **Wat er na een fout overblijft:** de node gaat weer uit onderhoud, want hij stond er voor de run ook niet in. Na
+  een mislukte upgrade is hij offline, en NexusInfra zet niets op een node die niet healthy is. Gestopte servers
+  blijven gestopt en staan in het resultaat. Een node die al in onderhoud stond toen de run begon, wordt overgeslagen
+  (`Skipped`): iemand heeft hem bewust uit de pool gehaald, en de run mag dat niet terugdraaien.
+- **Verworpen:** een eigen upgradestap naast de installatie. Dan bestaan er twee manieren om een agent te maken, die
+  uit elkaar kunnen groeien; nu maakt de upgrade de agent met precies de instellingen die `Install-NexusNode` en
+  `Sync-NexusFleet` controleren. Ook verworpen: de nodes parallel doen met een limiet. Dan kan een slechte versie
+  meerdere nodes tegelijk breken, en "stoppen bij de eerste fout" is niet meer eenduidig.
+- **Nog niet:** servers verplaatsen (`-Servers Move`, #188). Dat vraagt een keuze van doelnode, wachten op een
+  kopie op de achtergrond, en servers in het node-lab om het echt te bewijzen. Het hoort bij dezelfde cmdlet; de
+  vraag voor Tom is of het voor de oplevering nodig is, of dat `Keep` en `Stop` volstaan.
+
+### K17 — Wat een platform over een node zegt: `NexusFleet.PlatformNode` (#177)
+
+- **Vraag:** status, drift en verwijderen lazen de velden van NexusInfra zelf (`id`, `health`, `lastHeartbeat`,
+  `connection`, `linked`, `maintenance`, `cpuPercent`, ...). Achter een connector mag de motor die namen niet meer
+  kennen. Maar `ConvertTo-NexusNodeStatus` heeft controles die alleen bij NexusInfra bestaan (de agent link, het
+  verschil tussen `reach` in de inventaris en `connection` in NexusInfra) en toont velden die NexusInfra geeft
+  (onderhoud, CPU, RAM). Waar komen die?
+- **Opties:**
+  1. `PlatformNode` heeft alleen `Id`, `Name`, `Location`, `Health`, `LastSeen` en `Raw`; de status leest de rest uit
+     `Raw` (de velden van NexusInfra);
+  2. elke connector maakt zelf het hele statusobject;
+  3. `PlatformNode` krijgt ook de velden die meer platformen kunnen hebben (`Maintenance`, `Connection`, `Linked`,
+     `AgentUrl`, `CpuPercent`, `RamUsedMb`, `RamTotalMb`, `$null` als het platform ze niet heeft) en een lijst
+     `Problem`: wat alleen het platform zelf kan zien, al in gewone woorden.
+- **Keuze (voorstel van Claude Code, door Tom te bevestigen):** optie 3.
+  - De `GetNodes` van NexusInfra zet elk record om: id = `Id` = `Name` (de naam in de inventaris), een hartslag van
+    1970 = nooit (`LastSeen` `$null`), geen `connection` = `direct`, en een outbound node waarvan de link niet op is
+    krijgt het probleem "its agent link is down" in `Problem`.
+  - `ConvertTo-NexusNodeStatus` leest alleen de velden van `PlatformNode`. Het voegt de algemene problemen toe (niet
+    geregistreerd, niet healthy, `reach` tegen `Connection`, de host, de agent-container) aan de `Problem` van de
+    connector. Het krijgt de naam van het platform (`-Platform`), zodat de zinnen kloppen ("not registered in
+    Portainer"); voor NexusInfra blijven ze letterlijk dezelfde.
+  - Het statusobject (`NexusFleet.NodeStatus`) houdt dezelfde eigenschappen, in dezelfde volgorde: de tabelweergave,
+    de CSV-export en wie de uitvoer al gebruikt, merken niets.
+- **Verworpen:** optie 1: dan leest de motor nog steeds de veldnamen van NexusInfra, alleen via een omweg, en een
+  tweede platform moet zijn velden onder die namen in `Raw` zetten. Optie 2: elke connector zou dezelfde logica
+  (inventaris, host, agent-container) opnieuw schrijven, en het statusobject zou per platform verschillen.
+- **Gevolg:** `PlatformNode` is groter dan in het eerste ontwerp (K15), maar elk veld zegt iets dat ook bij een ander
+  platform kan bestaan; wat een platform niet heeft, is `$null`. `RemoveNode` meldt een weigering met de fout-id
+  `NexusFleet.NodeInUse`; `Remove-NexusNode` laat de host dan ongemoeid, zoals vroeger bij een `409`. De stappen van
+  NexusInfra (`RegisterNode`, `VerifyHealthy`, `AgentReachable`) blijven de API van NexusInfra zelf aanroepen: ze
+  zitten in de connector, dus daar mag dat.
+
+### K18 — `Connect-NexusFleet -Platform` moet het platform van de config zijn (#178)
+
+- **Vraag:** `Connect-NexusFleet` krijgt `-Platform`. Maar elke cmdlet daarna (`Install-NexusNode`,
+  `Get-NexusFleetStatus`, ...) kiest zijn connector uit de config (`Platform`). Wat als die twee verschillen?
+- **Opties:**
+  1. de sessie bepaalt het platform: elke cmdlet leest het platform uit de sessie in plaats van uit de config;
+  2. `-Platform` moet gelijk zijn aan `Platform` in de config; anders stopt `Connect-NexusFleet` met
+     `NexusFleet.PlatformMismatch`, nog voor er iets verstuurd is. Zonder `-Platform` geldt de config.
+- **Keuze (voorstel van Claude Code, door Tom te bevestigen):** optie 2. De config blijft de enige plek die het
+  platform kiest, zoals voor elke andere waarde. De sessie onthoudt het platform wel (`Platform`), zodat je ziet waarmee
+  je verbonden bent. `Connect-NexusInfra` blijft bestaan als verkorte vorm (`Connect-NexusFleet -Platform NexusInfra`,
+  met dezelfde parameters), zodat geen script of document breekt.
+- **Verworpen:** optie 1: dan zouden sessie en config elk een deel van de keuze maken (de stappen komen uit de config,
+  de verbinding uit de sessie), en moet elke cmdlet het platform uit twee plaatsen halen. Een verschil tussen de twee
+  zou pas halverwege een installatie opvallen.
+- **Gevolg:** van platform wisselen is: `Platform` in `config/nexusinfra.local.psd1` aanpassen, en dan
+  `Connect-NexusFleet`. Wie de config achteraf verandert zonder opnieuw te verbinden, krijgt de fouten van het nieuwe
+  platform met de sessie van het oude; dat wordt niet apart gecontroleerd.
+
+## Keuzes na de eerste demo op de lab-VM's (fase 4f)
+
+### K19 — Waar config, inventaris, logs en geheimen staan (#189)
+
+- **Vraag:** de eigen bestanden van de gebruiker (`config/nexusinfra.local.psd1`, `config/inventory.json`, `logs/`)
+  staan vandaag in de clone van de repository. Zodra NexusFleet uit de PowerShell Gallery komt, is er geen clone:
+  de module staat dan in een map van PowerShell, die bij een update vervangen wordt. Waar komen ze dan?
+- **Opties:** (1) in de modulemap zelf (verdwijnt bij een update, en vraagt soms beheerdersrechten) · (2) in de
+  map waar je het commando start (elke map een andere config, logs verspreid over je schijf) · (3) een vaste map van
+  de gebruiker, zoals andere tools dat doen (`git`, `gh`, `az`).
+- **Keuze (voorstel van Claude Code, door Tom te bevestigen):** optie 3. `Get-NexusUserFolder` geeft de map:
+  Windows `%APPDATA%\NexusFleet`, Linux en macOS `$XDG_CONFIG_HOME/nexusfleet` of `~/.config/nexusfleet`.
+  `NEXUSFLEET_HOME` kiest een andere map (de tests gebruiken dat, zodat ze nooit aan je eigen bestanden komen).
+  - **Config:** `config.psd1` in die map. De volgorde, elk over het vorige heen: `config/nexusinfra.psd1` (de
+    standaard) → `config.psd1` in de gebruikersmap → `config/nexusinfra.local.psd1`, of het bestand dat
+    `NEXUSFLEET_CONFIG` noemt. Het meest specifieke wint, zoals bij `git config` (systeem → gebruiker → repository).
+    Zo blijft elk bestaand lokaal bestand van Tom werken en wint het zoals vroeger, en een sessievariabele
+    (`NEXUSFLEET_CONFIG`, het node-lab) wint van alles.
+  - **Logs:** `Log.Directory = ''` betekent nu `logs/` in de gebruikersmap, niet meer in de map waar je het commando
+    start. Een eigen pad blijft mogelijk. CI haalt de logs daar op (`collect-lab-logs`).
+  - **Geheimen:** `secrets/` in dezelfde map, zie K20.
+  - **Inventaris:** `inventory.json` in dezelfde map, voor hosts die `Add-NexusNode` toevoegt (K21).
+- **Verworpen:** optie 1 en 2, om de redenen hierboven. Ook verworpen: de gebruikersmap boven het lokale bestand
+  laten winnen. Dan zou een adres dat `Connect-NexusInfra` onthoudt stil een bestand overschrijven dat Tom zelf
+  schreef.
+- **Gevolg:** wie vroeger `logs/` in de repository opende, vindt ze nu in de gebruikersmap. Een bestand in de
+  repository dat een waarde zet, wint van wat `Connect-NexusInfra` onthoudt; `Connect-NexusInfra` zegt dat dan.
+
+### K20 — Geheimen bewaren zonder kluis (#190)
+
+- **Vraag:** bij de demo van 4 december waren voor het bewaren van drie geheimen twee extra modules, een kluis en
+  een kluiswachtwoord nodig dat elke sessie terugkwam (F5). Kan het eenvoudiger, zonder een geheim ooit als leesbare
+  tekst op schijf te zetten?
+- **Wat er bestaat:** `Export-Clixml` schrijft een `SecureString` naar een bestand. Op **Windows** versleutelt het
+  die met DPAPI: alleen hetzelfde Windows-account op dezelfde pc kan het terug lezen, zonder extra wachtwoord. Op
+  **Linux en macOS** versleutelt `Export-Clixml` een `SecureString` **niet**: het bestand bevat het geheim als hex,
+  dus gewoon leesbaar.
+- **Opties voor Linux en macOS:** (a) toch een bestand, met rechten `600` en een waarschuwing · (b) een eigen
+  versleuteling met een sleutel in een ander bestand (dan ligt de sleutel naast het slot) · (c) daar
+  SecretManagement gebruiken als het er is, en anders weigeren te bewaren: de gebruiker geeft het geheim dan per run
+  mee, of `Connect-NexusInfra` vraagt het token opnieuw.
+- **Nog niet beslist (Tom kiest).** Wat er nu staat: de standaard blijft `SecretManagement`, zoals vroeger, dus
+  niets verandert zolang Tom niet kiest. Het voorstel van Claude Code is gebouwd als keuze die je zelf aanzet:
+  een nieuwe sleutel `Secrets.Store` met de waarde `Auto`: op Windows een bestand per geheim in `secrets/` van de gebruikersmap (DPAPI), op Linux en macOS optie (c).
+  `File` en `SecretManagement` kiezen het zelf; `File` op Linux of macOS wordt geweigerd
+  (`NexusFleet.SecretFileUnsupported`). Op Windows wordt een geheim dat vroeger met SecretManagement bewaard werd nog
+  altijd gevonden als er geen bestand is, zodat niets van vroeger breekt. Alleen `Get-NexusStoredToken` en
+  `Save-NexusStoredToken` weten waar een geheim staat (via `Get-NexusSecretStore`).
+- **Verworpen:** (a), omdat "600 en een waarschuwing" nog altijd een leesbaar geheim op schijf is, in back-ups en
+  op elke schijf zonder versleuteling; (b), omdat het alleen het probleem verplaatst en moeilijk uit te leggen is.
+- **Gevolg als Tom het voorstel kiest** (de standaard wordt dan `Auto`): de doelgebruiker (Windows) heeft geen extra
+  module en geen kluiswachtwoord meer nodig. Wie op Linux of
+  macOS werkt, kiest bewust voor een kluis of voor geheimen per run.
+
+### K21 — `Add-NexusNode` schrijft de hosts in de inventaris van de gebruiker (#198)
+
+- **Vraag:** `Add-NexusNode -Address` installeert hosts zonder inventarisbestand (F3). Maar `Get-NexusFleetStatus`,
+  `Sync-NexusFleet` en `Remove-NexusNode` werken met hosts uit een inventaris. Moet `Add-NexusNode` de hosts ergens
+  bewaren, zodat die cmdlets ze later kennen?
+- **Opties:** (1) niets bewaren: wie later drift wil zien, schrijft alsnog een inventaris · (2) elke host bewaren
+  vóór de installatie · (3) alleen de hosts bewaren die na de installatie een gezonde node zijn.
+- **Keuze (voorstel van Claude Code, door Tom te bevestigen):** optie 3. Na een geslaagde installatie (niet bij
+  `-WhatIf`, niet bij een mislukte host) schrijft `Save-NexusUserInventory` de host in `inventory.json` in de
+  gebruikersmap (K19), in hetzelfde formaat als elke inventaris. Een host met dezelfde naam, of hetzelfde adres en
+  dezelfde poort, wordt vervangen in plaats van verdubbeld. `Import-NexusInventory` zonder `-Path` leest dat bestand,
+  dus `Import-NexusInventory | Get-NexusFleetStatus` werkt meteen. `Add-NexusNode` vraagt daarvoor `ShouldProcess`.
+- **Verworpen:** optie 1, omdat de doelgebruiker dan na de eerste stap toch een JSON-bestand moet schrijven, precies
+  wat F3 wil vermijden. Optie 2, omdat een host die niet geïnstalleerd raakte (een tikfout in het adres) dan blijft
+  terugkomen als probleem in de status en als drift.
+- **Gevolg:** geen tweede installatiepad: `Add-NexusNode` maakt met `ConvertTo-NexusHostList` (de controles van
+  `Import-NexusInventory`, naar daar verhuisd) dezelfde `NexusFleet.Host`-objecten en geeft ze aan
+  `Install-NexusNode`. Een host weghalen uit de inventaris van de gebruiker gebeurt voorlopig met de hand (later:
+  inventaris-cmdlets, "Later" in TODO.md).

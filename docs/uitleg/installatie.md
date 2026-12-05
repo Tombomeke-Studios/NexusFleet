@@ -22,10 +22,10 @@ deze run veranderd heeft weer teruggedraaid. Een tweede keer draaien verandert n
 | `src/core/Invoke-NexusStepApi.ps1` | Hoe een stap het paneel aanspreekt |
 | `src/utils/ConvertTo-NexusShellArgument.ps1` | Zet een waarde veilig tussen enkele aanhalingstekens voor bash |
 | `src/steps/Docker.ps1` | Stap 10: Docker Engine |
-| `src/steps/RegisterNode.ps1` | Stap 20: `POST /nodes` |
-| `src/steps/AgentContainer.ps1` | Stap 30: de agent-container |
-| `src/steps/VerifyHealthy.ps1` | Stap 40: wachten op *healthy* |
-| `src/steps/AgentReachable.ps1` | Stap 50: kan NexusInfra de agent ook aanspreken? |
+| `src/connectors/NexusInfra/RegisterNode.ps1` | Stap 20: `POST /nodes` |
+| `src/connectors/NexusInfra/AgentContainer.ps1` | Stap 30: de agent-container |
+| `src/connectors/NexusInfra/VerifyHealthy.ps1` | Stap 40: wachten op *healthy* |
+| `src/connectors/NexusInfra/AgentReachable.ps1` | Stap 50: kan NexusInfra de agent ook aanspreken? |
 | `tests/steps/*.Tests.ps1` | Elke stap apart: Test, Apply, Rollback |
 | `tests/core/FakeFleet.ps1` | Een nep-fleet: nep-servers en een nep-paneel die echt "veranderen" |
 | `tests/core/Invoke-NexusHostInstall.Tests.ps1` | De echte stappen en de echte runner tegen de nep-fleet |

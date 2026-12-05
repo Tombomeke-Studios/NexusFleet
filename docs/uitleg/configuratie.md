@@ -73,6 +73,12 @@ Agent  = @{
   omgevingsvariabele en geen parameter, omdat elke cmdlet `Get-NexusConfig` zelf aanroept: een parameter zou op
   vijf cmdlets moeten. Een bestand dat de variabele noemt maar dat niet bestaat, geeft een fout: met een tikfout
   zou je anders stil tegen een ander panel werken.
+- **Waarschuwen bij een bijna-juiste naam (#172).** Bij de eerste demo op de lab-VM's heette het lokale bestand
+  `nexusinfra.local.psd` (de `1` ontbrak). Het werd niet gelezen, en zonder een woord zocht NexusFleet de broker op
+  `localhost`. Nu kijkt `Get-NexusConfig`, als `nexusinfra.local.psd1` ontbreekt, of er in dezelfde map een bestand
+  `nexusinfra*local*` staat (`Get-ChildItem -Filter`), en waarschuwt dan met de naam die wel gelezen wordt. Een fout
+  gooien zou te streng zijn: een overblijfsel als `nexusinfra.local.psd1.bak` naast het echte bestand is geen
+  probleem, en daarom is er alleen een waarschuwing als het echte bestand ontbreekt.
 - **Alle problemen tegelijk melden.** Bij "alleen de eerste fout" moet je drie keer opnieuw starten voor drie
   fouten. Dat hoort bij het criterium *usability*.
 - **Regels als data.** Een nieuwe waarde controleren is één regel toevoegen aan de lijst, zonder nieuwe
@@ -149,3 +155,4 @@ Remove-Item ./config/nexusinfra.local.psd1
 5. Wat moet je doen om een nieuwe configuratiewaarde toe te voegen én te laten controleren?
 6. Waarom geeft een `NEXUSFLEET_CONFIG` die naar een onbestaand bestand wijst een fout, terwijl een ontbrekend
    `nexusinfra.local.psd1` gewoon mag?
+7. Waarom is een bijna-juiste bestandsnaam (`nexusinfra.local.psd`) een waarschuwing en geen fout, en wanneer stopt de waarschuwing?

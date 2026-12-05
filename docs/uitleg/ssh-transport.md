@@ -90,7 +90,8 @@ $result.ExitCode; $result.StdOut; $result.Succeeded
 
 1. De opties worden in een lijst opgebouwd: `BatchMode=yes`, `ConnectTimeout`, `StrictHostKeyChecking=accept-new`,
    `LogLevel=INFO` (de melding "Permanently added ... to known hosts" filtert de functie zelf uit `StdErr`; met `LogLevel=ERROR` gaf de OpenSSH van Windows 9.5 bij een geweigerde verbinding helemaal geen reden, gevonden door de Windows-CI), de
-   poort, en eventueel `-i` en `UserKnownHostsFile`.
+   poort, en eventueel `-i` en `UserKnownHostsFile`. Met `-ServerAliveIntervalSeconds` (uit de config:
+   `Ssh.ServerAliveIntervalSeconds`, standaard 15) komen er ook `ServerAliveInterval` en `ServerAliveCountMax` bij.
 2. Zonder geheim komt er `-n` bij: stdin wordt gesloten, zodat een commando op de host dat iets wil lezen meteen
    "niets" krijgt in plaats van eeuwig te wachten.
 3. Met geheimen (`-Secret`, één of meer `SecureString`s) wordt elk geheim één regel die eindigt op LF (nooit CR/LF),
@@ -132,6 +133,13 @@ dan staat in de resultaten "hangs" in plaats van dat het experiment vastloopt.
   `ssh`: het geheim kwam daar exact aan (`S 3 c r 3 t - v a l u e`, zonder `
 ` of `
 `).
+- **Keepalive tegen een host die vastloopt.** `ConnectTimeout` helpt alleen bij het **opbouwen** van de verbinding.
+  Bevriest een host terwijl een commando loopt (bij de eerste demo op de lab-VM's hing een VM zo meer dan zes
+  minuten), dan wacht `ssh` gewoon verder, en de hele run met hem. Met `ServerAliveInterval=15` vraagt `ssh` elke 15
+  seconden zonder verkeer of de host er nog is; na `ServerAliveCountMax=4` onbeantwoorde vragen stopt `ssh` met
+  exitcode 255. Dat wordt een gewone transportfout: die ene host faalt, de rest gaat door. De waarden staan in de
+  config, niet in de code; `0` zet het uit. Het alternatief, een eigen time-out rond elke `ssh`-aanroep, zou een
+  trage maar gezonde `apt-get install` ook afbreken; de keepalive kijkt alleen of de host nog antwoordt.
 - **Strenge controle op de hostnaam.** De hostnaam komt later uit een inventarisbestand. Een "hostnaam" als
   `-oProxyCommand=...` zou `ssh` als optie lezen en een willekeurig programma laten starten; `web01; rm -rf /` hoort
   er ook niet in. De `ValidatePattern` laat alleen letters, cijfers, punten en streepjes toe (niet beginnend met
@@ -151,7 +159,8 @@ dan staat in de resultaten "hangs" in plaats van dat het experiment vastloopt.
   https://learn.microsoft.com/powershell/scripting/whats-new/what-s-new-in-powershell-74
 - **PowerShell-remoting over SSH** (`New-PSSession -HostName`, `-KeyFilePath`, `-Options`):
   https://learn.microsoft.com/powershell/scripting/security/remoting/ssh-remoting-in-powershell
-- **OpenSSH-opties** (`BatchMode`, `ConnectTimeout`, `StrictHostKeyChecking`): `man ssh_config`,
+- **OpenSSH-opties** (`BatchMode`, `ConnectTimeout`, `StrictHostKeyChecking`, `ServerAliveInterval`,
+  `ServerAliveCountMax`): `man ssh_config`,
   https://man.openbsd.org/ssh_config
 - **Posh-SSH:** https://github.com/darkoperator/Posh-SSH
 - **Redirection `2>&1`** (stderr naar de gewone uitvoer):
@@ -216,3 +225,4 @@ Measure-Command { ssh @o fleet@127.0.0.1 true }
 5. Wat doet `StrictHostKeyChecking=accept-new`, en waarom is dat veiliger dan `no`?
 6. Waarom bestaat `Invoke-NexusSshClient` als aparte, minimale functie, en hoe wordt die zelf getest?
 7. Waarom weigert `Invoke-NexusHostCommand` een hostnaam die met een streepje begint?
+8. Waarom lost `ConnectTimeout` het probleem van een host die halverwege een commando vastloopt niet op, en wat doet `ServerAliveInterval` daar wel aan?

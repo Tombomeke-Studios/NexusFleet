@@ -3,10 +3,32 @@
 Every value NexusFleet needs about NexusInfra and about your hosts lives in
 [config/nexusinfra.psd1](../config/nexusinfra.psd1). None of it is secret. The functions never hard-code any of it.
 
+## Your user folder
+
+NexusFleet keeps your own files in a folder of your user account, so they work the same for a module installed from
+the PowerShell Gallery and for a clone of the repository:
+
+| System | Folder |
+|---|---|
+| Windows | `%APPDATA%\NexusFleet` (e.g. `C:\Users\tom\AppData\Roaming\NexusFleet`) |
+| Linux, macOS | `$XDG_CONFIG_HOME/nexusfleet`, or `~/.config/nexusfleet` |
+
+| File | What |
+|---|---|
+| `config.psd1` | Your settings, in the same structure as `config/nexusinfra.psd1`, with only the keys you change |
+| `secrets/` | Stored secrets, on Windows (see [`Secrets.Store`](#secrets-where-secrets-are-kept)) |
+| `logs/` | One folder per run (see [`Log.Directory`](#log-the-run-logs)) |
+
+The environment variable `NEXUSFLEET_HOME` names another folder (the tests use it, so they never touch your files).
+
 ## Changing a value
 
-Do not edit `config/nexusinfra.psd1` for your own setup. Create `config/nexusinfra.local.psd1` with only the keys
-you change, in the same structure. That file is git-ignored.
+Do not edit `config/nexusinfra.psd1` for your own setup. Put the keys you change in `config.psd1` in your
+[user folder](#your-user-folder), in the same structure. In a clone of the repository you can also use
+`config/nexusinfra.local.psd1` (git-ignored); it goes on top of your user settings.
+
+The order, each on top of the one before: `config/nexusinfra.psd1` (the defaults) → `config.psd1` in your user folder
+→ `config/nexusinfra.local.psd1`, or the file `NEXUSFLEET_CONFIG` names. The most specific wins, as with `git config`.
 
 ```powershell
 @{
@@ -16,7 +38,7 @@ you change, in the same structure. That file is git-ignored.
 }
 ```
 
-The local file is merged into the default one key by key, so nested tables keep the keys you do not mention. A key
+Each file is merged into the one before it key by key, so nested tables keep the keys you do not mention. A key
 that does not exist in the default config, which is probably a typo, gives a warning.
 
 ### Another override: `NEXUSFLEET_CONFIG`
@@ -47,6 +69,12 @@ NexusFleet config is not valid (read from: .../config/nexusinfra.psd1, .../confi
 The test `tests/Quality.Tests.ps1` makes sure every key below has such a rule.
 
 ## Keys
+
+### `Platform`: which connector
+
+| Key | Default | Rule | Meaning |
+|---|---|---|---|
+| `Platform` | `'NexusInfra'` | letters and digits | The platform the hosts become nodes of, so the connector a run uses ([connectors.md](connectors.md)). Its installation steps run after the shared ones; a name no connector has stops with `NexusFleet.UnknownPlatform`. The sections `Api`, `Agent`, `Broker`, `Health` and `Servers` belong to the NexusInfra connector. |
 
 ### `Api`: the NexusInfra panel
 
@@ -94,7 +122,7 @@ The test `tests/Quality.Tests.ps1` makes sure every key below has such a rule.
 
 | Key | Default | Rule | Meaning |
 |---|---|---|---|
-| `Host` | `localhost` | host name or IP | The broker's address **as seen from the hosts**. `Test-NexusHost` checks it from each host. Set it in your local file. |
+| `Host` | `''` | host name or IP, or `''` | The broker's address **as seen from the hosts**. `''` means the host of `Api.BaseUrl`: NexusInfra runs the broker on the control plane, so with a panel at `https://panel.example.com` the hosts use `panel.example.com:5672`. Set it only when the hosts reach the broker under another name (a private address, say). `Test-NexusHost` checks it from each host; `Set-NexusAgentSecret` builds the broker URL with it. |
 | `Port` | `5672` | 1-65535 | The AMQP port. |
 
 The full broker URL contains a password, so it is not here. It is a secret, passed at install time (see
@@ -106,6 +134,8 @@ The full broker URL contains a password, so it is not here. It is a secret, pass
 |---|---|---|---|
 | `ConnectTimeoutSeconds` | `10` | 1-300 | How long ssh waits for a host to answer. |
 | `KnownHostsFile` | `''` | a path, or empty | Your own known_hosts file; empty means ssh's default (`~/.ssh/known_hosts`). |
+| `ServerAliveIntervalSeconds` | `15` | 0-300 | Every this many seconds without traffic, ssh checks that the host is still there. A host that freezes while a command runs then fails after `ServerAliveIntervalSeconds` × `ServerAliveCountMax` seconds (one minute by default) instead of keeping the run waiting. `0` turns it off. |
+| `ServerAliveCountMax` | `4` | 1-100 | How many of those checks in a row may go unanswered. |
 
 ### `Preflight`: `Test-NexusHost`
 
@@ -132,9 +162,29 @@ The full broker URL contains a password, so it is not here. It is a secret, pass
 
 The two thresholds mirror NexusInfra (v0.4.0) and must match the panel you use.
 
+### `Maintenance`: `Update-NexusNode`
+
+| Key | Default | Rule | Meaning |
+|---|---|---|---|
+| `Servers` | `'Keep'` | `'Keep'` or `'Stop'` | What happens to the servers on a node while its agent is upgraded, when `-Servers` is not given. `Keep`: they keep running (recreating the agent does not stop them). `Stop`: stopped before the upgrade and started again after it. |
+| `StopTimeoutSeconds` | `120` | 1-3600 | How long `Update-NexusNode -Servers Stop` waits until NexusInfra reports the stopped servers stopped. It checks every `Health.PollIntervalSeconds`. |
+
 ### `Log`: the run logs
 
 | Key | Default | Rule | Meaning |
 |---|---|---|---|
-| `Directory` | `''` | a folder path, or `''` | The folder that holds one folder per run (`<RunId>/`). `''` means `logs/` in the folder you run NexusFleet from. A relative path is relative to that folder too; an absolute path (`C:/NexusFleet/logs`, `~/nexusfleet/logs`) keeps every run in one place. The folder is created when it does not exist. |
+| `Directory` | `''` | a folder path, or `''` | The folder that holds one folder per run (`<RunId>/`). `''` means `logs/` in your [user folder](#your-user-folder). A relative path is relative to the folder you run NexusFleet from; an absolute path (`C:/NexusFleet/logs`, `~/nexusfleet/logs`) keeps every run in one place. The folder is created when it does not exist. |
 | `KeepRuns` | `50` | 0-10000 | How many run folders to keep, the new run included. Starting a run removes the oldest beyond this number; only folders named like a RunId are touched. `0` keeps every run. A dry run (`-WhatIf`) removes nothing. |
+
+### `Secrets`: where secrets are kept
+
+| Key | Default | Rule | Meaning |
+|---|---|---|---|
+| `Store` | `'SecretManagement'` | `Auto`, `File` or `SecretManagement` | Where `Connect-NexusInfra` and `Set-NexusAgentSecret` store secrets, and where the cmdlets read them. The default stays SecretManagement while the choice (K20) is open. `Auto`: `File` on Windows, `SecretManagement` on Linux and macOS. `File`: `secrets/<name>.clixml` in your [user folder](#your-user-folder), written with `Export-Clixml`; on Windows that encrypts the SecureString for your Windows account (DPAPI), so no vault or password is needed, and a secret stored earlier with SecretManagement is still found. Refused on Linux and macOS (`NexusFleet.SecretFileUnsupported`), where `Export-Clixml` does not encrypt. `SecretManagement`: the default vault of Microsoft.PowerShell.SecretManagement. See [security.md](security.md). |
+
+### `Servers`: `Get-NexusServer` and `Invoke-NexusFleetAction`
+
+| Key | Default | Rule | Meaning |
+|---|---|---|---|
+| `PageSize` | `200` | 1-200 | How many servers `Get-NexusServer` asks NexusInfra per request. It reads every page, so this only changes the number of requests. NexusInfra gives at most 200 per page. |
+| `BulkMaxIds` | `100` | 1-100 | How many servers `Invoke-NexusFleetAction` sends per request. NexusInfra refuses more than 100; a larger group is sent in batches of this size. |

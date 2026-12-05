@@ -20,8 +20,8 @@ enkele poort open.
 | De features van NexusInfra onthouden | `src/public/Connect-NexusInfra.ps1` (`GET /config`) |
 | De link-URL afleiden | `src/utils/Get-NexusAgentLinkUrl.ps1` |
 | De preflightcheck `AgentLink` | `src/core/Invoke-NexusHostPreflight.ps1`, aangeroepen door `Test-NexusHost` en `Invoke-NexusHostInstall` |
-| Registreren als outbound | `src/steps/RegisterNode.ps1` |
-| De agent starten zonder open poort | `src/steps/AgentContainer.ps1` |
+| Registreren als outbound | `src/connectors/NexusInfra/RegisterNode.ps1` |
+| De agent starten zonder open poort | `src/connectors/NexusInfra/AgentContainer.ps1` |
 | Tonen in de status | `src/core/ConvertTo-NexusNodeStatus.ps1` (`Connection`, `Linked`) |
 | De kant van NexusInfra | NexusInfra #416 (`fleet-support:`), zie `docs/nexusinfra-wijzigingen.md` |
 
@@ -126,14 +126,14 @@ Import-NexusInventory -Path ./config/inventory.example.json | Format-Table Name,
 & (Get-Module NexusFleet) { Get-NexusAgentLinkUrl -Link @{ Url = ''; Path = '/agent-link' } -BaseUrl 'https://nexus.voorbeeld.be' }
 
 # De tests van dit onderwerp.
-Invoke-Pester -Path ./tests/steps/AgentContainer.Tests.ps1, ./tests/core/Invoke-NexusHostInstall.Tests.ps1 -Output Detailed
+Invoke-Pester -Path ./tests/connectors/NexusInfra/AgentContainer.Tests.ps1, ./tests/core/Invoke-NexusHostInstall.Tests.ps1 -Output Detailed
 ```
 
 In het node-lab is `node3` (ssh `127.0.0.1:2233`) zo'n outbound host. Met de integratietest zie je beide kanten:
 tegen NexusInfra 0.4.0 weigert `Test-NexusHost` hem bij `AgentLink`; tegen een NexusInfra met de link wordt hij een
-*healthy* node zonder open poort. De test kiest zelf welk deel hij draait, door vóór de tests `GET /config` te vragen. De link staat nog niet in een
-NexusInfra-release; bouw de images dan uit een checkout met `./lab/node-lab/Start-NodeLab.ps1 -Version
-agentlink-community -BuildFrom ../NexusInfra` (uitleg in `lab/node-lab/README.md`).
+*healthy* node zonder open poort. De test kiest zelf welk deel hij draait, door vóór de tests `GET /config` te vragen. De link zit in
+NexusInfra 0.4.1, de standaardversie van het lab. Start het lab met `-Version 0.4.0-community` om de weigering te
+zien.
 
 ```powershell
 ./lab/node-lab/Start-NodeLab.ps1

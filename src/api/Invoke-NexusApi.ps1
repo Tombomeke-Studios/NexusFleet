@@ -12,8 +12,9 @@ function Invoke-NexusApi {
     A panel that cannot be reached gives NexusApi.Unreachable.
 
     The token is only sent over plain http:// to the own machine (localhost, 127.0.0.1, ::1). For any other
-    http:// address the caller must pass -AllowUnencryptedHttp (config: Api.AllowUnencryptedHttp), and a
-    warning is shown; otherwise the request is refused before anything is sent (NexusApi.UnencryptedNotAllowed).
+    http:// address the caller must pass -AllowUnencryptedHttp (config: Api.AllowUnencryptedHttp); otherwise the
+    request is refused before anything is sent (NexusApi.UnencryptedNotAllowed). The warning about it is shown once,
+    by Connect-NexusInfra, not on every call.
 
     .PARAMETER BaseUrl
     The address of the panel, e.g. http://localhost:9400 (from the config, Api.BaseUrl).
@@ -100,7 +101,7 @@ function Invoke-NexusApi {
                 $PSCmdlet.ThrowTerminatingError([System.Management.Automation.ErrorRecord]::new(
                         $exception, 'NexusApi.UnencryptedNotAllowed', 'SecurityError', $BaseUrl))
             }
-            Write-Warning "Sending the API token unencrypted (http://) to $($baseUri.Host)."
+            # No warning here: this runs for every call, in every runspace. Connect-NexusInfra warns once (K5).
         }
         $request.AllowUnencryptedAuthentication = $true
     }

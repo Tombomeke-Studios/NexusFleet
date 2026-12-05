@@ -14,7 +14,9 @@
 **A PowerShell 7 module that turns fresh Linux machines into healthy [NexusInfra](https://github.com/Tombomeke-Studios/NexusInfra) nodes,
 and keeps an eye on them as a fleet.**
 
-[Quick start](#quick-start) · [What it does](#what-it-does) · [User guide](docs/user-guide.md) · [Documentation](#documentation) · [Development](#development)
+**New here? [Getting started](docs/getting-started.md): your first node on an Azure VM, with the guided setup.**
+
+[Getting started](docs/getting-started.md) · [Quick start](#quick-start) · [What it does](#what-it-does) · [User guide](docs/user-guide.md) · [Documentation](#documentation) · [Development](#development)
 
 </div>
 
@@ -131,19 +133,28 @@ node-home01 True  healthy running
 node-home02 False offline exited     NexusInfra reports it offline; the agent container is exited
 ```
 
-The agent's two secrets (`RABBITMQ_URL`, `INTERNAL_API_TOKEN`) are read from SecretManagement or passed as
-parameters. The [user guide](docs/user-guide.md) walks through every step.
+The agent's two secrets (`RABBITMQ_URL`, `INTERNAL_API_TOKEN`) are stored once with `Set-NexusAgentSecret` (it asks
+for each part and builds the URL), or passed as parameters. The [user guide](docs/user-guide.md) walks through every step.
 
 ## Cmdlets
 
 | Cmdlet | What it does |
 |---|---|
+| [`Start-NexusFleetSetup`](docs/user-guide.md#start-nexusfleetsetup) | The guided setup: asks one question at a time, checks each answer, explains every failed check, and installs after you saw the plan |
 | [`Connect-NexusInfra`](docs/user-guide.md#connect-nexusinfra) | Connects to the panel and checks, before anything else, that the token may manage nodes |
+| [`Connect-NexusFleet`](docs/user-guide.md#connect-nexusfleet) | The same for any platform with a connector (`-Platform`); `Connect-NexusInfra` is its short form |
 | [`Import-NexusInventory`](docs/user-guide.md#import-nexusinventory) | Reads and checks the list of hosts, and reports every problem at once |
 | [`Test-NexusHost`](docs/user-guide.md#test-nexushost) | Checks whether each host is ready, in parallel, without changing anything |
 | [`Install-NexusNode`](docs/user-guide.md#install-nexusnode) | Turns hosts into healthy nodes: idempotent, with rollback and `-WhatIf` |
 | [`Get-NexusFleetStatus`](docs/user-guide.md#get-nexusfleetstatus) | NexusInfra's view of every node, merged with what ssh sees on the host |
 | [`Export-NexusFleetStatus`](docs/user-guide.md#export-nexusfleetstatus) | Writes that status to JSON or CSV |
+| [`Get-NexusServer`](docs/user-guide.md#get-nexusserver) | Lists the servers NexusInfra runs, by node, status or name |
+| [`Invoke-NexusFleetAction`](docs/user-guide.md#invoke-nexusfleetaction) | Starts, stops or restarts a group of servers, with a result per server and `-WhatIf` |
+| [`Sync-NexusFleet`](docs/user-guide.md#sync-nexusfleet) | Finds nodes that drifted from the inventory, says what differs, and repairs them |
+| [`Update-NexusNode`](docs/user-guide.md#update-nexusnode) | Rolling maintenance: upgrades the agent one node at a time, each in maintenance, and stops at the first failure |
+| [`Remove-NexusNode`](docs/user-guide.md#remove-nexusnode) | Deregisters nodes and removes the agent from their hosts; a second run changes nothing |
+| [`Add-NexusNode`](docs/user-guide.md#add-nexusnode) | Turns one or a few machines into nodes by their address, without an inventory file, and records them |
+| [`Set-NexusAgentSecret`](docs/user-guide.md#set-nexusagentsecret) | Asks the broker user, password and `INTERNAL_API_TOKEN`, builds the broker URL and stores the agent's secrets |
 
 In the shell: `Get-Help about_NexusFleet`, and `Get-Help <cmdlet> -Full` for every cmdlet.
 
@@ -191,7 +202,7 @@ Index of everything: [docs/README.md](docs/README.md).
 | Workflow | Runs | What you see |
 |---|---|---|
 | [CI](.github/workflows/ci.yml) | pull requests and pushes to `dev`/`main` | lint, the unit tests on Linux **and** Windows (totals, every failure with its reason and `file:line`, coverage per file), and the build of the module |
-| [Integration](.github/workflows/integration.yml) | pull requests, pushes to `dev`/`main`, every night | the real flow against the labs in Docker (NexusInfra 0.4.0 and `dev`), with every log kept as an artifact; and the demo, with the three "Klaar als" criteria as a table in the run's summary |
+| [Integration](.github/workflows/integration.yml) | pull requests, pushes to `dev`/`main`, every night | the real flow against the labs in Docker (NexusInfra 0.4.0, 0.4.1 and `dev`), with every log kept as an artifact; and the demo, with the three "Klaar als" criteria as a table in the run's summary |
 | [Release](.github/workflows/release.yml) | a `v*` tag on `main` | the checks, the build, and a GitHub release with the zip, its `SHA256SUMS` and a build provenance attestation; notes grouped by change type |
 | [Secrets](.github/workflows/secrets.yml) | pull requests, pushes to `dev`/`main`, weekly | gitleaks over the commits; a leaked token fails the run |
 | [Scorecard](.github/workflows/scorecard.yml) | pushes to `dev`, weekly | the OpenSSF Scorecard of the repository's supply-chain practices, in the Security tab and the badge |
@@ -204,6 +215,7 @@ Branches: `feature/<topic>` → `dev` (always green) → `main` (milestones, tag
 ```text
 NexusFleet/
 ├── NexusFleet.psd1 / .psm1   manifest (explicit exports) and loader
+├── NexusFleet.format.ps1xml  default table views of the results (no Format-Table needed)
 ├── src/
 │   ├── core/                 the step runner, contracts and the per-host engines (preflight, install, status)
 │   ├── steps/                one file per installation step: Docker … AgentReachable

@@ -39,6 +39,15 @@ function Invoke-NexusHostCommand {
     .PARAMETER ConnectTimeoutSeconds
     How long ssh waits for the connection.
 
+    .PARAMETER ServerAliveIntervalSeconds
+    Optional keepalive: every this many seconds without traffic, ssh asks the host whether it is still there.
+    0 (the default) leaves it to ssh. Without a keepalive, a host that freezes while a command runs can keep the
+    call waiting for a long time; with one, the call fails once ServerAliveCountMax checks go unanswered.
+
+    .PARAMETER ServerAliveCountMax
+    How many keepalive checks in a row may go unanswered before ssh gives up. Only used with
+    ServerAliveIntervalSeconds.
+
     .EXAMPLE
     Invoke-NexusHostCommand -HostName '10.0.0.5' -UserName 'fleet' -Command 'docker --version'
 
@@ -74,7 +83,13 @@ function Invoke-NexusHostCommand {
         [string]$KnownHostsFile,
 
         [ValidateRange(1, 300)]
-        [int]$ConnectTimeoutSeconds = 10
+        [int]$ConnectTimeoutSeconds = 10,
+
+        [ValidateRange(0, 300)]
+        [int]$ServerAliveIntervalSeconds = 0,
+
+        [ValidateRange(1, 100)]
+        [int]$ServerAliveCountMax = 4
     )
 
     $sshArgs = [System.Collections.Generic.List[string]]::new()
@@ -86,6 +101,11 @@ function Invoke-NexusHostCommand {
             '-p', "$Port"))
     if ($KeyFile) { $sshArgs.AddRange([string[]]@('-i', $KeyFile)) }
     if ($KnownHostsFile) { $sshArgs.AddRange([string[]]@('-o', "UserKnownHostsFile=$KnownHostsFile")) }
+    if ($ServerAliveIntervalSeconds -gt 0) {
+        $sshArgs.AddRange([string[]]@(
+                '-o', "ServerAliveInterval=$ServerAliveIntervalSeconds",
+                '-o', "ServerAliveCountMax=$ServerAliveCountMax"))
+    }
     if (-not $Secret) { $sshArgs.Add('-n') }
     $sshArgs.Add("$UserName@$HostName")
     $sshArgs.Add($Command)

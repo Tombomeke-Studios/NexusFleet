@@ -4,6 +4,7 @@
 
 | Document | What it covers |
 |---|---|
+| [getting-started.md](getting-started.md) | Start here: your first node on an Azure VM with the guided setup (`Start-NexusFleetSetup`), one path |
 | [user-guide.md](user-guide.md) | From a fresh admin machine to a fleet of healthy nodes: requirements, install, every cmdlet with examples, logs |
 | [inventory.md](inventory.md) | The inventory format: every field, its rule, the checks |
 | [configuration.md](configuration.md) | Every configuration key: default, rule and meaning; local overrides |
@@ -17,6 +18,7 @@
 | Document | What it covers |
 |---|---|
 | [architecture.md](architecture.md) | The parts, the contracts (step, transport, step context) and the data flow |
+| [connectors.md](connectors.md) | The connector contract: what is platform-specific, the platform operations, the steps per platform, how to write a connector |
 | [agent-link.md](agent-link.md) | Design of `reach: outbound`: agents that connect to the control plane themselves (with NexusInfra #416) |
 | [development.md](development.md) | Setup, layout, conventions, workflow, adding a step or a cmdlet, building and releasing |
 | [testing.md](testing.md) | The kinds of tests, how to run them, the labs, what CI shows |
@@ -32,5 +34,6 @@ These belong to the school project (System Automation & Scripting, EhB) and are 
 | [projectvoorstel.md](projectvoorstel.md) | The approved project proposal |
 | [ontwerpkeuzes.md](ontwerpkeuzes.md) | Design decisions and the results of the experiments |
 | [nexusinfra-wijzigingen.md](nexusinfra-wijzigingen.md) | Changes made in NexusInfra for this module |
+| [verbeterplan.md](verbeterplan.md) | The usability plan after the first demo on the lab VMs, and the approved connectors extra |
 | [leerlogboek.md](leerlogboek.md) | Tom's learning log |
 | [uitleg/](uitleg/README.md) | Explanations per topic, written by Claude Code as study material |

@@ -4,12 +4,22 @@ function Get-NexusConfig {
     Reads and validates the NexusInfra-specific configuration.
 
     .DESCRIPTION
-    Reads config/nexusinfra.psd1, applies config/nexusinfra.local.psd1 on top when it exists, and checks
-    every value against a list of rules. All problems are reported in one error, so a broken config can
-    be fixed in one go. Returns the config as a hashtable, e.g. $config.Agent.Port.
+    Reads config/nexusinfra.psd1 and applies, each on top of the one before, when they exist (K19):
+
+      1. config/nexusinfra.psd1          the defaults of the module
+      2. <user folder>/config.psd1       your own settings, e.g. the panel address Connect-NexusInfra remembers
+      3. the local override              the file $env:NEXUSFLEET_CONFIG names, or else config/nexusinfra.local.psd1
+
+    The most specific wins, as with git config: a file for this session or this clone beats your user settings,
+    which beat the defaults. Then every value is checked against a list of rules. An empty Broker.Host (the default)
+    becomes the host of Api.BaseUrl: the broker runs on the control plane. All problems are reported in one
+    error, so a broken config can be fixed in one go. Returns the config as a hashtable, e.g. $config.Agent.Port.
 
     .PARAMETER Path
     The config file. Default: config/nexusinfra.psd1 of the module.
+
+    .PARAMETER UserPath
+    Your own settings. Default: config.psd1 in the user folder (Get-NexusUserFolder).
 
     .PARAMETER LocalPath
     The optional local override. Default: the file $env:NEXUSFLEET_CONFIG names, and when it is not set,
@@ -27,6 +37,8 @@ function Get-NexusConfig {
         [ValidateNotNullOrEmpty()]
         [string]$Path = (Join-Path -Path $PSScriptRoot -ChildPath '../../config/nexusinfra.psd1'),
 
+        [string]$UserPath,
+
         [string]$LocalPath
     )
 
@@ -35,6 +47,9 @@ function Get-NexusConfig {
     }
     # A clean full path for messages (no 'src/utils/../../').
     $Path = (Resolve-Path -Path $Path).ProviderPath
+    if (-not $UserPath) {
+        $UserPath = Join-Path -Path (Get-NexusUserFolder) -ChildPath 'config.psd1'
+    }
     if (-not $LocalPath -and $env:NEXUSFLEET_CONFIG) {
         if (-not (Test-Path -Path $env:NEXUSFLEET_CONFIG -PathType Leaf)) {
             throw "NEXUSFLEET_CONFIG names the config file '$env:NEXUSFLEET_CONFIG', which does not exist."
@@ -42,12 +57,22 @@ function Get-NexusConfig {
         $LocalPath = $env:NEXUSFLEET_CONFIG
     }
     if (-not $LocalPath) {
-        $LocalPath = Join-Path -Path (Split-Path -Path $Path -Parent) -ChildPath 'nexusinfra.local.psd1'
+        $configFolder = Split-Path -Path $Path -Parent
+        $LocalPath = Join-Path -Path $configFolder -ChildPath 'nexusinfra.local.psd1'
+        # A local file with almost the right name (nexusinfra.local.psd, nexusinfra.local.psd1.txt) is not read,
+        # and without a word the defaults (localhost) would be used. Say so, with the name that is needed.
+        if (-not (Test-Path -Path $LocalPath -PathType Leaf)) {
+            $nearMisses = @(Get-ChildItem -Path $configFolder -Filter 'nexusinfra*local*' -File -ErrorAction SilentlyContinue)
+            foreach ($file in $nearMisses) {
+                Write-Warning ("NexusFleet does not read '$($file.Name)' in $configFolder`: only a file named exactly " +
+                    "'nexusinfra.local.psd1' is read. Rename it if it holds your settings.")
+            }
+        }
     }
 
     $config = $null
     $filesRead = [System.Collections.Generic.List[string]]::new()
-    foreach ($file in $Path, $LocalPath) {
+    foreach ($file in $Path, $UserPath, $LocalPath) {
         if (-not (Test-Path -Path $file -PathType Leaf)) {
             continue
         }
@@ -64,6 +89,7 @@ function Get-NexusConfig {
 
     # One rule per value: where it is, what it must be (for the message), and the check itself.
     $rules = @(
+        @{ Key = 'Platform'; Expect = 'a connector name (letters and digits), e.g. NexusInfra'; Test = { param($v) $v -is [string] -and $v -match '^[A-Za-z][A-Za-z0-9]*$' } }
         @{ Key = 'Api.BaseUrl'; Expect = 'an http(s) URL'; Test = { param($v) $v -is [string] -and $v -match '^https?://\S+$' } }
         @{ Key = 'Api.TimeoutSeconds'; Expect = 'a whole number 1-300'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 300 } }
         @{ Key = 'Api.RetryCount'; Expect = 'a whole number 0-10'; Test = { param($v) $v -is [int] -and $v -ge 0 -and $v -le 10 } }
@@ -91,10 +117,12 @@ function Get-NexusConfig {
         @{ Key = 'Agent.SecretNames.InternalApiToken'; Expect = 'a secret name (letters, digits, . _ -)'; Test = { param($v) $v -is [string] -and $v -match '^[A-Za-z0-9._-]+$' } }
         @{ Key = 'Docker.Package'; Expect = 'a Debian package name'; Test = { param($v) $v -is [string] -and $v -match '^[a-z0-9][a-z0-9.+-]+$' } }
         @{ Key = 'Docker.AptLockTimeoutSeconds'; Expect = 'a whole number 0-3600'; Test = { param($v) $v -is [int] -and $v -ge 0 -and $v -le 3600 } }
-        @{ Key = 'Broker.Host'; Expect = 'a host name or IP address'; Test = { param($v) $v -is [string] -and $v -match '^([A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?|[0-9A-Fa-f]*:[0-9A-Fa-f:]*)$' } }
+        @{ Key = 'Broker.Host'; Expect = "a host name or IP address, or '' (the panel's host)"; Test = { param($v) $v -is [string] -and ($v -eq '' -or $v -match '^([A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?|[0-9A-Fa-f]*:[0-9A-Fa-f:]*)$') } }
         @{ Key = 'Broker.Port'; Expect = 'a port number 1-65535'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 65535 } }
         @{ Key = 'Ssh.ConnectTimeoutSeconds'; Expect = 'a whole number 1-300'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 300 } }
         @{ Key = 'Ssh.KnownHostsFile'; Expect = "a file path or ''"; Test = { param($v) $v -is [string] } }
+        @{ Key = 'Ssh.ServerAliveIntervalSeconds'; Expect = 'a whole number 0-300 (0 = off)'; Test = { param($v) $v -is [int] -and $v -ge 0 -and $v -le 300 } }
+        @{ Key = 'Ssh.ServerAliveCountMax'; Expect = 'a whole number 1-100'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 100 } }
         @{ Key = 'Preflight.MinDiskFreeMB'; Expect = 'a whole number 0-1000000'; Test = { param($v) $v -is [int] -and $v -ge 0 -and $v -le 1000000 } }
         @{ Key = 'Preflight.SupportedOs'; Expect = "a list of OS ids, e.g. @('ubuntu')"; Test = { param($v) @($v).Count -ge 1 -and @($v | Where-Object { $_ -isnot [string] -or $_ -notmatch '^[a-z0-9._-]+$' }).Count -eq 0 } }
         @{ Key = 'Preflight.ThrottleLimit'; Expect = 'a whole number 1-256'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 256 } }
@@ -103,8 +131,13 @@ function Get-NexusConfig {
         @{ Key = 'Health.OfflineAfterSeconds'; Expect = 'a whole number 1-300'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 300 } }
         @{ Key = 'Health.VerifyTimeoutSeconds'; Expect = 'a whole number 1-3600'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 3600 } }
         @{ Key = 'Health.PollIntervalSeconds'; Expect = 'a whole number 1-60'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 60 } }
+        @{ Key = 'Maintenance.Servers'; Expect = "'Keep' or 'Stop'"; Test = { param($v) $v -is [string] -and $v -in 'Keep', 'Stop' } }
+        @{ Key = 'Maintenance.StopTimeoutSeconds'; Expect = 'a whole number 1-3600'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 3600 } }
         @{ Key = 'Log.Directory'; Expect = "a folder path or ''"; Test = { param($v) $v -is [string] } }
         @{ Key = 'Log.KeepRuns'; Expect = 'a whole number 0-10000 (0 keeps every run)'; Test = { param($v) $v -is [int] -and $v -ge 0 -and $v -le 10000 } }
+        @{ Key = 'Servers.PageSize'; Expect = 'a whole number 1-200 (NexusInfra gives at most 200 per page)'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 200 } }
+        @{ Key = 'Secrets.Store'; Expect = "'Auto', 'File' or 'SecretManagement'"; Test = { param($v) $v -is [string] -and $v -in 'Auto', 'File', 'SecretManagement' } }
+        @{ Key = 'Servers.BulkMaxIds'; Expect = 'a whole number 1-100 (NexusInfra refuses more than 100)'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 100 } }
     )
 
     $problems = [System.Collections.Generic.List[string]]::new()
@@ -132,6 +165,12 @@ function Get-NexusConfig {
 
     if ($problems.Count -gt 0) {
         throw "NexusFleet config is not valid (read from: $($filesRead -join ', ')):`n- " + ($problems -join "`n- ")
+    }
+
+    # An empty Broker.Host means: the broker runs on the control plane, so the nodes reach it on the panel's host (F2).
+    # [uri] puts an IPv6 host in brackets; the broker check and the URL want it without.
+    if ($config.Broker.Host -eq '') {
+        $config.Broker.Host = ([uri]$config.Api.BaseUrl).Host.Trim('[', ']')
     }
 
     $config

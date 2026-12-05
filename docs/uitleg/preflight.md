@@ -64,6 +64,14 @@ Import-NexusInventory ./config/inventory.json | Test-NexusHost
 
 ## 4. Waarom zo
 
+- **Bij elke gefaalde controle staat wat je moet doen (#171).** `$fixes` in `Invoke-NexusHostPreflight` is een
+  tabel met per controle één zin die met `Fix:` begint. Het scriptblok `$addCheck` zet die zin achter de `Detail` van
+  een controle die faalt, en zo komt ze ook in de kolom `Error` van het resultaat. Bij de eerste demo op de lab-VM's
+  zei de preflight alleen "broker ... is not reachable from the host", en het zoeken begon bij de VM in plaats van bij
+  de control plane. Nu zegt de melding waar het te herstellen is (`BROKER_BIND` op de control plane). Een apart
+  veld `Fix` op het resultaat was ook mogelijk, maar dan zie je het niet in de tabel; de zin in de melding zelf zie je
+  altijd. De controle `AgentLink` heeft geen extra zin nodig: haar meldingen zeggen al wat te doen.
+
 - **Het werk per server in een eigen functie, en een dunne schil.** Dat is het patroon uit E3: mocks werken niet in
   `-Parallel`, dus alle logica zit in `Invoke-NexusHostPreflight`, die volledig met mocks getest wordt. De schil doet
   bijna niets meer dan "voor elke server, tegelijk".
@@ -122,3 +130,4 @@ Invoke-Pester -Path ./tests/public -TagFilter Integration -Output Detailed
 3. Hoe maakt de preflight het verschil tussen "onbereikbaar" en "inloggen mislukt"?
 4. Waarom is een ontbrekende Docker een waarschuwing en een onbereikbare broker een fout?
 5. Waarom wordt de broker vanaf de server getest en niet vanaf de laptop van de beheerder?
+6. Waar komt de zin met `Fix:` in een foutmelding van de preflight vandaan, en waarom staat die in de melding zelf en niet in een apart veld?

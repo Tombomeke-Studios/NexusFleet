@@ -18,12 +18,13 @@ Every secret here is a lab-only value, created by this script and kept in the gi
 Stops the lab and deletes its containers and volumes (the .keys folder stays; delete it by hand for new secrets).
 
 .PARAMETER Version
-The NexusInfra image tag, for the control plane and the agents alike. Default: 0.4.0-community, the published
-images of the nexusfleet-baseline release (v0.4.0) on ghcr.io, so any machine and CI can pull them.
+The NexusInfra image tag, for the control plane and the agents alike. Default: 0.4.1-community, the published
+images of NexusInfra v0.4.1 (the first release with the agent link) on ghcr.io, so any machine and CI can pull them.
+0.4.0-community is the nexusfleet-baseline release, without the agent link.
 
 .PARAMETER BuildFrom
 A NexusInfra checkout to build the images from, under the tag -Version, instead of pulling published ones: for a
-NexusInfra change that is not released yet (the agent link, NexusInfra #417). The hosts cannot see this machine's
+NexusInfra change that is not released yet (for example NexusInfra dev). The hosts cannot see this machine's
 images (they run their own Docker), so the agent image also goes into the lab's registry (172.29.50.30:5000), and
 the lab config points Agent.Image there.
 
@@ -41,7 +42,7 @@ param(
     [switch]$Remove,
 
     [ValidatePattern('^[A-Za-z0-9._-]+$')]
-    [string]$Version = '0.4.0-community',
+    [string]$Version = '0.4.1-community',
 
     [ValidateScript({ Test-Path -Path (Join-Path -Path $_ -ChildPath 'services/node-agent/Dockerfile') })]
     [string]$BuildFrom
@@ -54,7 +55,8 @@ $compose = @('compose', '--project-directory', $PSScriptRoot, '--env-file', $env
 
 if ($Remove) {
     if ($PSCmdlet.ShouldProcess('nexusfleet-node-lab', 'Remove the lab containers and volumes')) {
-        docker @compose down --volumes --remove-orphans
+        # With the profile, so an orchestrator-migrate container is removed too.
+        docker @compose --profile migrate down --volumes --remove-orphans
     }
     return
 }
@@ -107,7 +109,25 @@ if ($BuildFrom) {
         if ($LASTEXITCODE -ne 0) { throw "docker build of $service failed" }
     }
 }
-docker @compose up --detach --build
+# Since NexusInfra 9a8b92a (2026-11-26, after 0.4.1) the database migrations run from their own image
+# (orchestrator-migrate) before the orchestrator, which refuses to start without them. NexusInfra 0.4.x migrates at
+# start and has no such image. So the lab runs that service (compose profile "migrate") only when the image exists:
+# built from a checkout whose orchestrator Dockerfile has the migrate target, or published for this version.
+$migrateImage = "$imageRoot/orchestrator-migrate:$Version"
+if ($BuildFrom) {
+    $orchestratorDockerfile = Join-Path -Path $BuildFrom -ChildPath 'services/orchestrator/Dockerfile'
+    if (Select-String -Path $orchestratorDockerfile -Pattern '\sAS migrate\b' -Quiet) {
+        docker build --file $orchestratorDockerfile --target migrate --tag $migrateImage $BuildFrom
+        if ($LASTEXITCODE -ne 0) { throw 'docker build of orchestrator-migrate failed' }
+    }
+}
+else {
+    docker pull --quiet $migrateImage 2>$null | Out-Null
+}
+docker image inspect $migrateImage 2>$null | Out-Null
+$migrateProfile = if ($LASTEXITCODE -eq 0) { @('--profile', 'migrate') } else { @() }
+
+docker @compose @migrateProfile up --detach --build
 if ($LASTEXITCODE -ne 0) { throw 'docker compose up failed' }
 
 # The agent image as the hosts pull it: published on ghcr.io, or built here and pushed into the lab registry.
@@ -196,7 +216,7 @@ $inventory = [ordered]@{
 }
 $inventory | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path -Path $keyFolder -ChildPath 'inventory.lab.json')
 
-# The outbound host in its own inventory: it needs a NexusInfra with the agent link, which 0.4.0 is not.
+# The outbound host in its own inventory: it needs a NexusInfra with the agent link (0.4.1 or later).
 $outbound = [ordered]@{
     defaults = $inventory.defaults
     hosts    = @([ordered]@{ name = 'node-lab3'; address = '127.0.0.1'; port = 2233; reach = 'outbound' })

@@ -3,8 +3,8 @@
 param()
 
 BeforeAll {
-    $module = Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../NexusFleet.psd1') -Force -PassThru
-    . (Join-Path -Path $PSScriptRoot -ChildPath 'TestStepContext.ps1')
+    $module = Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../../NexusFleet.psd1') -Force -PassThru
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../../steps/TestStepContext.ps1')
     $step = & $module { Get-NexusStep } | Where-Object Name -EQ 'RegisterNode'
     $sameNode = [pscustomobject]@{ id = 'node-web01'; name = 'node-web01'; location = 'home'; agentUrl = 'http://10.0.0.5:9100'; health = 'offline' }
     $otherNode = [pscustomobject]@{ id = 'node-other'; name = 'node-other'; location = 'vps'; agentUrl = 'http://10.0.0.9:9100'; health = 'healthy' }

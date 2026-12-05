@@ -3,11 +3,12 @@
 # volume. Test checks each of them on the running container, so a container made by hand without them is fixed.
 # A host with reach "outbound" (docs/agent-link.md) publishes no port at all: its agent connects to the control
 # plane over the agent link (AGENT_LINK_URL, with a link token minted for this node), so nothing on it is open.
-Register-NexusStep -Name 'AgentContainer' -Order 30 -Description 'Node agent container running with the right settings' -Test {
+Register-NexusStep -Connector 'NexusInfra' -Name 'AgentContainer' -Order 30 -Description 'Node agent container running with the right settings' -Test {
     param($Context)
     # The Test never sees the secrets, so a changed RABBITMQ_URL or INTERNAL_API_TOKEN looks "in order".
     # Install-NexusNode -Force recreates the container to apply it.
     if ($Context.Force) {
+        $Context.State.Detail = 'recreating the agent was asked (-Force)'
         return $false
     }
     $agent = $Context.Config.Agent
@@ -68,6 +69,10 @@ sudo -n docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$c"
     if ($missing.Count -gt 0 -and $facts.exists -contains 'yes' -and $Context.RunContext) {
         Write-NexusLog -Context $Context.RunContext -HostName $hostInfo.Name -Step 'AgentContainer' -Level Warning `
             -Message "the existing agent container is not as it should be: $($missing -join '; ')"
+    }
+    if ($missing.Count -gt 0) {
+        # For the plan: what is not in order.
+        $Context.State.Detail = if ($facts.exists -contains 'yes') { "not as it should be: $($missing -join '; ')" } else { 'there is no agent container' }
     }
     $missing.Count -eq 0
 } -Apply {
