@@ -89,6 +89,18 @@ $module = Import-Module -Name $using:manifest -PassThru -Force
 & $module { param($Context, $HostName) Write-NexusLog -Context $Context -HostName $HostName -Message '...' } $using:context $_
 ```
 
+**4. Een regel bij de start van een stap.** `Invoke-NexusStepSequence` schrijft niet alleen wat een stap
+*gedaan heeft* (`applied`, `rolled back`), maar ook een regel vlak voor `Apply` begint:
+
+```powershell
+$starting = if ($current.Description) { "applying: $($current.Description)" } else { 'applying' }
+& $log $RunContext $current.Name $starting
+```
+
+De stap Docker schrijft daarnaast zelf waarom hij kan wachten: apt wacht tot `Docker.AptLockTimeoutSeconds` op het
+apt-slot, dat op een verse VM vaak door unattended-upgrades vastgehouden wordt. Bij een dry run (`-PlanOnly`) loopt
+`Apply` niet, dus komt er ook geen startregel.
+
 ## 4. Waarom zo
 
 - **Eén bestand per host in plaats van één gedeeld bestand.** Hosts worden parallel behandeld. Als tien
@@ -132,6 +144,12 @@ $module = Import-Module -Name $using:manifest -PassThru -Force
   `[System.Threading.Monitor]::Enter($Context)`: één runspace tegelijk. De nieuwe lijst vervangt de oude in één
   toewijzing, zodat `Write-NexusLog` altijd een hele lijst ziet. Verworpen: een `ConcurrentBag`, want die houdt
   geen volgorde bij, en "langste eerst" is nodig.
+
+- **Een startregel per stap (F10 in `docs/verbeterplan.md`).** Bij de eerste demo op de lab-VM's wachtte één host
+  meer dan zes minuten zonder één logregel: het log toonde enkel wat klaar was. Met een regel bij de start zie je
+  in `<host>.log` waar een host mee bezig is, en de regel van Docker zegt meteen waarom hij kan wachten. Verworpen:
+  een voortgangsbalk per stap per host, want `Write-Progress` uit parallelle runspaces komt niet betrouwbaar in de
+  terminal van de gebruiker; een logbestand werkt overal.
 
 ## 5. PowerShell-concepten
 
@@ -209,3 +227,4 @@ $WhatIfPreference = $false
    broker-wachtwoord en de broker-URL als geheimen?
 8. Waarom staat `Monitor.Exit` in een `finally`, en wat gebeurt er met de andere hosts als dat niet zo was en het
    toevoegen een fout gaf?
+9. Waarom schrijft `Invoke-NexusStepSequence` een regel *voor* `Apply`, en waarom niet bij een dry run?

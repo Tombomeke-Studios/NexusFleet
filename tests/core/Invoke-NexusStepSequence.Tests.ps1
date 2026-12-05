@@ -177,5 +177,29 @@ Describe 'Invoke-NexusStepSequence' {
             $log | Should -Match 'ERROR .*step=b .*apply of b broke'
             $log | Should -Match 'step=b .*rolled back'
         }
+
+        It 'writes a line when an Apply starts, so a slow step is visible in the log while it runs' {
+            $runContext = Initialize-NexusRunContext -LogRoot $TestDrive
+            $slow = Get-FakeStep -Name 'slow' -Order 10
+            $slow | Add-Member -NotePropertyName Description -NotePropertyValue 'something that takes a while'
+
+            $null = Invoke-NexusStepSequence -HostName 'web01' -Step $slow -Context @{} -RunContext $runContext
+
+            $lines = @(Get-Content -Path (Join-Path -Path $runContext.LogDirectory -ChildPath 'web01.log'))
+            $started = [array]::FindIndex($lines, [Predicate[string]] { param($l) $l -match 'step=slow .*applying: something that takes a while' })
+            $applied = [array]::FindIndex($lines, [Predicate[string]] { param($l) $l -match 'step=slow .*applied$' })
+            $started | Should -BeGreaterOrEqual 0
+            $applied | Should -BeGreaterThan $started
+        }
+
+        It 'does not write a start line in a dry run' {
+            $runContext = Initialize-NexusRunContext -LogRoot $TestDrive
+            $step = Get-FakeStep -Name 'planned' -Order 10
+
+            $null = Invoke-NexusStepSequence -HostName 'web01' -Step $step -Context @{} -PlanOnly -RunContext $runContext
+
+            (Get-Content -Path (Join-Path -Path $runContext.LogDirectory -ChildPath 'web01.log')) -join "`n" |
+                Should -Not -Match 'applying'
+        }
     }
 }
