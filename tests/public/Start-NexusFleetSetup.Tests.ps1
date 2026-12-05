@@ -248,7 +248,7 @@ Describe 'Start-NexusFleetSetup' {
         }
     }
 
-    It 'asks the agent secrets again when the broker URL is not valid (a < > of an example)' {
+    It 'asks the agent secrets again when the broker URL is not valid (an angle bracket of an example)' {
         $answers = Get-HappyAnswer
         $answers['Broker user'] = @('<RABBITMQ_USER>', 'nexusinfra')
         $answers['Broker password'] = @($secret, $secret)
