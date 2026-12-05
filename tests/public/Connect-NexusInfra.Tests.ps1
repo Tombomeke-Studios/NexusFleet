@@ -39,6 +39,8 @@ Describe 'Connect-NexusInfra' {
         }
         Mock -ModuleName NexusFleet -CommandName Save-NexusStoredToken -MockWith { }
         Mock -ModuleName NexusFleet -CommandName Get-NexusStoredToken -MockWith { $token }
+        Mock -ModuleName NexusFleet -CommandName Save-NexusUserConfig -MockWith { 'TestDrive/config.psd1' }
+        Mock -ModuleName NexusFleet -CommandName Read-NexusAnswer -MockWith { throw "unexpected question: $Prompt" }
         & $module { $script:NexusSession = $null }
     }
 
@@ -86,6 +88,104 @@ Describe 'Connect-NexusInfra' {
         $null = Connect-NexusInfra -BaseUrl 'https://other.test' -Token $token
 
         Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusApi -ParameterFilter { $BaseUrl -eq 'https://other.test' }
+    }
+
+    Context 'the simple path: remember the panel, ask the token (F1, F7)' {
+        It 'remembers -BaseUrl in the user settings after a successful connection' {
+            Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith {
+                @{ Api = @{ BaseUrl = 'https://other.test'; TimeoutSeconds = 30; RetryCount = 2; AllowUnencryptedHttp = $false; SecretName = 'NexusFleet-ApiToken' } }
+            }
+
+            $connection = Connect-NexusInfra -BaseUrl 'https://other.test' -Token $token -WarningVariable warnings -WarningAction SilentlyContinue
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Save-NexusUserConfig -Times 1 -Exactly -ParameterFilter {
+                $Setting['Api.BaseUrl'] -eq 'https://other.test' -and -not $Setting.ContainsKey('Api.AllowUnencryptedHttp')
+            }
+            $connection.Remembered | Should -BeTrue
+            $warnings | Should -HaveCount 0
+        }
+
+        It 'remembers nothing without -BaseUrl, with -WhatIf, or when the connection fails' {
+            $null = Connect-NexusInfra -Token $token
+            $null = Connect-NexusInfra -BaseUrl 'https://other.test' -Token $token -WhatIf
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -ParameterFilter { $Path -eq '/me' } -MockWith {
+                throw (Get-ApiError -ErrorId 'NexusApi.Unreachable' -Message 'cannot reach the panel at https://typo.test')
+            }
+            { Connect-NexusInfra -BaseUrl 'https://typo.test' -Token $token } | Should -Throw -ErrorId 'NexusApi.Unreachable*'
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Save-NexusUserConfig -Times 0 -Exactly
+        }
+
+        It 'warns when a local config file overrules the remembered address' {
+            $null = Connect-NexusInfra -BaseUrl 'https://other.test' -Token $token -WarningVariable warnings -WarningAction SilentlyContinue
+
+            $warnings | Should -HaveCount 1
+            "$($warnings[0])" | Should -Match 'https://other\.test is remembered, but a local config file .* sets Api\.BaseUrl to https://panel\.test'
+        }
+
+        It 'allows http:// to another machine with -AllowUnencryptedHttp, warns once, and remembers it' {
+            Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith {
+                @{ Api = @{ BaseUrl = 'http://192.168.0.117:9400'; TimeoutSeconds = 30; RetryCount = 2; AllowUnencryptedHttp = $false; SecretName = 'NexusFleet-ApiToken' } }
+            }
+
+            $null = Connect-NexusInfra -BaseUrl 'http://192.168.0.117:9400' -AllowUnencryptedHttp -Token $token -WarningVariable warnings -WarningAction SilentlyContinue
+
+            $warnings | Should -HaveCount 1
+            "$($warnings[0])" | Should -Match 'unencrypted \(http://\) to 192\.168\.0\.117'
+            (& $module { Get-NexusSession }).AllowUnencryptedHttp | Should -BeTrue
+            Should -Invoke -ModuleName NexusFleet -CommandName Save-NexusUserConfig -Times 1 -Exactly -ParameterFilter {
+                $Setting['Api.AllowUnencryptedHttp'] -eq $true -and $Setting['Api.BaseUrl'] -eq 'http://192.168.0.117:9400'
+            }
+        }
+
+        It 'asks for the token (hidden) when none is stored (<ErrorId>), and stores it after connecting' -ForEach @(
+            @{ ErrorId = 'NexusFleet.TokenNotStored' }
+            @{ ErrorId = 'NexusFleet.SecretManagementMissing' }
+        ) {
+            $storedError = $ErrorId
+            Mock -ModuleName NexusFleet -CommandName Get-NexusStoredToken -MockWith { throw (Get-ApiError -ErrorId $storedError -Message 'nothing stored') }
+            Mock -ModuleName NexusFleet -CommandName Read-NexusAnswer -MockWith { $token }
+
+            $connection = Connect-NexusInfra
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Read-NexusAnswer -Times 1 -Exactly -ParameterFilter { $AsSecureString -and $Prompt -like 'API token for https://panel.test*' }
+            Should -Invoke -ModuleName NexusFleet -CommandName Save-NexusStoredToken -Times 1 -Exactly
+            $connection.TokenSaved | Should -BeTrue
+        }
+
+        It 'still connects when an asked token cannot be stored, and says the next session asks again' {
+            Mock -ModuleName NexusFleet -CommandName Get-NexusStoredToken -MockWith { throw (Get-ApiError -ErrorId 'NexusFleet.TokenNotStored' -Message 'nothing stored') }
+            Mock -ModuleName NexusFleet -CommandName Read-NexusAnswer -MockWith { $token }
+            Mock -ModuleName NexusFleet -CommandName Save-NexusStoredToken -MockWith { throw 'SecretManagement is not installed' }
+
+            $connection = Connect-NexusInfra -WarningVariable warnings -WarningAction SilentlyContinue
+
+            $connection.TokenSaved | Should -BeFalse
+            "$($warnings[-1])" | Should -Match 'not stored, so the next session asks for it again'
+        }
+
+        It 'fails on a storing error when -Save was asked for' {
+            Mock -ModuleName NexusFleet -CommandName Save-NexusStoredToken -MockWith {
+                throw (Get-ApiError -ErrorId 'NexusFleet.TokenNotSaved' -Message 'Could not store the API token')
+            }
+
+            { Connect-NexusInfra -Token $token -Save } | Should -Throw -ErrorId 'NexusFleet.TokenNotSaved*'
+        }
+
+        It 'refuses an empty answer with NexusFleet.TokenEmpty' {
+            Mock -ModuleName NexusFleet -CommandName Get-NexusStoredToken -MockWith { throw (Get-ApiError -ErrorId 'NexusFleet.TokenNotStored' -Message 'nothing stored') }
+            Mock -ModuleName NexusFleet -CommandName Read-NexusAnswer -MockWith { [securestring]::new() }
+
+            { Connect-NexusInfra } | Should -Throw -ErrorId 'NexusFleet.TokenEmpty*'
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusApi -Times 0 -Exactly
+        }
+
+        It 'does not ask, but reports, any other problem with the stored token' {
+            Mock -ModuleName NexusFleet -CommandName Get-NexusStoredToken -MockWith { throw (Get-ApiError -ErrorId 'NexusFleet.SecretFileUnsupported' -Message 'File on Linux') }
+
+            { Connect-NexusInfra } | Should -Throw -ErrorId 'NexusFleet.SecretFileUnsupported*'
+            Should -Invoke -ModuleName NexusFleet -CommandName Read-NexusAnswer -Times 0 -Exactly
+        }
     }
 
     It 'takes the token from SecretManagement when -Token is not given' {
