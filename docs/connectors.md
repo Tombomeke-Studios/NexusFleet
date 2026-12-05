@@ -12,8 +12,9 @@ connector, not by changing the engine.
 ## What a connector is
 
 **Built so far:** the connector registry (`Register-NexusConnector`, `Get-NexusConnector`), steps per platform
-(`Register-NexusStep -Connector`, `Get-NexusStep -Connector`), and the config key `Platform`. The platform operations
-below are the next part.
+(`Register-NexusStep -Connector`, `Get-NexusStep -Connector`), the config key `Platform`, and the platform operations
+`GetNodes` and `RemoveNode` (`Register-NexusConnector -Operation`, `Invoke-NexusPlatformOperation`), which status,
+drift and removal use. The other operations follow.
 
 A folder `src/connectors/<Name>/` with:
 
@@ -40,8 +41,21 @@ operation's own values. An operation talks to the platform's API; it never uses 
 | `InvokeServerAction` | `Session`, `Config`, `Action`, `Ids` | one `NexusFleet.ActionResult` per id | `Invoke-NexusFleetAction` |
 | `GetHostChecks` | `Config`, the host | extra preflight checks: name, a shell test that prints `yes` or `no`, the message and the fix | `Test-NexusHost` |
 
-An operation the platform does not have is left out. The cmdlet that needs it then says so: "Portainer has no
-servers to act on".
+An operation the platform does not have is left out. The engine runs an operation with
+`Invoke-NexusPlatformOperation -Name <Operation> -Config $config -Context @{ ... }`: it picks the connector the config
+key `Platform` names, adds `Config` to the context, and runs the script block. A missing operation stops with
+`NexusFleet.OperationNotSupported`, which names the platform and the operation. Errors of the operation itself pass
+through unchanged, so `NexusFleet.NodeInUse` reaches `Remove-NexusNode` as it is.
+
+`Register-NexusConnector` refuses an operation name that is not in the table above, so a typo cannot hide an
+operation.
+
+```powershell
+Register-NexusConnector -Name 'NexusInfra' -ConfigSection 'Api', 'Agent' -Operation @{
+    GetNodes   = { param([hashtable]$Context) ... }   # NexusFleet.PlatformNode objects
+    RemoveNode = { param([hashtable]$Context) ... }   # $Context.Id; 'Removed', or throws NexusFleet.NodeInUse
+}
+```
 
 ### `NexusFleet.PlatformNode`
 
@@ -54,7 +68,17 @@ The one shape in which every connector reports a node, so the engine never reads
 | `Location` | The location label, or `$null` when the platform has none |
 | `Health` | `healthy`, `degraded`, `offline` or `unknown` |
 | `LastSeen` | The last sign of life (UTC), or `$null` for never or unknown |
+| `Maintenance` | `$true` when the platform keeps new work off the node, or `$null` when the platform has no such mode |
+| `Connection` | How the platform reaches the agent: `direct` or `outbound` (the agent dials out), or `$null` when it does not say |
+| `Linked` | For `outbound`: is the agent's link up; otherwise `$null` |
+| `AgentUrl` | The address the platform calls the agent at, or `$null` |
+| `CpuPercent`, `RamUsedMb`, `RamTotalMb` | What the platform last heard about the node's use, or `$null` |
+| `Problem` | What the platform alone can see is wrong, in plain words (a list, often empty). NexusInfra: an outbound node whose agent link is down |
 | `Raw` | The platform's own object, for a connector's own steps |
+
+The status (`ConvertTo-NexusNodeStatus`) reads only these fields. It adds the generic problems (not registered, not
+healthy, the inventory's `reach` against `Connection`, the host and its agent container) to the connector's `Problem`.
+Why these fields and not just `Raw`: K17 in [ontwerpkeuzes.md](ontwerpkeuzes.md) (a proposal for Tom to confirm).
 
 ## The steps of a connector
 
@@ -89,5 +113,5 @@ can only register an environment whose agent already answers.
 
 | Name | Platform | Status |
 |---|---|---|
-| `NexusInfra` | [NexusInfra](https://github.com/Tombomeke-Studios/NexusInfra) | `src/connectors/NexusInfra/`: registered, with its four steps; the platform operations follow |
+| `NexusInfra` | [NexusInfra](https://github.com/Tombomeke-Studios/NexusInfra) | `src/connectors/NexusInfra/`: registered, with its four steps and the operations `GetNodes` (`GET /nodes`) and `RemoveNode` (`DELETE /nodes/<id>`, `409` = `NexusFleet.NodeInUse`); its steps `RegisterNode`, `VerifyHealthy` and `AgentReachable` call its API directly, which is fine inside a connector; the other operations follow |
 | `Portainer` | [Portainer CE](https://www.portainer.io/) | planned, as the proof that the contract fits a second platform |

@@ -480,3 +480,36 @@ Format per keuze:
 - **Nog niet:** servers verplaatsen (`-Servers Move`, #188). Dat vraagt een keuze van doelnode, wachten op een
   kopie op de achtergrond, en servers in het node-lab om het echt te bewijzen. Het hoort bij dezelfde cmdlet; de
   vraag voor Tom is of het voor de oplevering nodig is, of dat `Keep` en `Stop` volstaan.
+
+### K17 — Wat een platform over een node zegt: `NexusFleet.PlatformNode` (#177)
+
+- **Vraag:** status, drift en verwijderen lazen de velden van NexusInfra zelf (`id`, `health`, `lastHeartbeat`,
+  `connection`, `linked`, `maintenance`, `cpuPercent`, ...). Achter een connector mag de motor die namen niet meer
+  kennen. Maar `ConvertTo-NexusNodeStatus` heeft controles die alleen bij NexusInfra bestaan (de agent link, het
+  verschil tussen `reach` in de inventaris en `connection` in NexusInfra) en toont velden die NexusInfra geeft
+  (onderhoud, CPU, RAM). Waar komen die?
+- **Opties:**
+  1. `PlatformNode` heeft alleen `Id`, `Name`, `Location`, `Health`, `LastSeen` en `Raw`; de status leest de rest uit
+     `Raw` (de velden van NexusInfra);
+  2. elke connector maakt zelf het hele statusobject;
+  3. `PlatformNode` krijgt ook de velden die meer platformen kunnen hebben (`Maintenance`, `Connection`, `Linked`,
+     `AgentUrl`, `CpuPercent`, `RamUsedMb`, `RamTotalMb`, `$null` als het platform ze niet heeft) en een lijst
+     `Problem`: wat alleen het platform zelf kan zien, al in gewone woorden.
+- **Keuze (voorstel van Claude Code, door Tom te bevestigen):** optie 3.
+  - De `GetNodes` van NexusInfra zet elk record om: id = `Id` = `Name` (de naam in de inventaris), een hartslag van
+    1970 = nooit (`LastSeen` `$null`), geen `connection` = `direct`, en een outbound node waarvan de link niet op is
+    krijgt het probleem "its agent link is down" in `Problem`.
+  - `ConvertTo-NexusNodeStatus` leest alleen de velden van `PlatformNode`. Het voegt de algemene problemen toe (niet
+    geregistreerd, niet healthy, `reach` tegen `Connection`, de host, de agent-container) aan de `Problem` van de
+    connector. Het krijgt de naam van het platform (`-Platform`), zodat de zinnen kloppen ("not registered in
+    Portainer"); voor NexusInfra blijven ze letterlijk dezelfde.
+  - Het statusobject (`NexusFleet.NodeStatus`) houdt dezelfde eigenschappen, in dezelfde volgorde: de tabelweergave,
+    de CSV-export en wie de uitvoer al gebruikt, merken niets.
+- **Verworpen:** optie 1: dan leest de motor nog steeds de veldnamen van NexusInfra, alleen via een omweg, en een
+  tweede platform moet zijn velden onder die namen in `Raw` zetten. Optie 2: elke connector zou dezelfde logica
+  (inventaris, host, agent-container) opnieuw schrijven, en het statusobject zou per platform verschillen.
+- **Gevolg:** `PlatformNode` is groter dan in het eerste ontwerp (K15), maar elk veld zegt iets dat ook bij een ander
+  platform kan bestaan; wat een platform niet heeft, is `$null`. `RemoveNode` meldt een weigering met de fout-id
+  `NexusFleet.NodeInUse`; `Remove-NexusNode` laat de host dan ongemoeid, zoals vroeger bij een `409`. De stappen van
+  NexusInfra (`RegisterNode`, `VerifyHealthy`, `AgentReachable`) blijven de API van NexusInfra zelf aanroepen: ze
+  zitten in de connector, dus daar mag dat.

@@ -103,19 +103,19 @@ function Get-NexusFleetStatus {
             $ThrottleLimit = $config.Preflight.ThrottleLimit
         }
         $run = Initialize-NexusRunContext -LogRoot $config.Log.Directory -KeepRuns $config.Log.KeepRuns -Secret ([System.Net.NetworkCredential]::new('', $session.Token).Password)
-        Write-NexusLog -Context $run -Message "Fleet status: NexusInfra and $($hosts.Count) host(s)"
+        Write-NexusLog -Context $run -Message "Fleet status: $($config.Platform) and $($hosts.Count) host(s)"
 
-        # 1. NexusInfra's view. A failure here is reported, not fatal: the hosts can still be looked at.
+        # 1. The platform's view (the connector's GetNodes: NexusFleet.PlatformNode objects). A failure here is
+        #    reported, not fatal: the hosts can still be looked at.
         $nodes = @()
         $panelError = $null
         try {
-            $api = Get-NexusApiParameter -Session $session
-            $nodes = @(Invoke-NexusApi @api -Method GET -Path '/nodes')
+            $nodes = @(Invoke-NexusPlatformOperation -Name 'GetNodes' -Config $config -Context @{ Session = $session })
         }
         catch {
             $panelError = $_.Exception.Message
-            Write-Warning "NexusInfra could not be asked for the nodes; only the hosts are checked: $panelError"
-            Write-NexusLog -Context $run -Level Warning -Message "GET /nodes failed: $panelError"
+            Write-Warning "$($config.Platform) could not be asked for the nodes; only the hosts are checked: $panelError"
+            Write-NexusLog -Context $run -Level Warning -Message "Reading the nodes failed: $panelError"
         }
 
         # 2. The hosts, over ssh, $ThrottleLimit at a time (see Invoke-NexusHostLoop); one status per host, always.
@@ -129,14 +129,14 @@ function Get-NexusFleetStatus {
         }
         $seen = @(Invoke-NexusHostLoop @loop)
 
-        # 3. One status per node: the inventory first, in its order, then the nodes only NexusInfra knows.
+        # 3. One status per node: the inventory first, in its order, then the nodes only the platform knows.
         $results = foreach ($hostInfo in $hosts) {
-            $node = $nodes | Where-Object id -EQ $hostInfo.Name | Select-Object -First 1
+            $node = $nodes | Where-Object Name -EQ $hostInfo.Name | Select-Object -First 1
             $hostStatus = $seen | Where-Object Host -EQ $hostInfo.Name | Select-Object -First 1
-            ConvertTo-NexusNodeStatus -Name $hostInfo.Name -Node $node -HostInfo $hostInfo -HostStatus $hostStatus -PanelError $panelError
+            ConvertTo-NexusNodeStatus -Platform $config.Platform -Name $hostInfo.Name -Node $node -HostInfo $hostInfo -HostStatus $hostStatus -PanelError $panelError
         }
-        $results = @($results) + @(foreach ($node in $nodes | Where-Object { $_.id -notin $hosts.Name } | Sort-Object -Property id) {
-                ConvertTo-NexusNodeStatus -Name $node.id -Node $node -HostInfo $null -HostStatus $null
+        $results = @($results) + @(foreach ($node in $nodes | Where-Object { $_.Name -notin $hosts.Name } | Sort-Object -Property Name) {
+                ConvertTo-NexusNodeStatus -Platform $config.Platform -Name $node.Name -Node $node -HostInfo $null -HostStatus $null
             })
 
         $okCount = @($results | Where-Object Ok).Count

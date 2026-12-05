@@ -1,22 +1,22 @@
 function Invoke-NexusHostRemoval {
     <#
     .SYNOPSIS
-    Removes one node: deregisters it in NexusInfra and removes the agent from its host. Never throws.
+    Removes one node: deregisters it on the platform and removes the agent from its host. Never throws.
 
     .DESCRIPTION
     The per-host work of Remove-NexusNode (E3: tested directly, the parallel loop around it stays thin).
       1. Host   one ssh call: is the agent container there, and its env file? Nothing is changed.
-      2. Node   GET /nodes: is the node registered?
-      3. Node   DELETE /nodes/<name>. NexusInfra refuses (409) while the node hosts a running server; the host is
-                then left alone, so a refused removal changes nothing.
+      2. Node   the connector's GetNodes: is the node registered?
+      3. Node   the connector's RemoveNode. The platform may refuse (NexusFleet.NodeInUse: NexusInfra while the node
+                hosts a running server); the host is then left alone, so a refused removal changes nothing.
       4. Agent  removes the agent container and its env file (it holds the secrets) from the host.
-      5. Node   a heartbeat the agent sent just before it stopped makes NexusInfra create the node again, so the
-                node is looked up once more and deleted again when it is back.
+      5. Node   a heartbeat the agent sent just before it stopped can make the platform create the node again
+                (NexusInfra does), so the node is looked up once more and removed again when it is back.
     Only what is there is removed, so a second run changes nothing (Changed = $false). Docker and the backups volume
     stay: Docker may have been on the host before NexusFleet, and the volume is data.
 
-    With -PlanOnly only 1 and 2 run (the dry run of -WhatIf). A dry run cannot see whether NexusInfra would refuse
-    the node: only the DELETE itself answers that.
+    With -PlanOnly only 1 and 2 run (the dry run of -WhatIf). A dry run cannot see whether the platform would refuse
+    the node: only the removal itself answers that.
 
     Returns one NexusFleet.RemoveResult: Host, Success, PlanOnly, Changed, Step (where it failed), Error, Node and
     Agent (Absent, Present, Removed, WouldRemove, or Unknown for a host that was not reached).
@@ -80,7 +80,6 @@ function Invoke-NexusHostRemoval {
 
     try {
         $ssh = Get-NexusSshParameter -HostInfo $HostInfo -Config $Config
-        $api = Get-NexusApiParameter -Session $Session
         $container = ConvertTo-NexusShellArgument -Value $Config.Agent.ContainerName
         $envFile = ConvertTo-NexusShellArgument -Value $Config.Agent.EnvFile
 
@@ -100,10 +99,10 @@ function Invoke-NexusHostRemoval {
             $result.Agent = if ($agentThere) { 'Present' } else { 'Absent' }
         }
 
-        # 2. Is the node registered?
+        # 2. Is the node registered? The platform's id of it is needed to remove it.
         $result.Step = 'Node'
-        $nodes = @(Invoke-NexusApi @api -Method GET -Path '/nodes')
-        $nodeThere = [bool]($nodes | Where-Object id -EQ $name)
+        $node = @(Invoke-NexusPlatformOperation -Name 'GetNodes' -Config $Config -Context @{ Session = $Session }) | Where-Object Name -EQ $name | Select-Object -First 1
+        $nodeThere = [bool]$node
         $result.Node = if ($nodeThere) { 'Present' } else { 'Absent' }
 
         if ($PlanOnly) {
@@ -111,14 +110,15 @@ function Invoke-NexusHostRemoval {
             if ($agentThere) { $result.Agent = 'WouldRemove' }
         }
         else {
-            # 3. Deregister first: NexusInfra refuses a node with running servers, and then the host stays as it is.
+            # 3. Deregister first: the platform may refuse (NexusInfra: running servers), and then the host stays as it is.
             if ($nodeThere) {
                 try {
-                    $null = Invoke-NexusApi @api -Method DELETE -Path "/nodes/$name"
+                    $null = Invoke-NexusPlatformOperation -Name 'RemoveNode' -Config $Config -Context @{ Session = $Session; Id = $node.Id }
                 }
                 catch {
-                    if ($_.FullyQualifiedErrorId -like 'NexusApi.Conflict*') {
-                        throw "node $name still hosts a running server, nothing was changed. Stop or move its servers first."
+                    $caught = $_
+                    if ($caught.FullyQualifiedErrorId -like 'NexusFleet.NodeInUse*') {
+                        throw "$($caught.Exception.Message), nothing was changed. Stop or move what runs on it first."
                     }
                     throw
                 }
@@ -141,12 +141,12 @@ function Invoke-NexusHostRemoval {
                 $result.Changed = $true
             }
 
-            # 5. A last heartbeat of the agent that just stopped creates the node again in NexusInfra.
+            # 5. A last heartbeat of the agent that just stopped can create the node again (NexusInfra does).
             if ($nodeThere -and $containerThere) {
                 $result.Step = 'Node'
-                $nodes = @(Invoke-NexusApi @api -Method GET -Path '/nodes')
-                if ($nodes | Where-Object id -EQ $name) {
-                    $null = Invoke-NexusApi @api -Method DELETE -Path "/nodes/$name"
+                $back = @(Invoke-NexusPlatformOperation -Name 'GetNodes' -Config $Config -Context @{ Session = $Session }) | Where-Object Name -EQ $name | Select-Object -First 1
+                if ($back) {
+                    $null = Invoke-NexusPlatformOperation -Name 'RemoveNode' -Config $Config -Context @{ Session = $Session; Id = $back.Id }
                 }
             }
         }
