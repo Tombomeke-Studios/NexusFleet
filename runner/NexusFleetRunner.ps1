@@ -427,7 +427,7 @@ function Get-NexusRunnerLog {
     Get-NexusRunnerLog -LogRoot /data/nexusfleet/logs -Since $started
     #>
     [CmdletBinding()]
-    [OutputType([object[]])]
+    [OutputType([object[]], [System.Array])]
     param(
         [Parameter(Mandatory)]
         [string]$LogRoot,
