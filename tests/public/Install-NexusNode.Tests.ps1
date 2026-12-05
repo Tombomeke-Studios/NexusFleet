@@ -111,7 +111,7 @@ Describe 'Install-NexusNode' {
             Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusStoredToken -Times 0 -Exactly
         }
 
-        It 'refuses a broken broker URL before any host is touched (F6: the < > of an example)' {
+        It 'refuses a broken broker URL before any host is touched (F6: the brackets of an example)' {
             $broken = ConvertTo-SecureString -String 'amqp://fleet:<password>@broker:5672' -AsPlainText -Force
 
             { $hosts | Install-NexusNode -ThrottleLimit 1 -RabbitMqUrl $broken -InternalApiToken (Get-FakeSecretSet).InternalApiToken } |

@@ -32,7 +32,7 @@ Describe 'Get-NexusStoredToken and Save-NexusStoredToken' {
             Mock -CommandName Set-Secret -MockWith { }
         }
 
-        It 'stores the secret in <user folder>/secrets/<name>.clixml and reads it back' {
+        It 'stores the secret in secrets/NAME.clixml of the user folder and reads it back' {
             Save-NexusStoredToken -SecretName 'NexusFleet-ApiToken' -Token $token
 
             Test-Path -Path (Join-Path -Path $env:NEXUSFLEET_HOME -ChildPath 'secrets/NexusFleet-ApiToken.clixml') | Should -BeTrue
