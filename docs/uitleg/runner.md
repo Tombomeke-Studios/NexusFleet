@@ -62,6 +62,8 @@ dat in een terminal zou doen, en geeft het resultaat terug aan het panel.
   zodra er een verzoek is. [HttpListener](https://learn.microsoft.com/dotnet/api/system.net.httplistener)
 - **`Start-ThreadJob`**: voert een scriptblok uit in een andere thread van hetzelfde proces, zodat de lus vrij blijft.
   [Start-ThreadJob](https://learn.microsoft.com/powershell/module/threadjob/start-threadjob)
+- **`$using:`**: geeft een waarde van buiten mee aan het scriptblok van de thread (het pad van de module, de sleutel,
+  het token van de job). [about_Scopes](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_scopes)
 - **`.GetNewClosure()`**: neemt de huidige waarden van de variabelen mee in een scriptblok, zodat het later nog weet
   welke module en sleutel het moet gebruiken. [about_Script_Blocks](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_script_blocks)
 - **`CryptographicOperations.FixedTimeEquals`**: vergelijkt twee tokens altijd even snel, zodat de antwoordtijd niets

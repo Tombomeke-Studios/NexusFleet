@@ -85,7 +85,7 @@ Describe 'Test-NexusRunnerAuthorization' {
         $token = ConvertTo-SecureString -String $internal -AsPlainText -Force
     }
 
-    It 'accepts "Bearer <the token>" and nothing else' {
+    It 'accepts the word Bearer with the internal token, and nothing else' {
         Test-NexusRunnerAuthorization -Header "Bearer $internal" -Token $token | Should -BeTrue
         Test-NexusRunnerAuthorization -Header 'Bearer wrong' -Token $token | Should -BeFalse
         Test-NexusRunnerAuthorization -Header $internal -Token $token | Should -BeFalse

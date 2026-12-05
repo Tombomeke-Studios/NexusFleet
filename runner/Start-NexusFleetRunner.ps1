@@ -47,14 +47,16 @@ $env:NEXUSFLEET_HOME = Join-Path -Path $DataFolder -ChildPath 'nexusfleet'
 $env:NEXUSFLEET_CONFIG = $folder.ConfigPath
 
 # How one job is started: a thread in this process that imports the module and runs Invoke-NexusRunnerInstall.
-$functions = Join-Path -Path $PSScriptRoot -ChildPath 'NexusFleetRunner.ps1'
+# $using: hands the values to the thread; .GetNewClosure() keeps those of this script with the block.
+$functionsFile = Join-Path -Path $PSScriptRoot -ChildPath 'NexusFleetRunner.ps1'
+$moduleManifest = $ManifestPath
+$keyPath = $folder.KeyPath
 $startJob = {
     param($Job, $ApiToken)
-    Start-ThreadJob -ArgumentList $functions, $ManifestPath, $Job, $ApiToken, $settings, $folder.KeyPath -ScriptBlock {
-        param($Functions, $Manifest, $Job, $ApiToken, $Setting, $KeyPath)
-        . $Functions
-        Import-Module -Name $Manifest -Force
-        Invoke-NexusRunnerInstall -Job $Job -ApiToken $ApiToken -Setting $Setting -KeyPath $KeyPath
+    Start-ThreadJob -ScriptBlock {
+        . $using:functionsFile
+        Import-Module -Name $using:moduleManifest -Force
+        Invoke-NexusRunnerInstall -Job $using:Job -ApiToken $using:ApiToken -Setting $using:settings -KeyPath $using:keyPath
     }
 }.GetNewClosure()
 
