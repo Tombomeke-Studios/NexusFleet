@@ -179,6 +179,9 @@ In a later session, `Connect-NexusInfra` alone is enough. The connection lasts f
 
 ## Set-NexusAgentSecret
 
+Not needed when NexusFleet reads NexusInfra's `.env` itself (`ControlPlane`, see
+[Install-NexusNode](#install-nexusnode)): use it to set the values by hand, which then win over the `.env`.
+
 Stores the two secrets every node agent needs: the broker URL (`RABBITMQ_URL`) and NexusInfra's `INTERNAL_API_TOKEN`.
 You never put the URL together yourself: it asks the broker user (`RABBITMQ_USER` in the control plane's `.env`,
 default `nexusinfra`), the broker password (`RABBITMQ_PASS`) and the token, the secrets hidden, and builds
@@ -279,11 +282,14 @@ node-vps01    False Reachable cannot reach 203.0.113.10:2222 over ssh: ... Conne
 
 ## Install-NexusNode
 
-Store the agent's two secrets once with [`Set-NexusAgentSecret`](#set-nexusagentsecret) (or pass `-RabbitMqUrl` and
-`-InternalApiToken` each time):
+The agent needs two secrets, built from three values in NexusInfra's `.env`. Install-NexusNode finds them itself, in
+this order: the parameters `-RabbitMqUrl` and `-InternalApiToken`; else what [`Set-NexusAgentSecret`](#set-nexusagentsecret)
+stored (a value set by hand); else NexusInfra's own `.env`, read on every run when `ControlPlane.EnvFile` says where it
+is ([configuration.md](configuration.md#controlplane-where-nexusinfras-env-is)). `Start-NexusFleetSetup` sets that
+place for you; by hand, in your user folder's `config.psd1`:
 
 ```powershell
-Set-NexusAgentSecret
+@{ ControlPlane = @{ EnvFile = '/home/admin/nexusinfra/community/.env'; Host = 'panel.example.com'; User = 'admin' } }
 ```
 
 First the plan, then the installation:
