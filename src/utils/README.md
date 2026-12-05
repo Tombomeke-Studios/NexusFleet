@@ -20,6 +20,8 @@ Small internal functions the rest of the module builds on. None is exported.
 | **Asking the user** | |
 | `Read-NexusAnswer.ps1` | The only caller of `Read-Host`: one question, with a default or hidden for a secret (the seam the tests mock) |
 | `Get-NexusUrlPassword.ps1` | The password inside the broker URL, so the log can hide it on its own too |
+| **Hosts** | |
+| `ConvertTo-NexusHostList.ps1` | Checks host entries and makes `NexusFleet.Host` objects, with every problem named; shared by `Import-NexusInventory` and `Add-NexusNode` |
 | **Talking to hosts** | |
 | `Get-NexusSshParameter.ps1` | The ssh settings of one host (from the inventory and the config), as a splat for `Invoke-NexusHostCommand` |
 | `Get-NexusApiParameter.ps1` | The connection settings of the session, as a splat for `Invoke-NexusApi` |

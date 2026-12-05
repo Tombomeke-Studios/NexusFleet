@@ -97,83 +97,19 @@ function Import-NexusInventory {
 
         $defaults = if ($inventory.defaults -is [hashtable]) { $inventory.defaults } else { @{} }
         $entries = @($inventory.hosts)
-        $knownFields = 'name', 'address', 'port', 'user', 'location', 'role', 'keyFile', 'reach', 'agentUrl'
         $problems = [System.Collections.Generic.List[string]]::new()
-        $hosts = [System.Collections.Generic.List[object]]::new()
+        $hosts = @()
 
         if ($entries.Count -eq 0 -or $null -eq $entries[0]) {
             $problems.Add('the inventory has no hosts (expected a "hosts" list)')
         }
-
-        for ($i = 0; $i -lt $entries.Count -and $null -ne $entries[0]; $i++) {
-            $entry = $entries[$i]
-            # The host's name if it has a usable one, else its position (1-based).
-            $label = if ($entry.name -is [string] -and $entry.name) { "host $($i + 1) ($($entry.name))" } else { "host $($i + 1)" }
-
-            foreach ($field in $entry.Keys | Where-Object { $_ -notin $knownFields }) {
-                Write-Warning "Inventory ${label}: unknown field '$field' (check the spelling); it is ignored."
+        else {
+            # The checks and the objects are shared with Add-NexusNode (ConvertTo-NexusHostList).
+            $list = ConvertTo-NexusHostList -Entry $entries -Defaults $defaults -AgentPort $config.Agent.Port
+            $hosts = $list.Hosts
+            foreach ($problem in $list.Problems) {
+                $problems.Add($problem)
             }
-
-            # A value on the host wins; otherwise the default.
-            $value = @{}
-            foreach ($field in $knownFields) {
-                $value[$field] = if ($entry.ContainsKey($field)) { $entry[$field] } else { $defaults[$field] }
-            }
-            if ($null -eq $value.port) { $value.port = 22 }
-            if ($null -eq $value.reach) { $value.reach = 'direct' }
-
-            foreach ($required in 'name', 'address', 'user', 'location') {
-                if ([string]::IsNullOrWhiteSpace([string]$value[$required])) {
-                    $problems.Add("${label}: $required is missing")
-                }
-            }
-            if ($value.name -and $value.name -notmatch '^[a-z][a-z0-9-]{0,62}$') {
-                $problems.Add("${label}: name '$($value.name)' must be lowercase letters, digits and dashes, starting with a letter (max 63)")
-            }
-            # Same rule as Invoke-NexusHostCommand: not starting with a dash, so it can never become an ssh option.
-            if ($value.address -and $value.address -notmatch '^([A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?|[0-9A-Fa-f]*:[0-9A-Fa-f:]*)$') {
-                $problems.Add("${label}: address '$($value.address)' is not a host name, IPv4 or IPv6 address")
-            }
-            if (-not ($value.port -is [long] -or $value.port -is [int]) -or $value.port -lt 1 -or $value.port -gt 65535) {
-                $problems.Add("${label}: port '$($value.port)' must be a whole number 1-65535")
-            }
-            if ($value.user -and $value.user -notmatch '^[a-z_][a-z0-9_-]{0,31}$') {
-                $problems.Add("${label}: user '$($value.user)' is not a Linux user name")
-            }
-            if ($value.agentUrl -and $value.agentUrl -notmatch '^https?://\S+$') {
-                $problems.Add("${label}: agentUrl '$($value.agentUrl)' must be an http(s) URL")
-            }
-            if ($value.reach -notin 'direct', 'outbound') {
-                $problems.Add("${label}: reach '$($value.reach)' must be direct or outbound")
-            }
-            if ($value.reach -eq 'outbound' -and $entry.ContainsKey('agentUrl')) {
-                $problems.Add("${label}: agentUrl is never used for a host with reach outbound (its agent connects to the control plane); remove it")
-            }
-
-            # An outbound agent is never called on an address of its own, so it has no agent URL.
-            $agentUrl = if ($value.reach -eq 'outbound') { $null }
-            elseif ($value.agentUrl) { $value.agentUrl }
-            else { "http://$($value.address):$($config.Agent.Port)" }
-            $hosts.Add([pscustomobject]@{
-                    PSTypeName = 'NexusFleet.Host'
-                    Name       = $value.name
-                    Address    = $value.address
-                    Port       = [int]$value.port
-                    User       = $value.user
-                    Location   = $value.location
-                    Role       = $value.role
-                    KeyFile    = $value.keyFile
-                    Reach      = $value.reach
-                    AgentUrl   = $agentUrl
-                })
-        }
-
-        # Duplicates: two hosts with the same node name, or the same machine twice.
-        foreach ($group in $hosts | Where-Object Name | Group-Object -Property Name | Where-Object Count -GT 1) {
-            $problems.Add("name '$($group.Name)' is used more than once")
-        }
-        foreach ($group in $hosts | Where-Object Address | Group-Object -Property { "$($_.Address):$($_.Port)" } | Where-Object Count -GT 1) {
-            $problems.Add("$($group.Name) is listed more than once")
         }
 
         if ($problems.Count -gt 0) {
