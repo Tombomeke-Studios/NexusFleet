@@ -73,7 +73,8 @@ function ConvertTo-NexusHostList {
         if ($value.address -and $value.address -notmatch '^([A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?|[0-9A-Fa-f]*:[0-9A-Fa-f:]*)$') {
             $problems.Add("${label}: address '$($value.address)' is not a host name, IPv4 or IPv6 address")
         }
-        if (-not ($value.port -is [long] -or $value.port -is [int]) -or $value.port -lt 1 -or $value.port -gt 65535) {
+        $portIsValid = ($value.port -is [long] -or $value.port -is [int]) -and $value.port -ge 1 -and $value.port -le 65535
+        if (-not $portIsValid) {
             $problems.Add("${label}: port '$($value.port)' must be a whole number 1-65535")
         }
         if ($value.user -and $value.user -notmatch '^[a-z_][a-z0-9_-]{0,31}$') {
@@ -97,7 +98,8 @@ function ConvertTo-NexusHostList {
                 PSTypeName = 'NexusFleet.Host'
                 Name       = $value.name
                 Address    = $value.address
-                Port       = [int]$value.port
+                # 0 for a port with a problem: [int] of text such as 'ssh' would throw instead of reporting it.
+                Port       = if ($portIsValid) { [int]$value.port } else { 0 }
                 User       = $value.user
                 Location   = $value.location
                 Role       = $value.role

@@ -34,6 +34,16 @@ Describe 'ConvertTo-NexusHostList' {
         $list.Problems | Should -Contain '10.0.0.5:22 is listed more than once'
     }
 
+    It 'reports a port that is not a whole number (<Port>) as a problem instead of failing' -ForEach @(
+        @{ Port = 'ssh' }
+        @{ Port = 99999999999 }
+    ) {
+        $list = ConvertTo-NexusHostList -AgentPort 9100 -Entry @(@{ name = 'node-a'; address = '10.0.0.5'; user = 'fleet'; location = 'home'; port = $Port })
+
+        $list.Problems | Should -Be @("host 1 (node-a): port '$Port' must be a whole number 1-65535")
+        $list.Hosts[0].Port | Should -Be 0
+    }
+
     It 'returns no hosts and no problems for no entries' {
         $list = ConvertTo-NexusHostList -AgentPort 9100 -Entry @()
 
