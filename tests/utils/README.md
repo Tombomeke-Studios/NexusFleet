@@ -22,6 +22,9 @@
 | `ConvertTo-NexusShellArgument.Tests.ps1` | Quoting for bash, including quotes inside the value |
 | `ConvertFrom-NexusFactLine.Tests.ps1` | `key=value` answers: an `=` in the value, Windows line endings, empty lines |
 | `Get-NexusUrlPassword.Tests.ps1` | The password from a broker URL, encoded or missing, and a text that is no URL |
+| `ConvertFrom-NexusEnvFile.Tests.ps1` | The installer's `.env`, an `=` in a value, quotes, `export`, Windows line endings, a key twice |
+| `Get-NexusControlPlaneSecret.Tests.ps1` | A local `.env`, `BROKER_PORT`, the exact ssh command (path quoted, `cat` then `sudo -n cat`), and each error with its `Fix:` |
+| `Get-NexusAgentSecret.Tests.ps1` | The order: given, stored, `.env`; only "nothing stored" falls through, a failing vault never does |
 | `Invoke-NexusHostLoop.Tests.ps1` | The shared loop: one after the other with mocks, and in real runspaces. A failing host still gets a result, and the internal marker never leaks out |
 | `Save-NexusUserConfig.Tests.ps1` | The `.psd1` writer reads back unchanged; settings are added without losing the others |
 | `ConvertTo-NexusHostList.Tests.ps1` | Hashtables in, hosts and every problem out (the rules themselves: `Import-NexusInventory.Tests.ps1`) |
