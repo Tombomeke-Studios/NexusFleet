@@ -91,6 +91,10 @@ a group starts. One group = one branch, in this order.
 - [x] The broker host defaults to the panel's host (#197)
 - [x] `Add-NexusNode -Address`: one or a few hosts without an inventory file, through the same preflight and steps (#198) — K21: recorded in the user inventory
 
+### `feature/guided-setup`
+Tom, 2026-12-05: part of the MVP's usability, no change to the proposal.
+- [x] `Start-NexusFleetSetup` — an interactive, guided setup in the normal terminal (no full-screen TUI) that only calls the existing cmdlets and explains every failed check (#93)
+
 ### `feature/enrollment` — with NexusInfra (CLAUDE.md 2d)
 - [ ] Design agent enrollment: `docs/agent-enrollment.md` and a K-keuze (per-node credentials vs. the shared ones)
 - [ ] **[Tom]** Choose the enrollment variant and approve the change in NexusInfra
@@ -154,10 +158,6 @@ Portainer connector, nothing changes for NexusInfra: existing tests and the CI d
 
 ### `feature/publish`
 - [ ] Publish to the PowerShell Gallery from CI on a tag
-
-### `feature/guided-setup` — proposed, not yet agreed
-- [ ] **[Tom]** Propose the guided setup to the teacher as an extra; on a yes, add a changelog line to `docs/projectvoorstel.md`
-- [x] `Start-NexusFleetSetup` — an interactive, guided setup in the normal terminal (no full-screen TUI) that only calls the existing cmdlets and explains every failed check (#93)
 
 ## Phase 6 — Delivery
 
