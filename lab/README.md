@@ -8,6 +8,7 @@ and the demo prove that the module works. The results and decisions are in
 
 | | Question | Outcome | Folder |
 |---|---|---|---|
+| **E0** | How long does one node take by hand, against NexusFleet? | protocol ready; the measurement is Tom's (#15) | [E0-baseline/](E0-baseline/README.md) |
 | **E1** | How does NexusFleet talk to a host? | native `ssh`, secrets over stdin | [E1-transport/](E1-transport/README.md) |
 | **E2** | How does it handle many hosts at once? | `ForEach-Object -Parallel` | [E2-concurrency/](E2-concurrency/README.md) |
 | **E3** | Do Pester mocks reach into parallel runspaces? | no, so the work per host is its own function | [E3-mocks-parallel/](E3-mocks-parallel/README.md) |
