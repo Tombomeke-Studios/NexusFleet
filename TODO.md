@@ -102,6 +102,12 @@ Tom, 2026-12-05: part of the MVP's usability, no change to the proposal.
 - [ ] The steps get the agent's credentials from the control plane when it supports enrollment; else the current secrets
 - [ ] Check the control plane before the nodes: warn when the broker is only published on `127.0.0.1` or runs without an own user
 
+### `feature/panel-add-node` — with NexusInfra (CLAUDE.md 2d)
+Tom, 2026-12-05: the panel's "Add node" button runs NexusFleet, as the demo of real use. After connectors and guided setup.
+- [ ] Design: `docs/panel-integration.md` and a K-keuze (who runs NexusFleet, where the SSH key lives, how secrets and progress flow) (#206)
+- [ ] NexusFleet: a non-interactive entry point with JSON output for the panel (#206)
+- [ ] NexusInfra: the button calls it (`fleet-support:`), one line in `docs/nexusinfra-wijzigingen.md` (#206)
+
 ### `feature/getting-started`
 - [ ] `docs/getting-started.md`: the Azure scenario, one path; the README points there first
 - [ ] Control-plane checklist: what NexusInfra needs, how to check and fix each point
