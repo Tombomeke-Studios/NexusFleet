@@ -110,7 +110,7 @@ Tom, 2026-12-05: the panel's "Add node" button runs NexusFleet, as the demo of r
 - [ ] NexusInfra: the button calls it (`fleet-support:`), one line in `docs/nexusinfra-wijzigingen.md` (#206)
 
 ### `feature/getting-started`
-- [ ] `docs/getting-started.md`: the Azure scenario, one path; the README points there first
+- [x] `docs/getting-started.md`: the Azure scenario, one path; the README points there first (#209)
 - [ ] Control-plane checklist: what NexusInfra needs, how to check and fix each point
 - [ ] Troubleshooting for Windows: PowerShell 7 in Windows Terminal (not Git Bash/mintty), `Unblock-File`, VirtualBox on Hyper-V, `Read-Host`'s argument is the prompt
 
