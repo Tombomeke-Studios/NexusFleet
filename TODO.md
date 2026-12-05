@@ -87,9 +87,9 @@ a group starts. One group = one branch, in this order.
 - [x] `Set-NexusAgentSecret`: asks user, password and `INTERNAL_API_TOKEN` separately and builds the broker URL itself (#192)
 
 ### `feature/simple-path`
-- [ ] `Connect-NexusInfra -BaseUrl` remembers the panel address (and `-AllowUnencryptedHttp` for a lab) for later sessions and prompts for the token itself
-- [ ] The broker host defaults to the panel's host
-- [ ] `Add-NexusNode -Address`: one or a few hosts without an inventory file, through the same preflight and steps
+- [x] `Connect-NexusInfra -BaseUrl` remembers the panel address (and `-AllowUnencryptedHttp` for a lab) for later sessions and prompts for the token itself (#196)
+- [x] The broker host defaults to the panel's host (#197)
+- [x] `Add-NexusNode -Address`: one or a few hosts without an inventory file, through the same preflight and steps (#198) — K21: recorded in the user inventory
 
 ### `feature/guided-setup`
 Tom, 2026-12-05: part of the MVP's usability, no change to the proposal.
@@ -121,7 +121,7 @@ Tom, 2026-12-05: the panel's "Add node" button runs NexusFleet, as the demo of r
 - [ ] Progress per step per host, and a log line when a step starts
 - [ ] A time-out per host for the whole installation
 - [ ] A log line while waiting for the apt lock (unattended-upgrades)
-- [ ] `Get-NexusFleetConfig` / `Set-NexusFleetConfig` and inventory cmdlets
+- [ ] `Get-NexusFleetConfig` / `Set-NexusFleetConfig` and inventory cmdlets (e.g. remove a host from the user inventory, K21)
 - [ ] NexusInfra: the installer completes an existing `.env` (broker bind, broker user)
 
 ## Phase 5 — Extras (only after `v1.0.0`, in this order)

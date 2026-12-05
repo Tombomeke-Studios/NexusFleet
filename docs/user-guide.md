@@ -112,21 +112,36 @@ Every value is described in [configuration.md](configuration.md).
 ## Connect-NexusInfra
 
 Connects to the panel and checks, before anything else, that the token may manage nodes. It checks that the account
-is `admin` or `owner`, and that the token has the `admin` scope. `-Save` stores the token for the next session.
+is `admin` or `owner`, and that the token has the `admin` scope.
+
+The first time, give the panel's address. Connect-NexusInfra asks for the API token itself (hidden: never type it as
+the prompt of `Read-Host`), and after a successful connection it remembers the address in your
+[user folder](configuration.md#your-user-folder) and stores the token (with SecretManagement, when it and a vault
+are there; otherwise the next session asks again):
 
 ```powershell
-Connect-NexusInfra -Token (Read-Host -AsSecureString 'API token') -Save
+Connect-NexusInfra -BaseUrl https://panel.example.com
 ```
 
 ```text
+API token for https://panel.example.com: ********
+
+Platform     : NexusInfra
 BaseUrl      : https://panel.example.com
 User         : admin@example.com
 PlatformRole : owner
 TokenSaved   : True
-RunId        : 20261104T073500Z-1a2b3c
+Remembered   : True
+RunId        : 20261205T073500Z-1a2b3c
 ```
 
 In a later session, `Connect-NexusInfra` alone is enough. The connection lasts for the PowerShell session.
+
+- A lab panel without TLS on a trusted network: `Connect-NexusInfra -BaseUrl http://192.168.0.117:9400
+  -AllowUnencryptedHttp` (remembered too; one warning per session).
+- In a script, pass the token: `Connect-NexusInfra -Token $token`; `-Save` stores a given token as well.
+- A `config/nexusinfra.local.psd1` that sets `Api.BaseUrl` wins over the remembered address; Connect-NexusInfra warns
+  when that happens.
 
 ## Set-NexusAgentSecret
 
@@ -140,9 +155,9 @@ Set-NexusAgentSecret
 ```
 
 ```text
-BrokerHost BrokerPort BrokerUser Store Saved
----------- ---------- ---------- ----- -----
-10.0.0.2         5672 nexusinfra File   True
+BrokerHost BrokerPort BrokerUser Store            Saved
+---------- ---------- ---------- -----            -----
+10.0.0.2         5672 nexusinfra SecretManagement  True
 ```
 
 With all three parameters it asks nothing (for scripts):
@@ -156,19 +171,48 @@ by default SecretManagement (a vault); with `File` on Windows a file in your use
 can decrypt.
 `Install-NexusNode` reads them from there. The broker URL is checked before any host is touched: no `<` or `>` of an
 example, a user and a password, `amqp://` or `amqps://` (`NexusFleet.BrokerUrlInvalid` otherwise).
+
 ## Connect-NexusFleet
 
 The general form of `Connect-NexusInfra`, for any platform NexusFleet has a connector for
 ([connectors.md](connectors.md)). `Connect-NexusInfra` is exactly `Connect-NexusFleet -Platform NexusInfra`.
 
 ```powershell
-Connect-NexusFleet -Platform NexusInfra -Token (Read-Host -AsSecureString 'API token') -Save
+Connect-NexusFleet -Platform NexusInfra -BaseUrl https://panel.example.com
 ```
 
 The platform's own check of the token runs (for NexusInfra the one above), and the connection remembers the
 platform. `-Platform` must be the platform the config chooses (the key `Platform`), because every cmdlet after it
 uses that platform's connector: another one stops with `NexusFleet.PlatformMismatch`. Without `-Platform`, the
-config's platform is used.
+config's platform is used. It asks for the token, remembers the address and takes `-AllowUnencryptedHttp` exactly
+like `Connect-NexusInfra` above.
+
+## Add-NexusNode
+
+Turns one or a few machines into nodes without an inventory file: the address, the SSH user and the key are enough.
+It builds the same hosts as `Import-NexusInventory` and runs `Install-NexusNode` on them, so the preflight, the steps,
+the rollback and the results are exactly the same.
+
+```powershell
+Add-NexusNode -Address 20.31.4.5 -User azureuser -KeyFile ~/.ssh/azure.pem
+```
+
+```text
+Host            Success Changed PlanOnly Step Error
+----            ------- ------- -------- ---- -----
+node-20-31-4-5     True    True    False
+```
+
+- The node is named `node-<address>`; give `-Name` for one machine to choose it, and `-Location` for what NexusInfra
+  shows. `-Address 20.31.4.5, 20.31.4.6` adds several at once.
+- `-WhatIf` shows the plan and changes nothing.
+- A machine that became a node is recorded in `inventory.json` in your [user folder](configuration.md#your-user-folder),
+  so `Import-NexusInventory` without `-Path` gives it to the other cmdlets later:
+
+  ```powershell
+  Import-NexusInventory | Get-NexusFleetStatus
+  Import-NexusInventory | Sync-NexusFleet -WhatIf
+  ```
 
 ## Import-NexusInventory
 

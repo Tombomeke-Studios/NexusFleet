@@ -51,6 +51,28 @@ Describe 'Get-NexusConfig' {
         $config.Api.TimeoutSeconds | Should -Be 30
     }
 
+    Context 'the broker host defaults to the panel''s host (F2)' {
+        It 'uses the host of Api.BaseUrl (<BaseUrl>) when Broker.Host is empty' -ForEach @(
+            @{ BaseUrl = 'https://panel.example.com'; Expected = 'panel.example.com' }
+            @{ BaseUrl = 'http://192.168.0.117:9400'; Expected = '192.168.0.117' }
+            @{ BaseUrl = 'http://[fd00::5]:9400'; Expected = 'fd00::5' }
+        ) {
+            $path = Write-TestConfig
+            $localPath = Join-Path -Path $TestDrive -ChildPath 'nexusinfra.local.psd1'
+            Set-Content -Path $localPath -Value "@{ Api = @{ BaseUrl = '$BaseUrl' } }"
+
+            (Get-NexusConfig -Path $path -LocalPath $localPath).Broker.Host | Should -Be $Expected
+        }
+
+        It 'keeps a Broker.Host that is set' {
+            $path = Write-TestConfig
+            $localPath = Join-Path -Path $TestDrive -ChildPath 'nexusinfra.local.psd1'
+            Set-Content -Path $localPath -Value "@{ Api = @{ BaseUrl = 'https://panel.example.com' }; Broker = @{ Host = '10.0.0.2' } }"
+
+            (Get-NexusConfig -Path $path -LocalPath $localPath).Broker.Host | Should -Be '10.0.0.2'
+        }
+    }
+
     Context 'your user settings (config.psd1 in the user folder, K19)' {
         BeforeEach {
             $userFolder = (New-Item -Path (Join-Path -Path $TestDrive -ChildPath 'user-folder') -ItemType Directory -Force).FullName

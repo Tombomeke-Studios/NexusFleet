@@ -122,7 +122,7 @@ The test `tests/Quality.Tests.ps1` makes sure every key below has such a rule.
 
 | Key | Default | Rule | Meaning |
 |---|---|---|---|
-| `Host` | `localhost` | host name or IP | The broker's address **as seen from the hosts**. `Test-NexusHost` checks it from each host. Set it in your local file. |
+| `Host` | `''` | host name or IP, or `''` | The broker's address **as seen from the hosts**. `''` means the host of `Api.BaseUrl`: NexusInfra runs the broker on the control plane, so with a panel at `https://panel.example.com` the hosts use `panel.example.com:5672`. Set it only when the hosts reach the broker under another name (a private address, say). `Test-NexusHost` checks it from each host; `Set-NexusAgentSecret` builds the broker URL with it. |
 | `Port` | `5672` | 1-65535 | The AMQP port. |
 
 The full broker URL contains a password, so it is not here. It is a secret, passed at install time (see

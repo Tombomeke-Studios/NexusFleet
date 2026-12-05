@@ -14,10 +14,23 @@ LONG DESCRIPTION
     it checks before every step whether the step is still needed, undoes what
     it changed when a step fails, and gives one result object per host.
 
-THE WORKFLOW
-    1. Connect to the panel (once per session; -Save stores the token):
+THE SHORT WAY
+    For one or a few machines, three commands, without writing a file:
 
-           Connect-NexusInfra -Token (Read-Host -AsSecureString 'API token') -Save
+           Connect-NexusInfra -BaseUrl https://panel.example.com
+           Set-NexusAgentSecret
+           Add-NexusNode -Address 20.31.4.5 -User azureuser -KeyFile ~/.ssh/azure.pem
+
+    Connect-NexusInfra asks for the token itself and remembers the panel;
+    Set-NexusAgentSecret asks for the agent's secrets once. Later sessions
+    only need Connect-NexusInfra. The hosts added are recorded, so
+    Import-NexusInventory (without -Path) returns them.
+
+THE WORKFLOW
+    1. Connect to the panel (once per session; the first time with -BaseUrl,
+       it asks for the token and remembers both):
+
+           Connect-NexusInfra -BaseUrl https://panel.example.com
 
        Store the agent's two secrets once; it asks for each part and builds
        the broker URL itself:
@@ -75,6 +88,7 @@ THE CMDLETS
     Remove-NexusNode         Deregisters nodes and removes their agents.
     Sync-NexusFleet          Finds drift from the inventory and repairs it.
     Set-NexusAgentSecret     Stores the agent's broker URL and internal token.
+    Add-NexusNode            Turns machines into nodes by address, no file.
     Update-NexusNode         Upgrades the agents node by node (rolling).
 
     Get-Help <cmdlet> -Full shows every parameter, the output and examples.
@@ -146,6 +160,7 @@ SEE ALSO
     Remove-NexusNode
     Sync-NexusFleet
     Set-NexusAgentSecret
+    Add-NexusNode
     Update-NexusNode
     https://github.com/Tombomeke-Studios/NexusFleet/blob/dev/docs/user-guide.md
 
