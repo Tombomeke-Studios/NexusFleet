@@ -7,7 +7,7 @@
 | `Invoke-NexusPlatformOperation.Tests.ps1` | With a test connector: the operation of the configured platform runs with its values and the config; a missing operation and an unknown platform give clear error ids; an operation's own error id passes through |
 | `Invoke-NexusStepSequence.Tests.ps1` | The step runner: Test, then Apply where needed. On a failure it rolls back only what this run applied, in reverse. `-PlanOnly` runs only the Tests |
 | `Invoke-NexusStepCommand.Tests.ps1`, `Invoke-NexusStepApi.Tests.ps1` | The helpers steps use, with the settings of the step context |
-| `Invoke-NexusHostPreflight.Tests.ps1` | Every preflight check, passing and failing, from one fact at a time |
+| `Invoke-NexusHostPreflight.Tests.ps1` | Every preflight check, passing and failing, from one fact at a time; the platform's own checks (NexusInfra's, another platform's, none) |
 | `Invoke-NexusHostInstall.Tests.ps1` | A whole install against the fake fleet: twice in a row (the second run changes nothing), a failure at each step (with rollback), and the dry run |
 | `Invoke-NexusHostRemoval.Tests.ps1` | A removal against the fake fleet: the order (deregister, agent, deregister again after a last heartbeat), a second run, a node NexusInfra refuses, an unreachable host, the dry run |
 | `Get-NexusHostStatus.Tests.ps1` | The facts one host reports about itself, an unreachable host, and odd answers |
