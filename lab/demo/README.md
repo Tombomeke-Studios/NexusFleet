@@ -122,6 +122,17 @@ extra "secured connection": Caddy as the only entry with an IP allowlist, TLS an
 
 Docker-published ports bypass `ufw`; restricting 9100 to the orchestrator is part of the "secured connection" extra.
 
+VMs in VirtualBox: [vm-template/](../vm-template/README.md) makes a template and linked clones in two commands. What
+counted in the lab-VM demo of 2026-12-04:
+
+- **Bridged network**, so the control plane reaches port 9100 and your machine reaches port 22 directly.
+- **1 vCPU per VM when Hyper-V is on** (Docker Desktop on Windows): VirtualBox on top of Hyper-V gives soft lockups,
+  and a VM that hangs looks like a broken node.
+- **A snapshot `fresh`** before the first run; restore it for every new demo run, so the first run really starts from
+  a fresh host and the second run proves that nothing changes.
+- **`node-broken`**: an address where nothing listens (a closed port, or a free address on your network). Its preflight
+  fails while the others become nodes: the third criterion.
+
 ## 3. The admin machine
 
 PowerShell 7.6, OpenSSH client, and SecretManagement with a vault:
