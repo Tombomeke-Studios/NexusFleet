@@ -34,3 +34,4 @@ Eén bestand per onderwerp. Elk bestand groeit mee wanneer de code van dat onder
 | Gebruikersmap en geheimen | [config-en-geheimen.md](config-en-geheimen.md) | De gebruikersmap (K19), geheimen zonder kluis (K20), de controle van de broker-URL, `Set-NexusAgentSecret`, `Read-NexusAnswer` |
 | Het eenvoudige pad | [eenvoudig-pad.md](eenvoudig-pad.md) | `Connect-NexusFleet` vraagt het token en onthoudt het panel, het broker-adres van het panel, `Add-NexusNode` zonder inventarisbestand (K21) |
 | Begeleide setup | [begeleide-setup.md](begeleide-setup.md) | `Start-NexusFleetSetup`: de zes stappen, één vraagfunctie (`Read-NexusAnswer -Choice`), velden controleren met de regels van de inventaris |
+| Lab-VM's | [lab-vms.md](lab-vms.md) | De VirtualBox-template (`prepare-template.sh`) en de klonen met snapshot `fresh` (`New-NexusLabVm.ps1`) |
