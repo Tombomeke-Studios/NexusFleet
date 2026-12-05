@@ -126,7 +126,8 @@ The first two extras were built before `v1.0.0` at Tom's request (2026-11-10), w
 - [x] `Sync-NexusFleet` — compare a desired state (JSON) with reality; report differences; repair with `-WhatIf` support (#160) — the desired state is the inventory plus the config (K14)
 
 ### `feature/rolling-maintenance`
-- [ ] Per node: maintenance on (`PATCH /nodes/:id/maintenance`), move or stop servers, upgrade the agent, verify, maintenance off; stop the whole run at the first failure
+- [x] Per node: maintenance on (`PATCH /nodes/:id/maintenance`), stop servers or keep them running, upgrade the agent, verify, maintenance off; stop the whole run at the first failure — `Update-NexusNode` (#187, K16)
+- [ ] Move servers to another node during the upgrade: `Update-NexusNode -Servers Move` via `POST /deployments/:id/migrate` (#188) — [Tom] needed for delivery, or are Keep and Stop enough?
 
 ### `feature/connectors`
 Approved by the teacher on 2026-10-29 (quote and approach in [docs/verbeterplan.md](docs/verbeterplan.md), section 6).

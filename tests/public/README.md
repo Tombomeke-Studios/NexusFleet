@@ -19,6 +19,8 @@ Plus:
 | `Get-NexusServer.Tests.ps1` | Every page is read, the filters reach NexusInfra escaped, nothing but GET is sent, and a platform without servers gives `NexusFleet.OperationNotSupported` |
 | `Invoke-NexusFleetAction.Tests.ps1` | Batches of at most 100, a result per server, a failed batch that does not stop the next, and `-WhatIf` sending nothing |
 | `Remove-NexusNode.Integration.Tests.ps1` | Removal in the node lab: the plan, the nodes gone and staying gone, a second run that changes nothing, one failing host; plus `Get-NexusServer` and `Invoke-NexusFleetAction` against a real NexusInfra |
+| `Update-NexusNode.Tests.ps1` | The rolling part (per-node work mocked): one node after the other, the stop at the first failure, `-WhatIf`, the server mode from the config, the secrets passed on, only for NexusInfra |
+| `Update-NexusNode.Integration.Tests.ps1` | In the node lab: every agent recreated and every node healthy and undrained after a rolling run; a drained node skipped; a host that is not a node stops the run before the next node |
 | `Sync-NexusFleet.Tests.ps1` | Drift against the fake fleet: a changed label, a missing agent, an unmanaged node, a host that cannot be compared; `-WhatIf` changes nothing and the repair touches only what drifted |
 | `Sync-NexusFleet.Integration.Tests.ps1` | In the node lab: a label changed through the API and an agent removed on the host are reported, repaired, and gone on the next run |
 | `Add-NexusNode.Tests.ps1` | Through `Install-NexusNode` on the fake fleet: the node name, the recorded user inventory (updated, kept, never a failed host, nothing with `-WhatIf`), and every invalid host refused before anything is touched |

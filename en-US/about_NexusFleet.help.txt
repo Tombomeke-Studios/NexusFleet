@@ -69,6 +69,12 @@ THE WORKFLOW
            $hosts | Sync-NexusFleet -WhatIf
            $hosts | Sync-NexusFleet
 
+    8. Upgrade the agents to the image in the config, one node at a time,
+       each in maintenance; the run stops at the first node that fails:
+
+           $hosts | Update-NexusNode -WhatIf
+           $hosts | Update-NexusNode
+
 THE CMDLETS
     Connect-NexusFleet       Connects to the platform of the config (-Platform).
     Connect-NexusInfra       Short form: Connect-NexusFleet -Platform NexusInfra.
@@ -83,6 +89,7 @@ THE CMDLETS
     Sync-NexusFleet          Finds drift from the inventory and repairs it.
     Set-NexusAgentSecret     Stores the agent's broker URL and internal token.
     Add-NexusNode            Turns machines into nodes by address, no file.
+    Update-NexusNode         Upgrades the agents node by node (rolling).
 
     Get-Help <cmdlet> -Full shows every parameter, the output and examples.
 
@@ -154,6 +161,7 @@ SEE ALSO
     Sync-NexusFleet
     Set-NexusAgentSecret
     Add-NexusNode
+    Update-NexusNode
     https://github.com/Tombomeke-Studios/NexusFleet/blob/dev/docs/user-guide.md
 
 KEYWORDS

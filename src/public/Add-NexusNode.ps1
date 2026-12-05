@@ -178,5 +178,8 @@ function Add-NexusNode {
         Write-Verbose "Recorded $($installed -join ', ') in $inventoryPath"
     }
 
-    $results
+    # One result per host, each on its own (not the array as one object).
+    foreach ($result in $results) {
+        $result
+    }
 }
