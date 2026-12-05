@@ -157,7 +157,7 @@ Portainer connector, nothing changes for NexusInfra: existing tests and the CI d
 
 ### `feature/guided-setup` — proposed, not yet agreed
 - [ ] **[Tom]** Propose the guided setup to the teacher as an extra; on a yes, add a changelog line to `docs/projectvoorstel.md`
-- [ ] `Start-NexusFleetSetup` — an interactive, guided setup in the normal terminal (no full-screen TUI) that only calls the existing cmdlets and explains every failed check (#93)
+- [x] `Start-NexusFleetSetup` — an interactive, guided setup in the normal terminal (no full-screen TUI) that only calls the existing cmdlets and explains every failed check (#93)
 
 ## Phase 6 — Delivery
 
