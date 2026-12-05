@@ -397,6 +397,43 @@ $hosts | Sync-NexusFleet -Confirm:$false  # repairs without asking
 - A host that cannot be compared (unreachable, no sudo) is reported with an `Error`; the others still run.
 - A changed agent secret is not visible as drift. Use `Install-NexusNode -Force` after changing one.
 
+## Update-NexusNode
+
+Rolling maintenance: a new agent version on every node, without taking the fleet down. The nodes are done one after
+the other, so at most one node is out of the pool, and a bad version stops the run on the first node.
+
+```powershell
+$hosts | Update-NexusNode -WhatIf                # the plan per node, nothing changes
+$hosts | Update-NexusNode                        # asks per node
+$hosts | Update-NexusNode -Confirm:$false        # does every node without asking
+$hosts | Update-NexusNode -Servers Stop          # stops each node's servers during its upgrade
+```
+
+```text
+Host        Success Outcome  Detail                                                        Error
+----        ------- -------  ------                                                        -----
+node-home01    True Upgraded agent upgraded to ghcr.io/tombomeke-studios/nexusinfra/no…
+node-home02   False Failed                                                                 the agent upgrade failed: …
+node-home03   False NotRun                                                                 not run: node-home02 failed first, …
+```
+
+Per node:
+
+1. **Drain**: the node goes into maintenance. NexusInfra places no new servers on it; what runs keeps running.
+2. **Servers**: only with `-Servers Stop` (or `Maintenance.Servers = 'Stop'`): its running servers are stopped, and
+   it waits until NexusInfra reports them stopped (`Maintenance.StopTimeoutSeconds`).
+3. **Upgrade**: `Install-NexusNode -Force` for that host: the image in `Agent.Image` is pulled, the agent container
+   recreated, and the node must be healthy and reachable again.
+4. **Undrain**: the node comes out of maintenance; the servers of step 2 are started again.
+
+- To move to a new agent version, set `Agent.Image` in your config first. With the same image name (`:community`)
+  the newest image under that name is pulled.
+- The default keeps the servers running: they are containers of their own, and the new agent reports what runs when
+  it starts.
+- A node that is already in maintenance when the run starts is skipped (`Skipped`): someone drained it on purpose.
+- The failed node is taken out of maintenance again; after a failed upgrade it is offline, and NexusInfra places
+  nothing on a node that is not healthy. Servers stopped for it stay stopped; its result lists them in `Servers`.
+
 ## Logs
 
 Every run writes to `logs/<RunId>/` in your NexusFleet user folder (`%APPDATA%\NexusFleet` on Windows,
