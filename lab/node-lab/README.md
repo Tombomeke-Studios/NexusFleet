@@ -36,11 +36,29 @@ their own Docker and cannot see this machine's images, so the agent image also g
 The host image allows that registry over plain HTTP (`node/Dockerfile`, `/etc/docker/daemon.json`). CI does the same
 in the `Integration (NexusInfra dev)` job.
 
+## The panel's New node button (`-WithRunner`)
+
+The panel integration (K22, [docs/panel-integration.md](../../docs/panel-integration.md)) and preparing a fresh host
+(K24) are tested end to end here, against a NexusInfra built from the branch with the fleet install:
+
+```powershell
+./lab/node-lab/Start-NodeLab.ps1 -Version fleet-community -BuildFrom ../NexusInfra -WithRunner
+./lab/node-lab/Test-NexusPanelInstall.ps1
+```
+
+`-WithRunner` also starts NexusFleet's runner (built from this repository's `runner/Dockerfile`, at 172.29.50.40, the
+orchestrator's `FLEET_RUNNER_URL`) and node4 (172.29.50.24, ssh `127.0.0.1:2234`), whose user `fresh` logs in with a
+password and may use sudo only with that password (`FRESH_PASSWORD` in `.keys/.env`). `Test-NexusPanelInstall.ps1`
+presses the button through the API as the signed-in lab admin, follows the job, presses it again without the password,
+and checks: the node is healthy, the second job changed nothing, the password is in no answer, the jobs' tokens are
+revoked. CI runs it in the job `Panel install`.
+
 | File | What it is |
 |---|---|
 | `Start-NodeLab.ps1` | Starts the lab, prepares everything NexusFleet needs, and waits until the broker is reachable from the hosts. `-Remove` stops it again |
 | `docker-compose.yml` | The control plane from NexusInfra's published images (`-Version`, default `0.4.1-community`), and the three hosts |
-| `node/Dockerfile` | A fresh Ubuntu host: sshd and a `fleet` user with passwordless `sudo`. No Docker: NexusFleet installs it |
+| `node/Dockerfile` | A fresh Ubuntu host: sshd and a `fleet` user with passwordless `sudo`. No Docker: NexusFleet installs it. With `FRESH_PASSWORD` also a user `fresh` with a password and sudo with a password |
+| `Test-NexusPanelInstall.ps1` | The panel's New node button through the API, for node4 (needs `-WithRunner`); writes the job answers and `summary.md` to `TestResults/panel/` |
 
 ## Run it
 

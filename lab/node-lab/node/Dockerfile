@@ -25,5 +25,15 @@ RUN useradd --create-home --shell /bin/bash fleet \
 RUN mkdir -p /etc/docker \
     && echo '{ "insecure-registries": ["172.29.50.30:5000"] }' > /etc/docker/daemon.json
 
+# A freshly installed Ubuntu (K24), only for the panel test (Start-NodeLab.ps1 -WithRunner): user "fresh" logs in with
+# a password and may use sudo only with that password (group sudo), like the user Ubuntu's installer makes. Without
+# FRESH_PASSWORD the user is not made. Last in sshd_config, because a Match block runs to the end of the file.
+ARG FRESH_PASSWORD
+RUN if [ -n "$FRESH_PASSWORD" ]; then \
+        useradd --create-home --shell /bin/bash --groups sudo fresh \
+        && echo "fresh:$FRESH_PASSWORD" | chpasswd \
+        && printf 'Match User fresh\n    PasswordAuthentication yes\n' >> /etc/ssh/sshd_config; \
+    fi
+
 EXPOSE 22
 CMD ["/usr/sbin/sshd", "-D", "-e"]
