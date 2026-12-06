@@ -13,7 +13,8 @@ function Get-NexusRunnerSetting {
     .DESCRIPTION
     The runner runs in the control plane's compose project and gets the same values the orchestrator gets:
     INTERNAL_API_TOKEN, the broker user and password, and how a node reaches the broker. The secrets are returned as
-    SecureString, so they are never printed by accident.
+    SecureString, so they are never printed by accident. NEXUSFLEET_AGENT_IMAGE (optional) is the agent image the
+    nodes run, for a control plane whose agent is not the published one (a lab built from a NexusInfra branch).
 
     .PARAMETER Environment
     The variables to read, as a hashtable. Default: the process environment. The tests pass their own.
@@ -65,6 +66,7 @@ function Get-NexusRunnerSetting {
         BrokerPort       = $port
         InternalApiToken = ConvertTo-SecureString -String $Environment['INTERNAL_API_TOKEN'] -AsPlainText -Force
         RabbitMqUrl      = ConvertTo-SecureString -String $brokerUrl -AsPlainText -Force
+        AgentImage       = "$($Environment['NEXUSFLEET_AGENT_IMAGE'])".Trim()
     }
 }
 
@@ -114,6 +116,11 @@ function Initialize-NexusRunnerFolder {
     $panelUrl = $Setting.PanelUrl -replace "'", "''"
     $brokerHost = $Setting.BrokerHost -replace "'", "''"
     $knownHosts = (Join-Path -Path $Folder -ChildPath 'known_hosts') -replace "'", "''"
+    # Only when given: otherwise NexusFleet's default agent image (config/nexusinfra.psd1) stays.
+    $agent = ''
+    if ($Setting.AgentImage) {
+        $agent = "`n    Agent  = @{`n        Image = '$($Setting.AgentImage -replace "'", "''")'`n    }"
+    }
     $config = @"
 @{
     Api    = @{
@@ -126,7 +133,7 @@ function Initialize-NexusRunnerFolder {
     }
     Ssh    = @{
         KnownHostsFile = '$knownHosts'
-    }
+    }$agent
 }
 "@
     $configPath = Join-Path -Path $Folder -ChildPath 'runner.psd1'

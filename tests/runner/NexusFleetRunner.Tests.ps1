@@ -85,6 +85,23 @@ Describe 'Initialize-NexusRunnerFolder' {
         $config.Api.AllowUnencryptedHttp | Should -BeTrue
         $config.Broker.Host | Should -Be '10.0.0.2'
         $config.Ssh.KnownHostsFile | Should -BeLike '*known_hosts'
+        $config.ContainsKey('Agent') | Should -BeFalse
+    }
+
+    It 'sets the agent image only when NEXUSFLEET_AGENT_IMAGE is given' {
+        Mock ssh-keygen {
+            $path = $args[[array]::IndexOf($args, '-f') + 1]
+            Set-Content -Path $path -Value 'private'
+            Set-Content -Path "$path.pub" -Value 'ssh-ed25519 AAAAnew nexusfleet-runner'
+            $global:LASTEXITCODE = 0
+        }
+        $withImage = $environment.Clone()
+        $withImage['NEXUSFLEET_AGENT_IMAGE'] = '172.29.50.30:5000/nexusinfra/node-agent:dev'
+        $settings = Get-NexusRunnerSetting -Environment $withImage
+
+        $folder = Initialize-NexusRunnerFolder -Folder (Join-Path -Path $TestDrive -ChildPath 'with-image') -Setting $settings
+
+        (Import-PowerShellDataFile -Path $folder.ConfigPath).Agent.Image | Should -Be '172.29.50.30:5000/nexusinfra/node-agent:dev'
     }
 }
 
