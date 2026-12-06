@@ -25,5 +25,12 @@ RUN useradd --create-home --shell /bin/bash fleet \
 RUN mkdir -p /etc/docker \
     && echo '{ "insecure-registries": ["172.29.50.30:5000"] }' > /etc/docker/daemon.json
 
+# A freshly installed Ubuntu (K24), for the panel test (Start-NodeLab.ps1 -WithRunner): user "fresh" may log in with a
+# password and use sudo only with that password (group sudo), like the user Ubuntu's installer makes. It has no
+# password here (no login possible): Start-NodeLab.ps1 sets one in the running container over stdin, so the password
+# is never in the image or a build log. Last in sshd_config, because a Match block runs to the end of the file.
+RUN useradd --create-home --shell /bin/bash --groups sudo fresh \
+    && printf 'Match User fresh\n    PasswordAuthentication yes\n' >> /etc/ssh/sshd_config
+
 EXPOSE 22
 CMD ["/usr/sbin/sshd", "-D", "-e"]

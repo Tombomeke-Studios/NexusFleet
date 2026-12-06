@@ -24,6 +24,7 @@ The run writes `TestResults/report-<suite>.md`, with every failure, its reason a
 | [`api/`](api/README.md) | The REST client, also against a real local HTTP server |
 | [`utils/`](utils/README.md) | Config, logging, secrets, the per-host loop |
 | [`public/`](public/README.md) | The cmdlets, and the scale tests with 50 and 100 hosts |
+| [`runner/`](runner/README.md) | The runner behind the panel's "New node" button (prototype, K22) |
 | [`tools/`](tools/README.md) | The scripts in `tools/`: lint, build, the test report |
 
 ## Tags
