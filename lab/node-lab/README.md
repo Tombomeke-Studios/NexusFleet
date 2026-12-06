@@ -48,7 +48,8 @@ The panel integration (K22, [docs/panel-integration.md](../../docs/panel-integra
 
 `-WithRunner` also starts NexusFleet's runner (built from this repository's `runner/Dockerfile`, at 172.29.50.40, the
 orchestrator's `FLEET_RUNNER_URL`) and node4 (172.29.50.24, ssh `127.0.0.1:2234`), whose user `fresh` logs in with a
-password and may use sudo only with that password (`FRESH_PASSWORD` in `.keys/.env`). `Test-NexusPanelInstall.ps1`
+password and may use sudo only with that password (`FRESH_PASSWORD` in `.keys/.env`, set in the running container over
+stdin, so it is in no image or build log). `Test-NexusPanelInstall.ps1`
 presses the button through the API as the signed-in lab admin, follows the job, presses it again without the password,
 and checks: the node is healthy, the second job changed nothing, the password is in no answer, the jobs' tokens are
 revoked. CI runs it in the job `Panel install`.

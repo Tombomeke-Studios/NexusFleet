@@ -84,7 +84,7 @@ services:
     networks: { lab: { ipv4_address: 172.29.50.30 } }
 
   node1: &node
-    build: { context: ./node, args: { PUBKEY: '${LAB_PUBKEY}', FRESH_PASSWORD: '${FRESH_PASSWORD:-}' } }
+    build: { context: ./node, args: { PUBKEY: '${LAB_PUBKEY}' } }
     image: nexusfleet-node-lab-host:latest
     hostname: node1
     # Privileged so the Docker daemon that Install-NexusNode installs can run in here; its data in a volume

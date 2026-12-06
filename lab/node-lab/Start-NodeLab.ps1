@@ -158,6 +158,13 @@ $fleetProfile = if ($WithRunner) { @('--profile', 'fleet') } else { @() }
 docker @compose @migrateProfile @fleetProfile up --detach --build
 if ($LASTEXITCODE -ne 0) { throw 'docker compose up failed' }
 
+# The fresh host's password, set in the running node4 over stdin (bytes, so Windows adds no CR): never in the image,
+# a build log or a command line.
+if ($WithRunner) {
+    [System.Text.Encoding]::UTF8.GetBytes("fresh:$($settings.FRESH_PASSWORD)`n") | docker @compose @fleetProfile exec -T node4 chpasswd
+    if ($LASTEXITCODE -ne 0) { throw 'Could not set the password of the user fresh on node4' }
+}
+
 # A built agent image goes into the lab registry, where the hosts pull it ($agentImage, above).
 if ($BuildFrom) {
     $pushed = "127.0.0.1:29500/nexusinfra/node-agent:$Version"
