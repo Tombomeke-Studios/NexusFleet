@@ -84,6 +84,7 @@ Base URL inside the compose network: `http://nexusfleet-runner:9500`. Every rout
 | `NEXUSFLEET_PANEL_URL` | How the runner reaches the API inside the network, e.g. `http://orchestrator:9200` |
 | `NEXUSFLEET_BROKER_HOST` / `BROKER_PORT` | How a **node** reaches the broker: the address in `BROKER_BIND`, or the control plane's public address |
 | `RABBITMQ_USER` / `RABBITMQ_PASS` | The broker user of the agents |
+| `NEXUSFLEET_AGENT_IMAGE` (optional) | The agent image the nodes run, when it is not NexusFleet's default (a lab built from a NexusInfra branch) |
 
 `NEXUSFLEET_PANEL_URL` is plain HTTP on the internal network, so the runner's config allows that
 (`Api.AllowUnencryptedHttp`); the traffic never leaves the control plane's machine.
@@ -96,6 +97,15 @@ Base URL inside the compose network: `http://nexusfleet-runner:9500`. Every rout
 - Dashboard: when the feature is on, the "New node" form asks for address, SSH user and port, shows the runner's key
   with a copy button, and follows the job until the node is healthy or the error is shown with its `Fix:` sentence.
   Without the feature the form stays as it is.
+
+## How it is tested
+
+- `tests/runner/`: every function of the runner, without a network (routes, queue, time-out, secrets beside the job).
+- CI's build job builds the runner image and checks `/health` and `/ssh-key`.
+- End to end, in CI's job `Panel install` and locally with the node lab
+  ([lab/node-lab/README.md](../lab/node-lab/README.md#the-panels-new-node-button--withrunner)): NexusInfra built from
+  the branch with the fleet install, the runner built from this repository, and a fresh host with only a password.
+  `lab/node-lab/Test-NexusPanelInstall.ps1` presses the button through the API, as the signed-in lab admin.
 
 ## What this is not
 

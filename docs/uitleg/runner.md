@@ -89,6 +89,10 @@ $env:NEXUSFLEET_BROKER_HOST = '192.168.0.10'; $env:RABBITMQ_USER = 'agents'; $en
 # In een tweede terminal:
 Invoke-RestMethod http://localhost:9501/health
 Invoke-RestMethod http://localhost:9501/ssh-key -Headers @{ Authorization = 'Bearer test' }
+# Het hele pad, van knop tot node (Docker nodig; NexusInfra-checkout met de fleet-install ernaast)
+./lab/node-lab/Start-NodeLab.ps1 -Version fleet-community -BuildFrom ../NexusInfra -WithRunner
+./lab/node-lab/Test-NexusPanelInstall.ps1
+
 # Zien falen: zonder token
 Invoke-RestMethod http://localhost:9501/ssh-key
 ```

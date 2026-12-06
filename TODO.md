@@ -114,6 +114,7 @@ Tom, 2026-12-05: the panel's "Add node" button runs NexusFleet, as the demo of r
 Tom, 2026-12-05: install Ubuntu with SSH on, and add it as a node right away, without preparing the user by hand.
 - [x] Prepare a fresh host over a password login: key in `authorized_keys`, `/etc/sudoers.d/nexusfleet`, sudo for root; `Add-NexusNode` and the guided setup offer it (K24) (#220)
 - [x] The panel's New node form: login and sudo password fields, through the runner (on `feature/panel-add-node`) (#221)
+- [x] Test the panel's New node button end to end in the node lab (`-WithRunner`, `Test-NexusPanelInstall.ps1`, CI job `Panel install`) (#223)
 
 ### Later, after agreement
 - [x] A log line when a step starts (`applying: <description>`), and the Docker step says it may wait for the apt lock (F10) (#211)
