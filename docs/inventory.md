@@ -24,7 +24,7 @@ shows the format.
 | Field | Required | Rule | Meaning |
 |---|---|---|---|
 | `name` | no | lowercase letters, digits and `-`, starting with a letter, at most 63 characters | The node id in NexusInfra (`NODE_ID`). Also used for log file names, so it must be safe as a file name and a DNS label. Default: `node-<address>`, e.g. `node-192-168-0-50` |
-| `address` | yes | host name, IPv4 or IPv6 address | Where to reach the host over SSH. |
+| `address` | yes | host name, IPv4 or IPv6 address | Where to reach the host over SSH. Behind a `jumpHost`: the private address as the jump host reaches it. |
 | `port` | no, default `22` | 1-65535 | The SSH port. |
 | `user` | yes | a Linux user name | The SSH user. It must be able to use `sudo` without a password. |
 | `location` | no | text | Shown in NexusInfra (for example `home`, `vps`, `office`). Default: `default` |
@@ -32,6 +32,8 @@ shows the format.
 | `keyFile` | no | a path | The SSH private key for this host. Without it, ssh uses its default keys and the ssh agent. |
 | `reach` | no, default `direct` | `direct` or `outbound` | How the control plane reaches this host's agent. `direct`: the orchestrator calls the agent on `agentUrl`, so the host needs an address the control plane can reach and port 9100 open. `outbound`: the agent connects to the control plane itself over the agent link, so the host needs **no open port** at all; use it for a host behind NAT (a laptop on Wi-Fi, a home server, 4G). Needs a NexusInfra with the agent link; see [agent-link.md](agent-link.md). |
 | `agentUrl` | no, default `http://<address>:<Agent.Port>`; not allowed with `reach: outbound` | http(s) URL | The address **the orchestrator** uses to reach this host's agent. Set it when the orchestrator reaches the host on another address than you do, for example over a private network. |
+| `jumpHost` | no | `[user@]host[:port]`; an IPv6 address in brackets | A jump host (bastion) for a host that only has a private address: another datacenter, an Azure VM without a public IP. SSH goes through it; the user defaults to the host's `user`, the port to 22. Put it in `defaults` for a whole network, and `""` on a host that is reached directly. See [deployment.md](deployment.md#a-jump-host). |
+| `jumpKeyFile` | no; only with a `jumpHost` | a path | The SSH private key for the jump host, when it is not `keyFile`. Default: `keyFile`, and ssh's own keys. |
 
 ## Checks
 
@@ -45,7 +47,8 @@ Inventory './config/inventory.json' is not valid:
 - host 4: name is missing
 ```
 
-It also refuses two hosts with the same name, and two hosts with the same address and port. A field it does not know
+It also refuses two hosts with the same name, and two hosts with the same address and port behind the same jump host
+(the same private address behind two different jump hosts is two machines). A field it does not know
 gives a warning, since it is probably a typo (`adress`), and the import continues.
 
 Nothing is contacted: the file is only read and checked. The result is one `NexusFleet.Host` object per host, in the

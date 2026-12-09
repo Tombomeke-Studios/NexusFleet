@@ -47,6 +47,14 @@ THE SHORT WAY
            Get-Content ./machines.txt | Add-NexusNode -User tom -ThrottleLimit 20
            Add-NexusNode -Path ./classroom.json
 
+    Machines with only a private address (another datacenter, an Azure VM
+    without a public IP) are reached through a jump host, no VPN needed:
+
+           Add-NexusNode -Address 10.1.0.4 -User azureuser -JumpHost bastion.example.com -Reach outbound
+
+    NexusFleet also runs on the NexusInfra server itself: connect with the
+    panel's public address there, not localhost (docs/deployment.md).
+
 THE WORKFLOW
     1. Connect to the panel (once per session; the first time with -BaseUrl,
        it asks for the token and remembers both):

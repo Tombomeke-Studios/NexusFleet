@@ -69,7 +69,8 @@ inventory.json ─► Import-NexusInventory ─► Test-NexusHost ─► Install
   checks this). For hosts on other networks, see [the demo guide](../lab/demo/README.md#over-the-internet-without-a-vpn).
   A host behind NAT, which the orchestrator can never call, gets `"reach": "outbound"` in the inventory: its agent
   then connects to the control plane itself and needs no open port. That needs a NexusInfra with the agent link
-  ([agent-link.md](agent-link.md)).
+  ([agent-link.md](agent-link.md)). Which combination fits your network (your PC or the NexusInfra server; the same
+  LAN, another datacenter, Azure): [deployment.md](deployment.md).
 - You need its `INTERNAL_API_TOKEN` (from its `.env`) and the broker URL `amqp://user:password@host:5672`.
 - An **API token** of a platform administrator, with the scopes `write` and `admin`.
 
@@ -290,6 +291,8 @@ node-20-31-4-5     True    True    False
 - The node is named `node-<address>`; give `-Name` for one machine to choose it, and `-Location` for what NexusInfra
   shows. `-Address 20.31.4.5, 20.31.4.6` adds several at once.
 - `-WhatIf` shows the plan and changes nothing.
+- A machine with only a private address (another datacenter, an Azure VM without a public IP): add
+  `-JumpHost azureuser@bastion.example.com`, and `-Reach outbound`. See [deployment.md](deployment.md#a-jump-host).
 - Many machines at once: pipe the addresses in, one per line of a text file (empty lines and `#` comments are
   skipped), or give an inventory with `-Path`. See [many machines at once](#many-machines-at-once).
 - A machine that became a node is recorded in `inventory.json` in your [user folder](configuration.md#your-user-folder),
