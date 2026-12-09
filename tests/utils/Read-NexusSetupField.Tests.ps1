@@ -3,7 +3,7 @@
 param()
 
 BeforeAll {
-    foreach ($file in 'Read-NexusAnswer', 'Write-NexusSetupMessage', 'ConvertTo-NexusHostList', 'Read-NexusSetupField') {
+    foreach ($file in 'Read-NexusAnswer', 'Write-NexusSetupMessage', 'Get-NexusNodeName', 'ConvertTo-NexusHostList', 'Read-NexusSetupField') {
         . (Join-Path -Path $PSScriptRoot -ChildPath "../../src/utils/$file.ps1")
     }
 }
@@ -25,7 +25,7 @@ Describe 'Read-NexusSetupField' {
         @{ Field = 'address'; Wrong = '-oProxyCommand=x'; Right = '20.31.4.5'; Expected = "  address '-oProxyCommand=x' is not a host name, IPv4 or IPv6 address. Please try again." }
         @{ Field = 'user'; Wrong = 'Azure User'; Right = 'azureuser'; Expected = "  user 'Azure User' is not a Linux user name. Please try again." }
         @{ Field = 'name'; Wrong = 'Node 1'; Right = 'node-1'; Expected = "  name 'Node 1' must be lowercase letters, digits and dashes, starting with a letter (max 63). Please try again." }
-        @{ Field = 'location'; Wrong = ''; Right = 'azure'; Expected = '  location is missing. Please try again.' }
+        @{ Field = 'port'; Wrong = '70000'; Right = '22'; Expected = "  port '70000' must be a whole number 1-65535. Please try again." }
     ) {
         $answers = [System.Collections.Generic.Queue[string]]::new([string[]]@($Wrong, $Right))
         Mock -CommandName Read-NexusAnswer -MockWith { $answers.Dequeue() }

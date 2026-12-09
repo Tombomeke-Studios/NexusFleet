@@ -188,11 +188,20 @@ Describe 'Import-NexusInventory' {
         It 'names a host without a usable name by its position' {
             $hosts = @(
                 @{ name = 'node-a'; address = '10.0.0.5'; user = 'fleet'; location = 'home' }
-                @{ address = '10.0.0.6'; user = 'fleet'; location = 'home' }
+                @{ name = 'Node B'; address = '10.0.0.6'; user = 'fleet'; location = 'home' }
             )
             $path = Write-TestInventory @{ hosts = $hosts }
 
-            { Import-NexusInventory -Path $path } | Should -Throw -ExpectedMessage '*host 2: name is missing*'
+            { Import-NexusInventory -Path $path } | Should -Throw -ExpectedMessage "*host 2 (Node B): name 'Node B' must be lowercase*"
+        }
+
+        It 'needs only addresses: a missing name is node-<address>, a missing location default (#231)' {
+            $path = Write-TestInventory @{ defaults = @{ user = 'tom' }; hosts = @(@{ address = '192.168.0.50' }, @{ address = '192.168.0.51'; name = 'node-kitchen' }) }
+
+            $hosts = @(Import-NexusInventory -Path $path)
+
+            $hosts.Name | Should -Be @('node-192-168-0-50', 'node-kitchen')
+            $hosts.Location | Should -Be @('default', 'default')
         }
 
         It 'names a missing required field' {
