@@ -84,6 +84,42 @@ Describe 'Connect-NexusInfra' {
         @((& $module { Get-NexusSession }).Features) | Should -HaveCount 0
     }
 
+    Context 'the address the nodes are told (K25)' {
+        It 'keeps the panel''s public address when connected on localhost, as on the control plane itself' {
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -ParameterFilter { $Path -eq '/config' } -MockWith {
+                [pscustomobject]@{ features = @('agent-link'); panelUrl = 'https://panel.example.com/' }
+            }
+
+            $null = Connect-NexusInfra -BaseUrl 'http://localhost:9400' -Token $token
+
+            $session = & $module { Get-NexusSession }
+            $session.BaseUrl | Should -Be 'http://localhost:9400'
+            $session.PublicUrl | Should -Be 'https://panel.example.com'
+        }
+
+        It 'keeps the address connected to when that is not localhost, whatever the platform says' {
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -ParameterFilter { $Path -eq '/config' } -MockWith {
+                [pscustomobject]@{ features = @(); panelUrl = 'https://panel.example.com' }
+            }
+
+            $null = Connect-NexusInfra -Token $token
+
+            (& $module { Get-NexusSession }).PublicUrl | Should -Be 'https://panel.test'
+        }
+
+        It 'keeps localhost when the platform gives no usable public address (<Why>)' -ForEach @(
+            @{ Why = 'NexusInfra without panelUrl'; Answer = [pscustomobject]@{ features = @() } }
+            @{ Why = 'PANEL_URL not set'; Answer = [pscustomobject]@{ features = @(); panelUrl = $null } }
+            @{ Why = 'a panelUrl on localhost'; Answer = [pscustomobject]@{ features = @(); panelUrl = 'http://127.0.0.1:9400' } }
+        ) {
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -ParameterFilter { $Path -eq '/config' } -MockWith { $Answer }
+
+            $null = Connect-NexusInfra -BaseUrl 'http://localhost:9400' -Token $token
+
+            (& $module { Get-NexusSession }).PublicUrl | Should -Be 'http://localhost:9400'
+        }
+    }
+
     It 'uses -BaseUrl instead of the configured address when given' {
         $null = Connect-NexusInfra -BaseUrl 'https://other.test' -Token $token
 

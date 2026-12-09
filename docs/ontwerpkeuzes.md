@@ -716,6 +716,10 @@ productie-VM heeft vaak geen publiek IP of geen SSH open naar internet: hoe komt
   (`Test-NexusLoopbackHost`; preflight Broker en AgentLink; `NexusFleet.BrokerUrlInvalid`,
   `NexusFleet.AgentLinkLoopback`). En de `.env` van NexusInfra, die alleen root mag lezen, wordt daar gelezen met
   `sudo -n cat` (`Read-NexusLocalFile`), net zoals over ssh.
+- *Het publieke adres van NexusInfra* (Tom, 2026-12-10): NexusInfra geeft `PANEL_URL` in `GET /config` (`panelUrl`,
+  NexusInfra #577, `fleet-support:`). Verbindt NexusFleet op localhost, dan bewaart `Connect-NexusFleet` dat adres als
+  `PublicUrl` op de sessie, en daaruit komen het broker-adres en de agent link. Zonder `PANEL_URL` blijft de weigering
+  met een `Fix:`.
 
 **Verworpen.**
 - *`ssh -J`*: start de tweede ssh zonder onze opties. Die zou kunnen wachten op "yes" bij een nieuwe host key of op een
@@ -725,8 +729,8 @@ productie-VM heeft vaak geen publiek IP of geen SSH open naar internet: hoe komt
 - *Een VPN (WireGuard, Tailscale)*: tegen de afspraak van het project, en een extra stuk software op elke machine.
 - *Azure Bastion (de beheerde dienst)*: dat is geen gewone SSH-server; ermee werken vraagt `az network bastion` per
   VM. Een kleine Linux-VM als jump host, of NexusFleet in hetzelfde Azure-netwerk, doet hetzelfde met gewone ssh.
-- *Het publieke adres van het panel bij NexusInfra opvragen* (`PANEL_URL` via `GET /config`): zou "localhost" vanzelf
-  oplossen, maar is een wijziging in NexusInfra (CLAUDE.md 2d); eerst Tom vragen.
+- *Altijd het publieke adres van NexusInfra gebruiken*, ook als je niet op localhost verbindt: wie het panel op een
+  LAN-adres gebruikt met LAN-nodes, zou dan een publiek adres opgedrongen krijgen. Alleen bij localhost dus.
 
 **Gevolg.**
 - Een host achter een jump host heeft meestal ook `reach: outbound` nodig: de control plane kan een privé-adres

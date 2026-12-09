@@ -34,5 +34,6 @@
 | `ConvertTo-NexusHostList.Tests.ps1` | Hashtables in, hosts and every problem out (the rules themselves: `Import-NexusInventory.Tests.ps1`) |
 | `ConvertFrom-NexusJumpHost.Tests.ps1` | Every form of a jump host, and the texts that are not one |
 | `Save-NexusUserInventory.Tests.ps1` | Jump host and key recorded; the same private address behind another jump host kept |
+| `Get-NexusPublicUrl.Tests.ps1` | The session's public address, else the address connected to |
 | `Read-NexusLocalFile.Tests.ps1` | A readable file without sudo; a root-only file with `sudo -n cat`; nothing without sudo |
 | `Test-NexusLoopbackHost.Tests.ps1` | localhost, 127.x and ::1 are this computer; other names and addresses are not |

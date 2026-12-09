@@ -83,7 +83,7 @@ function Invoke-NexusHostInstall {
         # plane that supports it.
         $link = @{}
         if ($HostInfo.Reach -eq 'outbound') {
-            $link.LinkUrl = Get-NexusAgentLinkUrl -Link $Config.Agent.Link -BaseUrl $Session.BaseUrl
+            $link.LinkUrl = Get-NexusAgentLinkUrl -Link $Config.Agent.Link -BaseUrl (Get-NexusPublicUrl -Session $Session)
             if ('agent-link' -notin @($Session.Features)) {
                 $link.LinkUnsupported = $true
             }

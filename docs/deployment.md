@@ -40,18 +40,22 @@ it reaches their private addresses without a jump host.
 
 1. Install PowerShell 7.6 on the server ([Microsoft's instructions for Ubuntu](https://learn.microsoft.com/powershell/scripting/install/install-ubuntu)),
    and unzip NexusFleet there or clone the repository.
-2. Connect with the panel's **public** address, not `localhost`:
+2. Connect. NexusFleet tells every node where the broker and the agent link are, and takes that address from the
+   panel: it must be one the nodes reach, never `localhost` ("this machine" on every computer). Two ways:
 
-   ```powershell
-   Connect-NexusInfra -BaseUrl https://panel.example.com
-   ```
+   - **`PANEL_URL` set in NexusInfra's `.env`** (the panel's public address, e.g. `https://panel.example.com`;
+     NexusInfra after #577): connect on `localhost`, and NexusInfra tells NexusFleet the public address itself.
 
-   NexusFleet tells every node where the broker and the agent link are, and by default it takes that address from
-   the panel address. `localhost` means "this machine" on every computer, so a node would look for the broker on
-   itself. NexusFleet refuses that before it touches a machine (`Test-NexusHost` fails the Broker check,
+     ```powershell
+     Connect-NexusInfra -BaseUrl http://localhost:9400
+     ```
+
+   - Or connect with the public address directly: `Connect-NexusInfra -BaseUrl https://panel.example.com`.
+
+   With neither, NexusFleet refuses before it touches a machine (`Test-NexusHost` fails the Broker check,
    `Install-NexusNode` stops with `NexusFleet.BrokerUrlInvalid` or `NexusFleet.AgentLinkLoopback`), and says what to
-   set. If you do want to talk to the panel on `localhost`, set the addresses the nodes use yourself, in `config.psd1`
-   in your user folder (`~/.config/nexusfleet` on Linux):
+   set. You can also set the addresses the nodes use yourself, in `config.psd1` in your user folder
+   (`~/.config/nexusfleet` on Linux):
 
    ```powershell
    @{

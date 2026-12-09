@@ -25,6 +25,7 @@ Small internal functions the rest of the module builds on. None is exported.
 | **Hosts** | |
 | `Save-NexusUserInventory.ps1` | Records hosts that `Add-NexusNode` installed in `inventory.json` of the user folder (K21) |
 | `ConvertTo-NexusHostList.ps1` | Checks host entries and makes `NexusFleet.Host` objects, with every problem named (jump hosts included); shared by `Import-NexusInventory` and `Add-NexusNode` |
+| `Get-NexusPublicUrl.ps1` | The panel address nodes are told: the session's `PublicUrl` (NexusInfra's public address when connected on localhost), else `BaseUrl` (K25) |
 | `Read-NexusLocalFile.ps1` | Reads a file on this computer, on Linux/macOS with `sudo -n cat` when only root may read it (NexusInfra's `.env` on the control plane, K25) |
 | `Test-NexusLoopbackHost.ps1` | Whether an address is this computer's own (localhost, 127.x, ::1): never valid for the broker or the agent link a node gets (K25) |
 | **Talking to hosts** | |

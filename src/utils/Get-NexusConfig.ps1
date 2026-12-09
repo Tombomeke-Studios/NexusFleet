@@ -173,9 +173,15 @@ function Get-NexusConfig {
     }
 
     # An empty Broker.Host means: the broker runs on the control plane, so the nodes reach it on the panel's host (F2).
-    # [uri] puts an IPv6 host in brackets; the broker check and the URL want it without.
+    # Connected, that is the session's PublicUrl: the panel's public address when NexusFleet talks to it on localhost
+    # (Connect-NexusFleet, K25). [uri] puts an IPv6 host in brackets; the broker check and the URL want it without.
     if ($config.Broker.Host -eq '') {
-        $config.Broker.Host = ([uri]$config.Api.BaseUrl).Host.Trim('[', ']')
+        $source = $config.Api.BaseUrl
+        $session = Get-Variable -Name 'NexusSession' -Scope Script -ValueOnly -ErrorAction SilentlyContinue
+        if ($session -and $session.PSObject.Properties['PublicUrl'] -and $session.PublicUrl) {
+            $source = $session.PublicUrl
+        }
+        $config.Broker.Host = ([uri]$source).Host.Trim('[', ']')
     }
 
     $config

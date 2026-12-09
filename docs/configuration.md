@@ -106,7 +106,7 @@ The test `tests/Quality.Tests.ps1` makes sure every key below has such a rule.
 | `EnvNames.LinkUrl` | `AGENT_LINK_URL` | variable name | For a host with `reach: outbound` only (see [agent-link.md](agent-link.md)). |
 | `EnvNames.LinkToken` | `AGENT_LINK_TOKEN` | variable name | |
 | `EnvNames.LinkInsecure` | `AGENT_LINK_ALLOW_INSECURE` | variable name | Set to `true` only when the link URL is `ws://` (a lab). |
-| `Link.Url` | `''` | `''` or a `ws://`/`wss://` URL | The URL an outbound agent dials, as the nodes reach the control plane. Empty: the connected panel address with `http` → `ws` and `https` → `wss`, plus `Link.Path`. A URL on `localhost` is refused for an outbound host (`NexusFleet.AgentLinkLoopback`). |
+| `Link.Url` | `''` | `''` or a `ws://`/`wss://` URL | The URL an outbound agent dials, as the nodes reach the control plane. Empty: the connected panel address (its public address, `PANEL_URL`, when connected on `localhost`) with `http` → `ws` and `https` → `wss`, plus `Link.Path`. A URL on `localhost` is refused for an outbound host (`NexusFleet.AgentLinkLoopback`). |
 | `Link.Path` | `/agent-link` | path starting with `/` | The gateway route of the agent link. |
 | `SecretNames.RabbitMqUrl` | `NexusFleet-RabbitMqUrl` | secret name | Where `Install-NexusNode` finds the broker URL with SecretManagement when `-RabbitMqUrl` is not given. |
 | `SecretNames.InternalApiToken` | `NexusFleet-InternalApiToken` | secret name | Likewise for `-InternalApiToken`. |
@@ -122,7 +122,7 @@ The test `tests/Quality.Tests.ps1` makes sure every key below has such a rule.
 
 | Key | Default | Rule | Meaning |
 |---|---|---|---|
-| `Host` | `''` | host name or IP, or `''` | The broker's address **as seen from the hosts**. `''` means the host of `Api.BaseUrl`: NexusInfra runs the broker on the control plane, so with a panel at `https://panel.example.com` the hosts use `panel.example.com:5672`. Set it only when the hosts reach the broker under another name (a private address, say), and when NexusFleet runs on the control plane and talks to the panel on `localhost`: a broker on `localhost` is refused, because every node would look for it on itself ([deployment.md](deployment.md#on-the-nexusinfra-server)). `Test-NexusHost` checks it from each host; `Set-NexusAgentSecret` builds the broker URL with it. |
+| `Host` | `''` | host name or IP, or `''` | The broker's address **as seen from the hosts**. `''` means the host of `Api.BaseUrl`: NexusInfra runs the broker on the control plane, so with a panel at `https://panel.example.com` the hosts use `panel.example.com:5672`. Set it only when the hosts reach the broker under another name (a private address, say), and when NexusFleet runs on the control plane and talks to the panel on `localhost` without NexusInfra giving its public address (`PANEL_URL`): a broker on `localhost` is refused, because every node would look for it on itself ([deployment.md](deployment.md#on-the-nexusinfra-server)). `Test-NexusHost` checks it from each host; `Set-NexusAgentSecret` builds the broker URL with it. |
 | `Port` | `5672` | 1-65535 | The AMQP port. |
 
 The full broker URL contains a password, so it is not here. It is built at install time from NexusInfra's `.env`
