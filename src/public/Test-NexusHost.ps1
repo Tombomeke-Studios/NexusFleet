@@ -26,7 +26,8 @@ function Test-NexusHost {
     Nothing on the hosts changes. Every check is logged per host in logs/<RunId>/<host>.log.
 
     .PARAMETER InputObject
-    The hosts to check: NexusFleet.Host objects from Import-NexusInventory, usually through the pipeline.
+    The hosts to check: NexusFleet.Host objects from Import-NexusInventory, usually through the pipeline. Without
+    input: the hosts recorded in your user folder (Add-NexusNode, the guided setup).
 
     .PARAMETER ThrottleLimit
     How many hosts are checked at the same time (1-256). Default: Preflight.ThrottleLimit from the config.
@@ -75,7 +76,7 @@ function Test-NexusHost {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
-        [Parameter(Mandatory, ValueFromPipeline)]
+        [Parameter(ValueFromPipeline)]
         [PSTypeName('NexusFleet.Host')]
         [pscustomobject[]]$InputObject,
 
@@ -95,6 +96,19 @@ function Test-NexusHost {
     }
 
     end {
+        # Nothing piped in and no -InputObject: the hosts Add-NexusNode recorded in your user folder (K21, #228). None
+        # recorded: Import-NexusInventory's error says how to add one.
+        if ($hosts.Count -eq 0 -and -not $MyInvocation.ExpectingInput) {
+            try {
+                foreach ($item in Import-NexusInventory) {
+                    $hosts.Add($item)
+                }
+            }
+            catch {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
+        }
+
         $config = Get-NexusConfig
         if (-not $PSBoundParameters.ContainsKey('ThrottleLimit')) {
             $ThrottleLimit = $config.Preflight.ThrottleLimit

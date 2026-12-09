@@ -5,6 +5,9 @@
 param()
 
 BeforeAll {
+    # Never the real user folder: tests without input read the recorded hosts there (#228).
+    $savedUserFolder = $env:NEXUSFLEET_HOME
+    $env:NEXUSFLEET_HOME = Join-Path -Path $TestDrive -ChildPath 'user-folder'
     $module = Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../NexusFleet.psd1') -Force -PassThru
     . (Join-Path -Path $PSScriptRoot -ChildPath '../core/FakeFleet.ps1')
     $config = & $module { Get-NexusConfig }
@@ -27,6 +30,7 @@ BeforeAll {
 }
 
 AfterAll {
+    $env:NEXUSFLEET_HOME = $savedUserFolder
     Remove-Module -Name NexusFleet -Force -ErrorAction SilentlyContinue
 }
 
@@ -53,6 +57,33 @@ Describe 'Get-NexusFleetStatus' {
         & $module { $script:NexusSession = $null }
 
         { Get-NexusFleetStatus } | Should -Throw -ErrorId 'NexusFleet.NotConnected*'
+    }
+
+    It 'without input uses the recorded hosts of the user folder (#228)' {
+        Mock -ModuleName NexusFleet -CommandName Test-Path -ParameterFilter { $LiteralPath -like '*inventory.json' } -MockWith { $true }
+        Mock -ModuleName NexusFleet -CommandName Import-NexusInventory -MockWith { $hosts }
+
+        $results = @(Get-NexusFleetStatus -ThrottleLimit 1)
+
+        $results.Name | Should -Be @('node-web01', 'node-web02', 'node-web03', 'node-extra')
+        Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusHostStatus -Times 3 -Exactly
+    }
+
+    It 'reads no recorded hosts when hosts are piped in, even none' {
+        Mock -ModuleName NexusFleet -CommandName Import-NexusInventory -MockWith { $hosts }
+
+        $null = @() | Get-NexusFleetStatus -ThrottleLimit 1
+
+        Should -Invoke -ModuleName NexusFleet -CommandName Import-NexusInventory -Times 0 -Exactly
+    }
+
+    It 'warns when there is nothing to show at all' {
+        Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith { @() }
+
+        $results = @(Get-NexusFleetStatus -WarningVariable warned -WarningAction SilentlyContinue)
+
+        $results | Should -HaveCount 0
+        "$warned" | Should -Match 'No nodes yet.*Add-NexusNode'
     }
 
     It 'without hosts shows NexusInfra''s view only, without ssh' {

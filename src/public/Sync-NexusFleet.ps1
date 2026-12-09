@@ -22,7 +22,8 @@ function Sync-NexusFleet {
     and it cannot repair a host whose preflight fails (unreachable, no sudo); those are reported with an Error.
 
     .PARAMETER InputObject
-    The desired hosts: NexusFleet.Host objects from Import-NexusInventory, usually through the pipeline.
+    The desired hosts: NexusFleet.Host objects from Import-NexusInventory, usually through the pipeline. Without
+    input: the hosts recorded in your user folder (Add-NexusNode, the guided setup).
 
     .PARAMETER RabbitMqUrl
     The broker URL for a repair that recreates an agent, as a SecureString. Default: the stored secret, as in
@@ -80,7 +81,7 @@ function Sync-NexusFleet {
     [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
     [OutputType([pscustomobject])]
     param(
-        [Parameter(Mandatory, ValueFromPipeline)]
+        [Parameter(ValueFromPipeline)]
         [PSTypeName('NexusFleet.Host')]
         [pscustomobject[]]$InputObject,
 
@@ -104,6 +105,19 @@ function Sync-NexusFleet {
     }
 
     end {
+        # Nothing piped in and no -InputObject: the hosts Add-NexusNode recorded in your user folder (K21, #228). None
+        # recorded: Import-NexusInventory's error says how to add one.
+        if ($hosts.Count -eq 0 -and -not $MyInvocation.ExpectingInput) {
+            try {
+                foreach ($item in Import-NexusInventory) {
+                    $hosts.Add($item)
+                }
+            }
+            catch {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
+        }
+
         $session = Get-NexusSession
         $config = Get-NexusConfig
         if (-not $PSBoundParameters.ContainsKey('ThrottleLimit')) {
