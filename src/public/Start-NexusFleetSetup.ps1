@@ -364,6 +364,9 @@ function Start-NexusFleetSetup {
             Write-NexusSetupMessage -Message "  $($result.Host): failed at $($result.Step): $($result.Error)"
         }
     }
+    if (@($results | Where-Object { -not $_.Success }).Count -gt 0) {
+        Write-NexusSetupMessage -Message '  Do what the error says, then run Start-NexusFleetSetup again (or Add-NexusNode for that machine): a second run only does what is still missing, and a failed step was undone.'
+    }
 
     $installed = @($results | Where-Object { $_.Success -and -not $_.PlanOnly } | ForEach-Object Host)
     $status = @(Get-NexusFleetStatus -InputObject $hosts.ToArray())
@@ -372,7 +375,7 @@ function Start-NexusFleetSetup {
         $save = Read-NexusAnswer -Prompt "Save these machines in $inventoryPath for next time" -Choice 'yes', 'no' -Default 'yes'
         if ($save -eq 'yes' -and $PSCmdlet.ShouldProcess($inventoryPath, "Record $($installed -join ', ')")) {
             $null = Save-NexusUserInventory -HostInfo @($hosts | Where-Object Name -In $installed)
-            Write-NexusSetupMessage -Message '  Saved. Next time: Import-NexusInventory | Get-NexusFleetStatus'
+            Write-NexusSetupMessage -Message '  Saved. Next time: Connect-NexusInfra, then Get-NexusFleetStatus'
         }
     }
 

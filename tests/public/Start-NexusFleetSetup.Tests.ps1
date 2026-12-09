@@ -476,6 +476,7 @@ Describe 'Start-NexusFleetSetup' {
         $null = Start-NexusFleetSetup
 
         $messages | Should -Contain '  node-20-31-4-5: failed at AgentContainer: docker run failed'
+        ($messages -join "`n") | Should -Match 'run Start-NexusFleetSetup again.*only does what is still missing'
         Should -Invoke -ModuleName NexusFleet -CommandName Save-NexusUserInventory -Times 0 -Exactly
     }
 

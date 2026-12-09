@@ -37,6 +37,11 @@ Describe 'Connect-NexusFleet' {
         & $module { $script:NexusSession = $null }
     }
 
+    It 'says how to write the panel address when the scheme is missing (#229)' {
+        { Connect-NexusFleet -BaseUrl 'panel.example.com' -Token (ConvertTo-SecureString -String 'nxi_x' -AsPlainText -Force) } |
+            Should -Throw -ExpectedMessage "*'panel.example.com' is not a panel address: start it with https://*"
+    }
+
     It 'connects to the platform of the config through its Connect operation' {
         $connection = Connect-NexusFleet -Token $token
 

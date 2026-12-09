@@ -166,6 +166,17 @@ Describe 'Invoke-NexusHostPreflight' {
             $result.Step | Should -Be 'SshAuth'
             ($result.Checks | Where-Object Name -EQ 'Reachable').Status | Should -Be 'Pass'
             $result.Error | Should -BeLike '*Fix: check the user and keyFile in the inventory*authorized_keys of fleet*Add-NexusNode -Address 10.0.0.5 -User fleet prepares it*'
+            $result.Error | Should -Not -BeLike '*..*'
+        }
+
+        It 'puts -Port in the Add-NexusNode line of a host on another port (#229)' {
+            Mock -CommandName Invoke-NexusHostCommand -ParameterFilter { $Command -eq 'true' } -MockWith {
+                ConvertTo-NexusCommandResult -HostName '10.0.0.5' -ExitCode 255 -StdErr 'Permission denied (publickey).'
+            }
+            $onPort = $hostInfo.PSObject.Copy()
+            $onPort.Port = 2222
+
+            (Invoke-NexusHostPreflight -HostInfo $onPort -Config $config).Error | Should -BeLike '*Add-NexusNode -Address 10.0.0.5 -User fleet -Port 2222 prepares it*'
         }
 
         It 'fails <Check> when <Fact> is <Value>' -ForEach @(
