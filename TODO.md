@@ -123,6 +123,12 @@ Found walking through the setup and `Add-NexusNode` by hand against a fake panel
 - [x] Get-NexusFleetStatus, Test-NexusHost and Sync-NexusFleet: use the recorded hosts when none are given (#228)
 - [x] Small wording fixes: double full stop, -Port in the Fix, next step after a failed install, panel address message (#229)
 
+### `feature/many-hosts`
+Tom, 2026-12-09: a hundred machines must stay as simple as one.
+- [x] Inventory: name and location optional (node-<address> and default), so a big inventory is a list of addresses (#231)
+- [x] Add-NexusNode: take addresses from the pipeline, e.g. one per line of a text file (#232)
+- [x] Add-NexusNode -Path: an inventory file through the same front door, so fresh hosts in it are prepared too (#233)
+
 ### Later, after agreement
 - [x] A log line when a step starts (`applying: <description>`), and the Docker step says it may wait for the apt lock (F10) (#211)
 - [ ] Progress per step per host in the terminal

@@ -80,7 +80,8 @@ to the control plane itself, so no port has to be opened on it. See [docs/agent-
 
 You need PowerShell 7.6+, `ssh`, and a NexusInfra panel (v0.4.0+) with an API token of a platform administrator. A
 host needs Ubuntu with SSH on: a freshly installed one is prepared with its user's password by `Add-NexusNode` or the
-guided setup ([how](docs/user-guide.md#a-freshly-installed-machine)). All requirements: [user guide](docs/user-guide.md#before-you-start).
+guided setup ([how](docs/user-guide.md#a-freshly-installed-machine)). A hundred at once:
+`Get-Content machines.txt | Add-NexusNode -User tom` ([how](docs/user-guide.md#many-machines-at-once)). All requirements: [user guide](docs/user-guide.md#before-you-start).
 
 ```powershell
 git clone https://github.com/Tombomeke-Studios/NexusFleet.git

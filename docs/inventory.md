@@ -23,11 +23,11 @@ shows the format.
 
 | Field | Required | Rule | Meaning |
 |---|---|---|---|
-| `name` | yes | lowercase letters, digits and `-`, starting with a letter, at most 63 characters | The node id in NexusInfra (`NODE_ID`). Also used for log file names, so it must be safe as a file name and a DNS label. |
+| `name` | no | lowercase letters, digits and `-`, starting with a letter, at most 63 characters | The node id in NexusInfra (`NODE_ID`). Also used for log file names, so it must be safe as a file name and a DNS label. Default: `node-<address>`, e.g. `node-192-168-0-50` |
 | `address` | yes | host name, IPv4 or IPv6 address | Where to reach the host over SSH. |
 | `port` | no, default `22` | 1-65535 | The SSH port. |
 | `user` | yes | a Linux user name | The SSH user. It must be able to use `sudo` without a password. |
-| `location` | yes | text | Shown in NexusInfra (for example `home`, `vps`, `office`). |
+| `location` | no | text | Shown in NexusInfra (for example `home`, `vps`, `office`). Default: `default` |
 | `role` | no | text | A free label for your own grouping. |
 | `keyFile` | no | a path | The SSH private key for this host. Without it, ssh uses its default keys and the ssh agent. |
 | `reach` | no, default `direct` | `direct` or `outbound` | How the control plane reaches this host's agent. `direct`: the orchestrator calls the agent on `agentUrl`, so the host needs an address the control plane can reach and port 9100 open. `outbound`: the agent connects to the control plane itself over the agent link, so the host needs **no open port** at all; use it for a host behind NAT (a laptop on Wi-Fi, a home server, 4G). Needs a NexusInfra with the agent link; see [agent-link.md](agent-link.md). |

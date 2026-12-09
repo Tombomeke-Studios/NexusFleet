@@ -41,6 +41,12 @@ THE SHORT WAY
 
            Add-NexusNode -Address 192.168.0.50 -User tom
 
+    Many machines at once: their addresses one per line of a text file,
+    or an inventory file (only address and user are needed per host):
+
+           Get-Content ./machines.txt | Add-NexusNode -User tom -ThrottleLimit 20
+           Add-NexusNode -Path ./classroom.json
+
 THE WORKFLOW
     1. Connect to the panel (once per session; the first time with -BaseUrl,
        it asks for the token and remembers both):
