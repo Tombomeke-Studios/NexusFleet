@@ -33,7 +33,9 @@ Small internal functions the rest of the module builds on. None is exported.
 | `Get-NexusNodeName.ps1` | The default node name for an address (`node-20-31-4-5`); shared by `Add-NexusNode` and `Start-NexusFleetSetup` |
 | `Write-NexusSetupMessage.ps1` | The guided setup's one way to show text to a person (information stream); mocked in tests |
 | `Test-NexusSetupRequirement.ps1` | PowerShell 7.6+ and an ssh client, each with a `Fix:` for this OS |
-| `Test-NexusInteractive.ps1` | Can someone answer a question here? The console host, a user session, input not redirected. `Add-NexusNode` only asks for a password when it can |
+| `Test-NexusInteractive.ps1` | Can someone answer a question here? A user session and input not redirected, in any terminal (also VS Code's). `Add-NexusNode` only asks for a password when it can |
+| `Test-NexusInputRedirected.ps1` | Does the input come from a pipe or a file? A seam around `[Console]::IsInputRedirected` for `Read-NexusAnswer` and `Test-NexusInteractive` |
+| `Read-NexusInputLine.ps1` | One line of redirected input, not shown: how `Read-NexusAnswer` reads a secret from a pipe or file (#226) |
 | `Test-NexusSecretStorage.ps1` | Can a secret be stored right now (file store, or SecretManagement with a vault)? The wizard only offers to store then |
 | `Read-NexusSetupField.ps1` | Asks one host field until it passes the inventory's rules (`ConvertTo-NexusHostList`) |
 | `Read-NexusSetupHost.ps1` | Asks one host for the guided setup and checks it against the hosts entered before |

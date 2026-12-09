@@ -95,7 +95,7 @@ The panel's address and the VM are remembered:
 ```powershell
 Import-Module ./NexusFleet/NexusFleet.psd1
 Connect-NexusInfra                              # asks the token when it was not stored
-Import-NexusInventory | Get-NexusFleetStatus    # the status of your nodes
+Get-NexusFleetStatus                            # the status of your nodes
 ```
 
 Another VM, in one line (the agent's values come from the `.env` again):

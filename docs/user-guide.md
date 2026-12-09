@@ -137,7 +137,7 @@ It goes through six steps and only calls the cmdlets below, so the result is exa
 5. **The plan:** what `Install-NexusNode -WhatIf` would do per machine. Nothing changes before you answer `yes`.
 6. **Install:** `Install-NexusNode`, then the status (`Get-NexusFleetStatus`). It offers to save the machines in
    `inventory.json` of your [user folder](configuration.md#your-user-folder), so next time
-   `Import-NexusInventory | Get-NexusFleetStatus` works without the wizard.
+   `Get-NexusFleetStatus` shows them without the wizard.
 
 Secrets are only stored when this computer can already store them (SecretManagement with a vault, see
 [security.md](security.md)) and you say yes; otherwise they are used for this run only and asked again next time. The
@@ -247,11 +247,13 @@ node-20-31-4-5     True    True    False
   shows. `-Address 20.31.4.5, 20.31.4.6` adds several at once.
 - `-WhatIf` shows the plan and changes nothing.
 - A machine that became a node is recorded in `inventory.json` in your [user folder](configuration.md#your-user-folder),
-  so `Import-NexusInventory` without `-Path` gives it to the other cmdlets later:
+  so `Get-NexusFleetStatus`, `Test-NexusHost` and `Sync-NexusFleet` use it when you give them no hosts, and
+  `Import-NexusInventory` without `-Path` returns it:
 
   ```powershell
-  Import-NexusInventory | Get-NexusFleetStatus
-  Import-NexusInventory | Sync-NexusFleet -WhatIf
+  Get-NexusFleetStatus
+  Sync-NexusFleet -WhatIf
+  Import-NexusInventory | Remove-NexusNode -WhatIf   # removing always takes the hosts explicitly
   ```
 
 ### A freshly installed machine
@@ -304,6 +306,7 @@ and Broker (from the host itself).
 
 ```powershell
 $hosts | Test-NexusHost | Format-Table Host, Success, Step, Error
+Test-NexusHost      # no hosts given: the ones recorded in your user folder
 ```
 
 ```text
@@ -365,6 +368,7 @@ What NexusInfra says about every node, merged with what the host itself says ove
 
 ```powershell
 $hosts | Get-NexusFleetStatus | Format-Table Name, Ok, Health, LastHeartbeat, AgentState, Problem
+Get-NexusFleetStatus      # no hosts given: the ones recorded in your user folder, then the nodes only the panel knows
 ```
 
 ```text
@@ -450,6 +454,7 @@ Nodes drift: someone edits a label in the panel, an agent container is recreated
 
 ```powershell
 $hosts | Sync-NexusFleet -WhatIf | Format-Table Host, InSync, Differences
+Sync-NexusFleet -WhatIf   # no hosts given: the ones recorded in your user folder
 ```
 
 ```text
