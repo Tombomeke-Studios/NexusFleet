@@ -40,7 +40,12 @@ Een andere exitcode komt van `sudo -n`: binnen, maar sudo wil een wachtwoord. Ga
 ssh's eigen sleutels, dan probeert de functie ook NexusFleet's eigen sleutel: een host die al eens klaargezet is, kent
 die.
 
-**2. Vragen.** Is de host niet klaar en kan iemand antwoorden (`Test-NexusInteractive`), dan vraagt `Add-NexusNode`:
+**Eerst: kan de installatie wel lopen? (#224)** Vóór er één host gevraagd wordt, kijkt `Add-NexusNode` of er een
+verbinding is (`Get-NexusSession`) en of de geheimen van de agent er zijn (`Get-NexusAgentSecret`). Anders zou je een
+wachtwoord typen en de host klaarzetten, om daarna te horen dat je niet verbonden bent.
+
+**2. Vragen.** Is de host niet klaar en kan iemand antwoorden (`Test-NexusInteractive`: een gebruikerssessie en
+invoer van een terminal, ook die van VS Code, #227), dan vraagt `Add-NexusNode`:
 "... is not prepared for NexusFleet yet ... Prepare it now with the password of tom (yes/no)", en daarna het wachtwoord,
 verborgen (`Read-NexusAnswer -AsSecureString`). Eén keer per oproep, ook voor meerdere hosts. Met `-Password` vraagt
 het niets. Kan niemand antwoorden (het panel, een script), dan vraagt het ook niets: de preflight zegt dan wat ontbreekt.

@@ -147,7 +147,7 @@ for each part and builds the URL), or passed as parameters. The [user guide](doc
 | [`Import-NexusInventory`](docs/user-guide.md#import-nexusinventory) | Reads and checks the list of hosts, and reports every problem at once |
 | [`Test-NexusHost`](docs/user-guide.md#test-nexushost) | Checks whether each host is ready, in parallel, without changing anything |
 | [`Install-NexusNode`](docs/user-guide.md#install-nexusnode) | Turns hosts into healthy nodes: idempotent, with rollback and `-WhatIf` |
-| [`Get-NexusFleetStatus`](docs/user-guide.md#get-nexusfleetstatus) | NexusInfra's view of every node, merged with what ssh sees on the host |
+| [`Get-NexusFleetStatus`](docs/user-guide.md#get-nexusfleetstatus) | NexusInfra's view of every node, merged with what ssh sees on the host; without input, your recorded hosts |
 | [`Export-NexusFleetStatus`](docs/user-guide.md#export-nexusfleetstatus) | Writes that status to JSON or CSV |
 | [`Get-NexusServer`](docs/user-guide.md#get-nexusserver) | Lists the servers NexusInfra runs, by node, status or name |
 | [`Invoke-NexusFleetAction`](docs/user-guide.md#invoke-nexusfleetaction) | Starts, stops or restarts a group of servers, with a result per server and `-WhatIf` |

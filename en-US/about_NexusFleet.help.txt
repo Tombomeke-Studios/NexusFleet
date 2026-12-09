@@ -72,6 +72,11 @@ THE WORKFLOW
            $hosts | Get-NexusFleetStatus | Format-Table Name, Ok, Health, Problem
            $hosts | Get-NexusFleetStatus | Export-NexusFleetStatus -Path ./status.csv
 
+       Without input, Get-NexusFleetStatus, Test-NexusHost and
+       Sync-NexusFleet use the hosts Add-NexusNode recorded:
+
+           Get-NexusFleetStatus
+
     6. Manage the fleet: stop the servers of a node, then remove the node:
 
            Get-NexusServer -Node node-home01 -Status running |

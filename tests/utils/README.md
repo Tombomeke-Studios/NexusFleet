@@ -8,7 +8,7 @@
 | `Get-NexusUserFolder.Tests.ps1` | The user folder per OS, and `NEXUSFLEET_HOME` |
 | `NexusStoredToken.Tests.ps1` | Storing and reading secrets in a file (round trip, never readable on Windows) and with SecretManagement, the choice per OS (`Get-NexusSecretStore`), and clear errors when something is missing |
 | `Assert-NexusBrokerUrl.Tests.ps1` | Every refused broker URL with its reason, a warning for another host, and never a secret in the error |
-| `Read-NexusAnswer.Tests.ps1` | The question as the prompt, the default, and a hidden answer as a SecureString |
+| `Read-NexusAnswer.Tests.ps1` | The question as the prompt, the default, a hidden answer as a SecureString, and redirected input: a secret read without Read-Host, `NexusFleet.InputEnded` at the end of the input |
 | `Get-NexusSession.Tests.ps1` | The error when you are not connected |
 | `Get-NexusSshParameter.Tests.ps1`, `Get-NexusApiParameter.Tests.ps1` | The splats for ssh and the API |
 | `Get-NexusSshKey.Tests.ps1` | NexusFleet's own key made once (the real `ssh-keygen`), a given key's `.pub`, one derived with `ssh-keygen -y`, and a wrong `.pub` |
@@ -17,7 +17,9 @@
 | `Get-NexusNodeName.Tests.ps1` | The default node name: lowercase, dashes, at most 63 characters |
 | `Write-NexusSetupMessage.Tests.ps1` | Text to the information stream, never to the output |
 | `Test-NexusSetupRequirement.Tests.ps1` | An old PowerShell and a missing ssh client fail, with the fix per OS |
-| `Test-NexusInteractive.Tests.ps1` | It answers with a boolean |
+| `Test-NexusInteractive.Tests.ps1` | False with redirected input; not tied to the PowerShell host (#227) |
+| `Test-NexusInputRedirected.Tests.ps1` | It answers what the console says |
+| `Read-NexusInputLine.Tests.ps1` | It reads the console's input line by line, `$null` at the end |
 | `Test-NexusSecretStorage.Tests.ps1` | File store, a vault, no vault, no SecretManagement |
 | `Read-NexusSetupField.Tests.ps1` | A wrong answer per field shows the inventory's rule and is asked again; a port comes back as a number |
 | `Read-NexusSetupHost.Tests.ps1` | Every answer in the entry, the previous host's defaults, the key file, and a host entered twice |

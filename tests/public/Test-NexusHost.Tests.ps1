@@ -5,6 +5,9 @@ param()
 # Mocks do not reach ForEach-Object -Parallel runspaces (E3), so these tests use -ThrottleLimit 1, which runs the
 # hosts one after the other in this runspace. The parallel path is tested for real in Test-NexusHost.LocalSsh.Tests.ps1.
 BeforeAll {
+    # Never the real user folder: tests without input read the recorded hosts there (#228).
+    $savedUserFolder = $env:NEXUSFLEET_HOME
+    $env:NEXUSFLEET_HOME = Join-Path -Path $TestDrive -ChildPath 'user-folder'
     $module = Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../NexusFleet.psd1') -Force -PassThru
     $config = @{
         Platform  = 'NexusInfra'
@@ -23,6 +26,7 @@ BeforeAll {
 }
 
 AfterAll {
+    $env:NEXUSFLEET_HOME = $savedUserFolder
     Remove-Module -Name NexusFleet -Force -ErrorAction SilentlyContinue
 }
 
@@ -44,6 +48,24 @@ Describe 'Test-NexusHost' {
         $results | Should -HaveCount 3
         $results.Host | Should -Be @('node-001', 'node-002', 'node-003')
         Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostPreflight -Times 3 -Exactly
+    }
+
+    It 'without input checks the recorded hosts of the user folder (#228)' {
+        Mock -ModuleName NexusFleet -CommandName Import-NexusInventory -MockWith { 1..2 | ForEach-Object { Get-TestHost -Number $_ } }
+
+        $results = @(Test-NexusHost -ThrottleLimit 1)
+
+        $results.Host | Should -Be @('node-001', 'node-002')
+    }
+
+    It 'without input and nothing recorded says how to add a host' {
+        $message = "No inventory in your NexusFleet folder yet. Add a host with Add-NexusNode, or pass -Path."
+        Mock -ModuleName NexusFleet -CommandName Import-NexusInventory -MockWith {
+            throw [System.Management.Automation.ErrorRecord]::new([System.IO.FileNotFoundException]::new($message), 'NexusFleet.InventoryNotFound', 'ObjectNotFound', $null)
+        }
+
+        { Test-NexusHost } | Should -Throw -ErrorId 'NexusFleet.InventoryNotFound*' -ExpectedMessage '*Add-NexusNode*'
+        Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostPreflight -Times 0 -Exactly
     }
 
     It 'passes the config and the run context to the per-host check' {

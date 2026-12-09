@@ -99,7 +99,7 @@ function Connect-NexusInfra {
     [CmdletBinding(SupportsShouldProcess)]
     [OutputType([pscustomobject])]
     param(
-        [ValidatePattern('^https?://\S+$')]
+        [ValidatePattern('^https?://\S+$', ErrorMessage = "'{0}' is not a panel address: start it with https:// (or http://), e.g. https://panel.example.com.")]
         [string]$BaseUrl,
 
         [securestring]$Token,

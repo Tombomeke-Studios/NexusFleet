@@ -62,10 +62,14 @@ Describe 'Get-NexusAgentSecret' {
         Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusControlPlaneSecret -Times 1 -Exactly
     }
 
-    It 'keeps the "nothing stored" error when no .env is set' {
-        Mock -ModuleName NexusFleet -CommandName Get-NexusStoredToken -MockWith { throw (Get-StoreError -ErrorId 'NexusFleet.TokenNotStored') }
+    It 'names every way, the .env first, when nothing is stored and no .env is set (<Store>, #225)' -ForEach @(
+        @{ Store = 'NexusFleet.TokenNotStored' }
+        @{ Store = 'NexusFleet.SecretManagementMissing' }
+    ) {
+        Mock -ModuleName NexusFleet -CommandName Get-NexusStoredToken -MockWith { throw (Get-StoreError -ErrorId $Store) }
 
-        { & $module { param($Config) Get-NexusAgentSecret -Config $Config } $withoutEnv } | Should -Throw -ErrorId 'NexusFleet.TokenNotStored*'
+        { & $module { param($Config) Get-NexusAgentSecret -Config $Config } $withoutEnv } |
+            Should -Throw -ErrorId 'NexusFleet.AgentSecretMissing*' -ExpectedMessage "*Fix, the simplest first*.env*Start-NexusFleetSetup*ControlPlane.EnvFile*Set-NexusAgentSecret*-RabbitMqUrl*"
     }
 
     It 'never hides a vault that fails behind the .env' {
