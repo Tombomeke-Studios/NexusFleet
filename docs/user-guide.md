@@ -50,10 +50,12 @@ inventory.json ─► Import-NexusInventory ─► Test-NexusHost ─► Install
 
 - PowerShell 7.6 or later (`pwsh`).
 - The OpenSSH client (`ssh`), with a key the hosts accept.
-- To store secrets: SecretManagement and a vault (the default store, `Secrets.Store`; storing without a vault is
-  still an open choice, K20). Without one, pass the secrets on every run, or let the cmdlets ask for them.
+- To store secrets: **nothing on Windows**: NexusFleet keeps them in a file in your user folder that only your
+  Windows account can decrypt (`Secrets.Store = 'Auto'`, K20). On Linux and macOS: SecretManagement and a vault.
+  Without one, pass the secrets on every run, or let the cmdlets ask for them.
 
   ```powershell
+  # Linux and macOS only:
   Install-Module Microsoft.PowerShell.SecretManagement, Microsoft.PowerShell.SecretStore -Scope CurrentUser
   Register-SecretVault -Name NexusFleet -ModuleName Microsoft.PowerShell.SecretStore -DefaultVault
   ```

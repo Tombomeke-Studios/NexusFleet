@@ -137,10 +137,10 @@
     }
 
     Secrets      = @{
-        # Where Connect-NexusInfra and Set-NexusAgentSecret keep secrets. K20 is still open (Tom decides), so the
-        # default stays SecretManagement, as before. 'File' (Windows only): a file in your user folder, encrypted for
-        # your Windows account (DPAPI, no vault). 'Auto': File on Windows, SecretManagement on Linux and macOS.
-        Store = 'SecretManagement'
+        # Where Connect-NexusInfra and Set-NexusAgentSecret keep secrets (K20, decided 2026-12-10). 'Auto': on Windows
+        # a file in your user folder, encrypted for your Windows account (DPAPI, no module, no vault); on Linux and
+        # macOS SecretManagement. 'File' forces the file (Windows only), 'SecretManagement' forces a vault everywhere.
+        Store = 'Auto'
     }
 
     Servers      = @{

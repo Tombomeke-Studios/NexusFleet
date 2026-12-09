@@ -27,8 +27,7 @@ already have.
 
 Only two internal functions know where a stored secret lives: `Get-NexusStoredToken` and `Save-NexusStoredToken`.
 `Secrets.Store` in the config ([configuration.md](configuration.md#secrets-where-secrets-are-kept)) decides. The
-default is `SecretManagement`, as before: storing secrets without a vault (K20) is not decided yet. `Auto` and `File`
-can be chosen already:
+default is `Auto` (K20, decided on 2026-12-10):
 
 | System | `Auto` means | Why |
 |---|---|---|
@@ -37,7 +36,7 @@ can be chosen already:
 
 On Windows a secret stored earlier with SecretManagement is still found when there is no file. `Secrets.Store =
 'SecretManagement'` uses a vault on Windows too; `'File'` on Linux or macOS is refused
-(`NexusFleet.SecretFileUnsupported`). The open choice and its options: K20 in
+(`NexusFleet.SecretFileUnsupported`). The choice and the options it was weighed against: K20 in
 [ontwerpkeuzes.md](ontwerpkeuzes.md) (Dutch).
 
 To set up a vault on Linux or macOS:

@@ -40,6 +40,12 @@ Describe 'Get-NexusConfig' {
         $config.Health.OfflineAfterSeconds | Should -Be 10
     }
 
+    It 'keeps secrets with Auto by default: a DPAPI file on Windows, SecretManagement elsewhere (K20)' {
+        $config = Get-NexusConfig -Path $repoConfig -LocalPath (Join-Path -Path $TestDrive -ChildPath 'none.psd1')
+
+        $config.Secrets.Store | Should -Be 'Auto'
+    }
+
     It 'uses values from the local file and keeps the rest' {
         $path = Write-TestConfig
         $localPath = Join-Path -Path $TestDrive -ChildPath 'nexusinfra.local.psd1'
