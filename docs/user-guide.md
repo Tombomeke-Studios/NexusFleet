@@ -137,7 +137,7 @@ It goes through six steps and only calls the cmdlets below, so the result is exa
 5. **The plan:** what `Install-NexusNode -WhatIf` would do per machine. Nothing changes before you answer `yes`.
 6. **Install:** `Install-NexusNode`, then the status (`Get-NexusFleetStatus`). It offers to save the machines in
    `inventory.json` of your [user folder](configuration.md#your-user-folder), so next time
-   `Import-NexusInventory | Get-NexusFleetStatus` works without the wizard.
+   `Get-NexusFleetStatus` shows them without the wizard.
 
 Secrets are only stored when this computer can already store them (SecretManagement with a vault, see
 [security.md](security.md)) and you say yes; otherwise they are used for this run only and asked again next time. The
@@ -227,6 +227,50 @@ uses that platform's connector: another one stops with `NexusFleet.PlatformMisma
 config's platform is used. It asks for the token, remembers the address and takes `-AllowUnencryptedHttp` exactly
 like `Connect-NexusInfra` above.
 
+## Many machines at once
+
+A hundred machines are added the same way as one. Put their addresses in a text file, one per line:
+
+```text
+# the classroom
+192.168.10.11
+192.168.10.12
+...
+```
+
+```powershell
+Connect-NexusInfra
+Get-Content ./machines.txt | Add-NexusNode -User tom -ThrottleLimit 20
+```
+
+- **Fresh machines** (only a password): `Add-NexusNode` checks every machine first, asks the password once, and
+  prepares the ones that need it one after the other (a few seconds each). Give `-Password` to ask nothing at all.
+- **The installation** then runs `-ThrottleLimit` machines at a time (default `Install.ThrottleLimit`, 5). Each one
+  downloads Docker and the agent image, so the network of the machines sets how high that can usefully go.
+- **Every machine gets its own result**; one that fails stops none of the others. Run the same line again
+  afterwards: the machines that are already nodes change nothing, the others are tried again.
+
+Machines that differ in user, port, key or name: an [inventory](inventory.md) file, where only the address and the
+user are needed (the name defaults to `node-<address>`, the location to `default`):
+
+```json
+{
+  "defaults": { "user": "tom", "location": "classroom" },
+  "hosts": [
+    { "address": "192.168.10.11" },
+    { "address": "192.168.10.12", "port": 2222 },
+    { "address": "vps.example.com", "user": "ubuntu", "keyFile": "~/.ssh/vps.pem", "name": "node-vps" }
+  ]
+}
+```
+
+```powershell
+Add-NexusNode -Path ./classroom.json -ThrottleLimit 20
+```
+
+`Add-NexusNode -Path` prepares fresh hosts first; `Import-NexusInventory -Path ./classroom.json | Install-NexusNode`
+does the same installation for hosts that are ready already, and never asks anything.
+
 ## Add-NexusNode
 
 Turns one or a few machines into nodes without an inventory file: the address, the SSH user and the key are enough.
@@ -246,12 +290,16 @@ node-20-31-4-5     True    True    False
 - The node is named `node-<address>`; give `-Name` for one machine to choose it, and `-Location` for what NexusInfra
   shows. `-Address 20.31.4.5, 20.31.4.6` adds several at once.
 - `-WhatIf` shows the plan and changes nothing.
+- Many machines at once: pipe the addresses in, one per line of a text file (empty lines and `#` comments are
+  skipped), or give an inventory with `-Path`. See [many machines at once](#many-machines-at-once).
 - A machine that became a node is recorded in `inventory.json` in your [user folder](configuration.md#your-user-folder),
-  so `Import-NexusInventory` without `-Path` gives it to the other cmdlets later:
+  so `Get-NexusFleetStatus`, `Test-NexusHost` and `Sync-NexusFleet` use it when you give them no hosts, and
+  `Import-NexusInventory` without `-Path` returns it:
 
   ```powershell
-  Import-NexusInventory | Get-NexusFleetStatus
-  Import-NexusInventory | Sync-NexusFleet -WhatIf
+  Get-NexusFleetStatus
+  Sync-NexusFleet -WhatIf
+  Import-NexusInventory | Remove-NexusNode -WhatIf   # removing always takes the hosts explicitly
   ```
 
 ### A freshly installed machine
@@ -304,6 +352,7 @@ and Broker (from the host itself).
 
 ```powershell
 $hosts | Test-NexusHost | Format-Table Host, Success, Step, Error
+Test-NexusHost      # no hosts given: the ones recorded in your user folder
 ```
 
 ```text
@@ -365,6 +414,7 @@ What NexusInfra says about every node, merged with what the host itself says ove
 
 ```powershell
 $hosts | Get-NexusFleetStatus | Format-Table Name, Ok, Health, LastHeartbeat, AgentState, Problem
+Get-NexusFleetStatus      # no hosts given: the ones recorded in your user folder, then the nodes only the panel knows
 ```
 
 ```text
@@ -450,6 +500,7 @@ Nodes drift: someone edits a label in the panel, an agent container is recreated
 
 ```powershell
 $hosts | Sync-NexusFleet -WhatIf | Format-Table Host, InSync, Differences
+Sync-NexusFleet -WhatIf   # no hosts given: the ones recorded in your user folder
 ```
 
 ```text

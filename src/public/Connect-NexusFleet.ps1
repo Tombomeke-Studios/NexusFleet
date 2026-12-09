@@ -108,7 +108,7 @@ function Connect-NexusFleet {
         [ValidatePattern('^[A-Za-z][A-Za-z0-9]*$')]
         [string]$Platform,
 
-        [ValidatePattern('^https?://\S+$')]
+        [ValidatePattern('^https?://\S+$', ErrorMessage = "'{0}' is not a panel address: start it with https:// (or http://), e.g. https://panel.example.com.")]
         [string]$BaseUrl,
 
         [securestring]$Token,

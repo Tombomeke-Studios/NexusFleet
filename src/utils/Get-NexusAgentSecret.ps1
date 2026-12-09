@@ -57,8 +57,19 @@ function Get-NexusAgentSecret {
             # Only "nothing stored here" falls through to the .env; a vault that fails is reported as it is.
             $nothingStored = $caught.FullyQualifiedErrorId -like 'NexusFleet.TokenNotStored*' -or
             $caught.FullyQualifiedErrorId -like 'NexusFleet.SecretManagementMissing*'
-            if (-not $nothingStored -or -not $Config.ControlPlane.EnvFile) {
+            if (-not $nothingStored) {
                 throw $caught
+            }
+            if (-not $Config.ControlPlane.EnvFile) {
+                # Nothing given, nothing stored, no .env set: one error with every way, the simplest first (#225).
+                $message = "The node's agent needs $($item.Label) (and the other agent secret), and NexusFleet has none. " +
+                "Fix, the simplest first: tell NexusFleet where NexusInfra's .env is, so it reads the values itself " +
+                "(Start-NexusFleetSetup asks for it; or set ControlPlane.EnvFile, plus ControlPlane.Host and ControlPlane.User " +
+                "for a .env on the panel's server, in config.psd1 in your NexusFleet folder, $(Get-NexusUserFolder)); or " +
+                "store them once with Set-NexusAgentSecret (needs SecretManagement on this computer); or pass " +
+                "-RabbitMqUrl and -InternalApiToken. ($($caught.Exception.Message))"
+                $PSCmdlet.ThrowTerminatingError([System.Management.Automation.ErrorRecord]::new(
+                        [System.InvalidOperationException]::new($message), 'NexusFleet.AgentSecretMissing', 'ObjectNotFound', $item.Label))
             }
             if (-not $fromEnv) {
                 $fromEnv = Get-NexusControlPlaneSecret -Config $Config

@@ -21,7 +21,8 @@ function Get-NexusFleetStatus {
 
     .PARAMETER InputObject
     The hosts to look at over SSH: NexusFleet.Host objects from Import-NexusInventory, through the pipeline. Without
-    hosts, only NexusInfra's view is shown.
+    input: the hosts recorded in your user folder (Add-NexusNode, the guided setup); when none are recorded, only
+    NexusInfra's view is shown, and a warning when that is empty too.
 
     .PARAMETER ThrottleLimit
     How many hosts are looked at the same time (1-256). Default: Preflight.ThrottleLimit from the config. 1 looks at
@@ -30,7 +31,8 @@ function Get-NexusFleetStatus {
     .EXAMPLE
     Get-NexusFleetStatus | Format-Table Name, Ok, Health, LastHeartbeat, Problem
 
-    NexusInfra's view of all nodes, without SSH.
+    Your recorded hosts (the ones Add-NexusNode or the guided setup added), each with what NexusInfra and the host
+    itself say, then the nodes only NexusInfra knows. Without recorded hosts: NexusInfra's view only, without SSH.
 
     .EXAMPLE
     Import-NexusInventory ./config/inventory.json | Get-NexusFleetStatus | Format-Table Name, Ok, Health, AgentState, Problem
@@ -97,6 +99,23 @@ function Get-NexusFleetStatus {
     }
 
     end {
+        # Nothing piped in and no -InputObject: the hosts Add-NexusNode recorded in your user folder, when there are
+        # any (K21, #228). Without them, only what the platform knows is shown.
+        if ($hosts.Count -eq 0 -and -not $MyInvocation.ExpectingInput) {
+            $recorded = Join-Path -Path (Get-NexusUserFolder) -ChildPath 'inventory.json'
+            if (Test-Path -LiteralPath $recorded) {
+                try {
+                    foreach ($item in Import-NexusInventory -Path $recorded) {
+                        $hosts.Add($item)
+                    }
+                }
+                catch {
+                    # A broken file is said as it is, not shown as "no hosts".
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
+            }
+        }
+
         $session = Get-NexusSession
         $config = Get-NexusConfig
         if (-not $PSBoundParameters.ContainsKey('ThrottleLimit')) {
@@ -139,6 +158,9 @@ function Get-NexusFleetStatus {
                 ConvertTo-NexusNodeStatus -Platform $config.Platform -Name $node.Name -Node $node -HostInfo $null -HostStatus $null
             })
 
+        if (@($results).Count -eq 0) {
+            Write-Warning "No nodes yet: $($config.Platform) knows none, and no host is recorded. Add one with Add-NexusNode or Start-NexusFleetSetup."
+        }
         $okCount = @($results | Where-Object Ok).Count
         Write-NexusLog -Context $run -Message "Fleet status: $okCount of $($results.Count) node(s) ok"
         foreach ($result in $results) {

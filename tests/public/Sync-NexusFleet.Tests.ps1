@@ -7,6 +7,9 @@
 param()
 
 BeforeAll {
+    # Never the real user folder: tests without input read the recorded hosts there (#228).
+    $savedUserFolder = $env:NEXUSFLEET_HOME
+    $env:NEXUSFLEET_HOME = Join-Path -Path $TestDrive -ChildPath 'user-folder'
     $module = Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../NexusFleet.psd1') -Force -PassThru
     . (Join-Path -Path $PSScriptRoot -ChildPath '../core/FakeFleet.ps1')
     $config = & $module { Get-NexusConfig }
@@ -20,6 +23,7 @@ BeforeAll {
 }
 
 AfterAll {
+    $env:NEXUSFLEET_HOME = $savedUserFolder
     Remove-Module -Name NexusFleet -Force -ErrorAction SilentlyContinue
 }
 
@@ -55,6 +59,15 @@ Describe 'Sync-NexusFleet' {
     }
 
     Context 'a fleet without drift' {
+        It 'without input looks at the recorded hosts of the user folder (#228)' {
+            Mock -ModuleName NexusFleet -CommandName Import-NexusInventory -MockWith { $hosts }
+
+            $results = @(Sync-NexusFleet -ThrottleLimit 1 -Confirm:$false)
+
+            $results.Host | Should -Be @('node-web01', 'node-web02', 'node-web03')
+            $results.InSync | Should -Not -Contain $false
+        }
+
         It 'reports every host in sync and changes nothing' {
             $results = @($hosts | Sync-NexusFleet -ThrottleLimit 1 -Confirm:$false)
 

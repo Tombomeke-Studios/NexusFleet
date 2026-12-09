@@ -29,12 +29,19 @@ ze te laten overtypen en te bewaren. Alleen *waar* het bestand staat wordt ontho
    ```powershell
    $nothingStored = $caught.FullyQualifiedErrorId -like 'NexusFleet.TokenNotStored*' -or
    $caught.FullyQualifiedErrorId -like 'NexusFleet.SecretManagementMissing*'
-   if (-not $nothingStored -or -not $Config.ControlPlane.EnvFile) {
+   if (-not $nothingStored) {
        throw $caught
+   }
+   if (-not $Config.ControlPlane.EnvFile) {
+       # ... NexusFleet.AgentSecretMissing
    }
    ```
 
-   Alleen "er is niets bewaard" valt door naar de `.env`. Een kluis die stuk is, wordt gemeld zoals hij is.
+   Alleen "er is niets bewaard" valt door naar de `.env`. Een kluis die stuk is, wordt gemeld zoals hij is. Is er
+   niets bewaard en weet NexusFleet niet waar de `.env` staat, dan komt één fout, `NexusFleet.AgentSecretMissing`
+   (#225), die alle manieren noemt, de eenvoudigste eerst: de plaats van de `.env` opgeven (de begeleide setup vraagt
+   ze), `Set-NexusAgentSecret`, of de parameters. Vroeger kreeg je daar alleen de melding dat SecretManagement
+   ontbrak, terwijl je die sinds K23 niet nodig hebt.
 2. **Het bestand lezen.** `Get-NexusControlPlaneSecret` leest het bestand op deze computer met `Get-Content`, of op de
    control plane over ssh:
 

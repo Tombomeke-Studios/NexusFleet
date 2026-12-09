@@ -91,6 +91,12 @@ Pas bij "yes" gaat het verder.
 - **Eén vraagfunctie.** Alle vragen gaan via `Read-NexusAnswer`, zodat de tests de antwoorden kunnen geven. Een
   tweede vraagfunctie (bv. `$Host.UI.PromptForChoice`) zou niet te mocken zijn en geeft een ander uitzicht per
   terminal. Daarom kreeg `Read-NexusAnswer` een `-Choice`.
+- **Antwoorden uit een pipe of bestand (#226).** Komt de invoer niet van een terminal
+  (`Test-NexusInputRedirected`), dan zou `Read-Host -AsSecureString` PowerShell meteen afsluiten, en gewone
+  `Read-Host` toont de regel die het las (een token zou in een CI-log belanden). Daarom leest `Read-NexusAnswer` een
+  geheim dan met `Read-NexusInputLine` (`[Console]::In.ReadLine()`, niets op het scherm). Is de invoer op, dan geeft
+  `Read-Host` `$null`: in plaats van eindeloos opnieuw te vragen stopt de vraag met `NexusFleet.InputEnded`. Zo kun
+  je de wizard ook met antwoorden uit een bestand doorlopen, wat het testen van het hele pad makkelijk maakt.
 - **Eén tekstfunctie.** `Write-NexusSetupMessage` schrijft naar de *information stream*: de tekst mengt nooit met de
   objecten die de wizard teruggeeft, en de tests kunnen controleren welke uitleg getoond werd. `Write-Host` zou
   PSScriptAnalyzer afkeuren.
