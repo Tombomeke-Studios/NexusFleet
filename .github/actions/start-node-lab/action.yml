@@ -12,6 +12,10 @@ inputs:
     description: A NexusInfra branch or tag to build the images from; empty for the published images.
     required: false
     default: ''
+  with-runner:
+    description: "'true' to also start NexusFleet's runner and the fresh host node4 (Start-NodeLab.ps1 -WithRunner)."
+    required: false
+    default: 'false'
 
 runs:
   using: composite
@@ -30,7 +34,9 @@ runs:
       env:
         LAB_VERSION: ${{ inputs.version }}
         LAB_REF: ${{ inputs.nexusinfra-ref }}
+        LAB_RUNNER: ${{ inputs.with-runner }}
       run: |
         $lab = @{ Version = $env:LAB_VERSION }
         if ($env:LAB_REF) { $lab.BuildFrom = './nexusinfra' }
+        if ($env:LAB_RUNNER -eq 'true') { $lab.WithRunner = $true }
         ./lab/node-lab/Start-NodeLab.ps1 @lab | Format-List
