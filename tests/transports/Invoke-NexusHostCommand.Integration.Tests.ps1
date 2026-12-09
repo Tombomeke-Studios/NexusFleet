@@ -11,6 +11,8 @@ BeforeAll {
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/core/ConvertTo-NexusCommandResult.ps1')
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/transports/Invoke-NexusSshClient.ps1')
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/transports/Invoke-NexusHostCommand.ps1')
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/transports/Get-NexusSshPath.ps1')
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/transports/Get-NexusSshProxyCommand.ps1')
 
     $keyFolder = Join-Path -Path $PSScriptRoot -ChildPath '../../lab/E1-transport/.keys'
     $lab = @{
@@ -78,3 +80,62 @@ Describe 'Invoke-NexusHostCommand against the lab container' -Tag 'Integration' 
         $result.StdErr | Should -Match 'Permission denied'
     }
 }
+
+Describe 'Invoke-NexusHostCommand through a jump host, against the lab container' -Tag 'Integration' {
+    BeforeEach {
+        if (-not $labAvailable) {
+            Set-ItResult -Skipped -Because 'the E1 lab target is not running (./lab/E1-transport/Start-LabTarget.ps1)'
+        }
+    }
+
+    BeforeAll {
+        # The lab container is its own jump host: ssh to it on 127.0.0.1:2222, and from there to 127.0.0.1:22, its own
+        # sshd as the container sees it. That is the path to a private address: the target is only reachable from
+        # inside, through the jump.
+        $behind = @{
+            HostName       = '127.0.0.1'
+            Port           = 22
+            UserName       = 'fleet'
+            KeyFile        = $lab.KeyFile
+            KnownHostsFile = $lab.KnownHostsFile
+            JumpHostName   = '127.0.0.1'
+            JumpPort       = 2222
+            JumpUserName   = 'fleet'
+            JumpKeyFile    = $lab.KeyFile
+        }
+    }
+
+    It 'runs a command on the host behind the jump host' {
+        $result = Invoke-NexusHostCommand @behind -Command 'echo "$SSH_CONNECTION"'
+
+        $result.ExitCode | Should -Be 0
+        # The login came in on the container's own port 22, from the container itself: through the jump.
+        $result.StdOut | Should -Match ' 22$'
+    }
+
+    It 'delivers a secret on stdin through the jump host, exactly' {
+        $secret = ConvertTo-SecureString -String 'S3cr3t-value' -AsPlainText -Force
+
+        $result = Invoke-NexusHostCommand @behind -Command 'IFS= read -r s; printf %s "$s" | od -An -c | tr -s " "' -Secret $secret
+
+        $result.StdOut.Trim() | Should -Be 'S 3 c r 3 t - v a l u e'
+    }
+
+    It 'remembers the host key under the jump-specific name, and accepts it the second time' {
+        (Invoke-NexusHostCommand @behind -Command 'true').ExitCode | Should -Be 0
+        (Invoke-NexusHostCommand @behind -Command 'true').ExitCode | Should -Be 0
+
+        $known = & ssh-keygen -F '127.0.0.1:22@127.0.0.1:2222' -f $lab.KnownHostsFile
+        $LASTEXITCODE | Should -Be 0 -Because "known_hosts should hold the alias: $known"
+    }
+
+    It 'fails as a transport failure when the jump host refuses the key' {
+        $wrong = @{} + $behind
+        $wrong.JumpUserName = 'nobody'
+
+        $result = Invoke-NexusHostCommand @wrong -Command 'true'
+
+        $result.TransportFailed | Should -BeTrue
+    }
+}
+
