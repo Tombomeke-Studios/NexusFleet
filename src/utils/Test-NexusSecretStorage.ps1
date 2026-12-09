@@ -4,7 +4,7 @@ function Test-NexusSecretStorage {
     Tells whether NexusFleet can store a secret on this computer right now, without setting anything up first.
 
     .DESCRIPTION
-    True when Secrets.Store points to a file (an opt-in on Windows, K20), or when SecretManagement is installed and
+    True when Secrets.Store points to a file (on Windows by default, K20), or when SecretManagement is installed and
     has at least one registered vault. Start-NexusFleetSetup only offers to store the token and the agent's secrets
     when this is true; it never installs a module or registers a vault itself. Without storage, the secrets are used
     for this run only and asked again next time.
