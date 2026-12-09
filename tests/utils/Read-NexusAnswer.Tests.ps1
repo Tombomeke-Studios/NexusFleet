@@ -5,10 +5,17 @@
 param()
 
 BeforeAll {
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Test-NexusInputRedirected.ps1')
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Read-NexusInputLine.ps1')
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Read-NexusAnswer.ps1')
 }
 
 Describe 'Read-NexusAnswer' {
+    BeforeEach {
+        # A terminal, unless a test says otherwise.
+        Mock -CommandName Test-NexusInputRedirected -MockWith { $false }
+    }
+
     It 'asks the question as the prompt and returns the trimmed answer' {
         Mock -CommandName Read-Host -MockWith { '  azureuser ' }
 
@@ -62,6 +69,34 @@ Describe 'Read-NexusAnswer' {
             Should -Invoke -CommandName Read-Host -Times 3 -Exactly -ParameterFilter { $Prompt -eq 'Continue (yes/no)' }
             $warnings | Should -HaveCount 2
             "$($warnings[0])" | Should -Be 'Please answer one of: yes, no.'
+        }
+    }
+
+    Context 'input from a pipe or a file (#226)' {
+        BeforeEach {
+            Mock -CommandName Test-NexusInputRedirected -MockWith { $true }
+        }
+
+        It 'reads a secret as a line it does not show, never with Read-Host (that ends PowerShell or shows it)' {
+            Mock -CommandName Read-Host -MockWith { 'wrong' }
+            Mock -CommandName Read-NexusInputLine -MockWith { 'nxi_piped' }
+
+            $answer = Read-NexusAnswer -Prompt 'API token' -AsSecureString
+
+            $answer | Should -BeOfType [securestring]
+            [System.Net.NetworkCredential]::new('', $answer).Password | Should -Be 'nxi_piped'
+            Should -Invoke -CommandName Read-Host -Times 0 -Exactly
+        }
+
+        It 'stops with NexusFleet.InputEnded at the end of the input, for <Kind>' -ForEach @(
+            @{ Kind = 'a secret'; Ask = @{ Prompt = 'API token'; AsSecureString = $true } }
+            @{ Kind = 'a choice'; Ask = @{ Prompt = 'Try again'; Choice = 'retry', 'skip' } }
+            @{ Kind = 'a plain question'; Ask = @{ Prompt = 'SSH user'; Default = 'azureuser' } }
+        ) {
+            Mock -CommandName Read-Host -MockWith { $null }
+            Mock -CommandName Read-NexusInputLine -MockWith { $null }
+
+            { Read-NexusAnswer @Ask } | Should -Throw -ErrorId 'NexusFleet.InputEnded*'
         }
     }
 }
