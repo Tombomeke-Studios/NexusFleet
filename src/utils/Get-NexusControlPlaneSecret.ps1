@@ -4,8 +4,8 @@ function Get-NexusControlPlaneSecret {
     Reads the agent's secrets from NexusInfra's own .env file, on this computer or on the control plane over ssh.
 
     .DESCRIPTION
-    The three values every node's agent needs (RABBITMQ_USER, RABBITMQ_PASS, INTERNAL_API_TOKEN) are always in the
-    .env of the NexusInfra installation. Reading them there means nobody has to copy, type or store them (K23).
+    The three values every node's agent needs (RABBITMQ_USER, RABBITMQ_PASS, INTERNAL_API_TOKEN) are always in
+    the file .env of the NexusInfra installation. Reading them there means nobody has to copy, type or store them (K23).
 
     Where the file is comes from the config section ControlPlane (or -ControlPlane): EnvFile is its path; Host empty
     means it is on this computer, otherwise it is read over ssh with User, Port and KeyFile, like a node. Over ssh the
