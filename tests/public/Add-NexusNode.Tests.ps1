@@ -224,6 +224,28 @@ Describe 'Add-NexusNode' {
             Should -Invoke -ModuleName NexusFleet -CommandName Read-NexusAnswer -Times 0 -Exactly
         }
 
+        It 'asks no host anything when not connected (#224)' {
+            & $module { $script:NexusSession = $null }
+
+            { Add-NexusNode -Address '192.168.0.50' @install } | Should -Throw -ErrorId 'NexusFleet.NotConnected*'
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -Times 0 -Exactly
+            Should -Invoke -ModuleName NexusFleet -CommandName Read-NexusAnswer -Times 0 -Exactly
+        }
+
+        It 'asks for no password and prepares nothing when the agent secrets are missing (#224)' {
+            $install.Remove('RabbitMqUrl')
+            $install.Remove('InternalApiToken')
+            Mock -ModuleName NexusFleet -CommandName Get-NexusAgentSecret -MockWith {
+                throw [System.Management.Automation.ErrorRecord]::new([System.InvalidOperationException]::new('no secrets'), 'NexusFleet.AgentSecretMissing', 'ObjectNotFound', $null)
+            }
+
+            { Add-NexusNode -Address '192.168.0.50' @install } | Should -Throw -ErrorId 'NexusFleet.AgentSecretMissing*'
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Read-NexusAnswer -Times 0 -Exactly
+            $fake.Changes | Should -Not -Contain '192.168.0.50 prepare'
+        }
+
         It 'touches nothing on a machine that is already prepared' {
             $fake.Hosts['192.168.0.50'].Readiness = ''
 

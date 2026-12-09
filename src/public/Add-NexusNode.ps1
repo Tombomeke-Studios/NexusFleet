@@ -182,6 +182,15 @@ function Add-NexusNode {
                 [System.ArgumentException]::new($message), 'NexusFleet.HostInvalid', 'InvalidArgument', $Address))
     }
 
+    # Stop before any host is asked or prepared when the install could not run anyway (#224): it needs the connection,
+    # and (unless this is a dry run) the agent's secrets. Found once here, they are handed to Install-NexusNode.
+    $null = Get-NexusSession
+    if (-not $WhatIfPreference) {
+        $found = Get-NexusAgentSecret -Config $config -RabbitMqUrl $RabbitMqUrl -InternalApiToken $InternalApiToken
+        $RabbitMqUrl = $found.RabbitMqUrl
+        $InternalApiToken = $found.InternalApiToken
+    }
+
     # Fresh machines first (K24): one at a time, because a password login cannot run in parallel runspaces.
     $loginPassword = $Password
     foreach ($hostInfo in $list.Hosts) {
@@ -233,10 +242,14 @@ function Add-NexusNode {
     # Exactly Install-NexusNode, with only the parameters that were given. -WhatIf and -Confirm reach it by themselves
     # ($WhatIfPreference and $ConfirmPreference are inherited).
     $install = @{}
-    foreach ($parameterName in 'RabbitMqUrl', 'InternalApiToken', 'ThrottleLimit') {
-        if ($PSBoundParameters.ContainsKey($parameterName)) {
-            $install[$parameterName] = $PSBoundParameters[$parameterName]
-        }
+    if ($RabbitMqUrl) {
+        $install.RabbitMqUrl = $RabbitMqUrl
+    }
+    if ($InternalApiToken) {
+        $install.InternalApiToken = $InternalApiToken
+    }
+    if ($PSBoundParameters.ContainsKey('ThrottleLimit')) {
+        $install.ThrottleLimit = $ThrottleLimit
     }
     $results = @($list.Hosts | Install-NexusNode @install)
 
