@@ -114,6 +114,15 @@ Tom, 2026-12-05: install Ubuntu with SSH on, and add it as a node right away, wi
 - [x] Prepare a fresh host over a password login: key in `authorized_keys`, `/etc/sudoers.d/nexusfleet`, sudo for root; `Add-NexusNode` and the guided setup offer it (K24) (#220)
 - [ ] The panel's New node form: login and sudo password fields, through the runner (on `feature/panel-add-node`) (#221)
 
+### `feature/usability-fixes`
+Found walking through the setup and `Add-NexusNode` by hand against a fake panel and a fresh sshd host (2026-12-09).
+- [x] Add-NexusNode: check the connection and the agent secrets before preparing a fresh host (#224)
+- [x] Missing agent secrets: name the .env as the first way, not only SecretManagement (#225)
+- [x] Read-NexusAnswer: a secret from a pipe or file without ending PowerShell or echoing it; an error at the end of input (#226)
+- [x] Test-NexusInteractive: count VS Code's terminal as interactive (#227)
+- [x] Get-NexusFleetStatus, Test-NexusHost and Sync-NexusFleet: use the recorded hosts when none are given (#228)
+- [x] Small wording fixes: double full stop, -Port in the Fix, next step after a failed install, panel address message (#229)
+
 ### Later, after agreement
 - [x] A log line when a step starts (`applying: <description>`), and the Docker step says it may wait for the apt lock (F10) (#211)
 - [ ] Progress per step per host in the terminal
