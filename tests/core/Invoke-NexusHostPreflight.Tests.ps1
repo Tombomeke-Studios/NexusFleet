@@ -5,6 +5,7 @@ param()
 BeforeAll {
     foreach ($file in 'core/ConvertTo-NexusCommandResult', 'transports/Invoke-NexusSshClient', 'transports/Invoke-NexusHostCommand',
         'utils/Initialize-NexusRunContext', 'utils/Write-NexusLog', 'utils/Get-NexusSshParameter', 'utils/ConvertFrom-NexusFactLine', 'core/Invoke-NexusHostPreflight',
+        'utils/ConvertFrom-NexusJumpHost',
         'core/Register-NexusConnector', 'core/Get-NexusConnector', 'core/Invoke-NexusPlatformOperation', 'connectors/NexusInfra/Connector') {
         . (Join-Path -Path $PSScriptRoot -ChildPath "../../src/$file.ps1")
     }
@@ -130,6 +131,33 @@ Describe 'Invoke-NexusHostPreflight' {
             $result.Step | Should -Be 'AgentLink'
             $result.Error | Should -BeLike '*no agent link URL*'
         }
+    }
+
+    It 'names the jump host in the fix when a host behind one cannot be reached' {
+        $behind = [pscustomobject]@{
+            PSTypeName = 'NexusFleet.Host'; Name = 'node-az01'; Address = '10.1.0.4'; Port = 22; User = 'azureuser'
+            Location = 'azure'; Role = $null; KeyFile = $null; AgentUrl = $null; Reach = 'direct'
+            JumpHost = 'azureuser@bastion.example.com:22'; JumpKeyFile = $null
+        }
+        Mock -CommandName Invoke-NexusHostCommand -ParameterFilter { $Command -eq 'true' } -MockWith {
+            ConvertTo-NexusCommandResult -HostName '10.1.0.4' -ExitCode 255 -StdErr 'Connection closed by UNKNOWN port 65535'
+        }
+
+        $result = Invoke-NexusHostPreflight -HostInfo $behind -Config $config
+
+        $result.Step | Should -Be 'Reachable'
+        $result.Error | Should -BeLike '*Fix: check that the jump host azureuser@bastion.example.com:22 lets you in*reaches 10.1.0.4 on port 22*'
+        Should -Invoke -CommandName Invoke-NexusHostCommand -ParameterFilter { $JumpHostName -eq 'bastion.example.com' -and $JumpUserName -eq 'azureuser' }
+    }
+
+    It 'points a host it cannot reach directly to a jump host' {
+        Mock -CommandName Invoke-NexusHostCommand -ParameterFilter { $Command -eq 'true' } -MockWith {
+            ConvertTo-NexusCommandResult -HostName '10.0.0.5' -ExitCode 255 -StdErr 'ssh: connect to host 10.0.0.5 port 22: Connection timed out'
+        }
+
+        $result = Invoke-NexusHostPreflight -HostInfo $hostInfo -Config $config
+
+        $result.Error | Should -BeLike '*only a private address*needs a jumpHost in the inventory*'
     }
 
     It 'only warns when Docker is missing, because the install adds it' {

@@ -32,11 +32,12 @@ function Save-NexusUserInventory {
         $inventory = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable
     }
 
-    # The entries already there, without the ones these hosts replace (same name, or same address and port).
+    # The entries already there, without the ones these hosts replace (same name, or same address and port behind the
+    # same jump host: 10.0.0.4 in two private networks is two machines).
     $entries = [System.Collections.Generic.List[object]]::new()
     foreach ($old in @($inventory.hosts | Where-Object { $_ })) {
         $oldPort = if ($old.port) { $old.port } else { 22 }
-        $replaced = $HostInfo | Where-Object { $_.Name -eq $old.name -or ($_.Address -eq $old.address -and $_.Port -eq $oldPort) }
+        $replaced = $HostInfo | Where-Object { $_.Name -eq $old.name -or ($_.Address -eq $old.address -and $_.Port -eq $oldPort -and "$($_.JumpHost)" -eq "$($old.jumpHost)") }
         if (-not $replaced) {
             $entries.Add($old)
         }
@@ -54,6 +55,8 @@ function Save-NexusUserInventory {
         if ($nexusHost.KeyFile) { $entry.keyFile = $nexusHost.KeyFile }
         if ($nexusHost.Role) { $entry.role = $nexusHost.Role }
         if ($nexusHost.Reach -and $nexusHost.Reach -ne 'direct') { $entry.reach = $nexusHost.Reach }
+        if ($nexusHost.PSObject.Properties['JumpHost'] -and $nexusHost.JumpHost) { $entry.jumpHost = $nexusHost.JumpHost }
+        if ($nexusHost.PSObject.Properties['JumpKeyFile'] -and $nexusHost.JumpKeyFile) { $entry.jumpKeyFile = $nexusHost.JumpKeyFile }
         $entries.Add($entry)
     }
 

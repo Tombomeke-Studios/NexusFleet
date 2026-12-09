@@ -108,6 +108,30 @@ Describe 'Add-NexusNode' {
         }
     }
 
+    It 'reaches machines on a private network through -JumpHost, and records the jump host' {
+        $jumpKey = Join-Path -Path $TestDrive -ChildPath 'jump key.pem'
+        Set-Content -Path $jumpKey -Value 'not a real key'
+        Add-FakeHost -Fake $fake -Address '10.1.0.4'
+
+        $results = @(Add-NexusNode -Address '10.1.0.4' -User 'azureuser' -KeyFile $keyFile -JumpHost 'bastion.example.com' -JumpKeyFile $jumpKey -Reach 'outbound' -ThrottleLimit 1 -WhatIf)
+
+        $results | Should -HaveCount 1
+        Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostPreflight -ParameterFilter {
+            $HostInfo.JumpHost -eq 'azureuser@bastion.example.com:22' -and $HostInfo.JumpKeyFile -eq (Resolve-Path -LiteralPath $jumpKey).ProviderPath
+        }
+        Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -ParameterFilter {
+            $HostName -eq '10.1.0.4' -and $JumpHostName -eq 'bastion.example.com' -and $JumpUserName -eq 'azureuser'
+        }
+    }
+
+    It 'records the jump host in the user inventory, so later commands go through it too' {
+        Add-FakeHost -Fake $fake -Address '10.1.0.4'
+
+        $null = Add-NexusNode -Address '10.1.0.4' -User 'azureuser' -JumpHost 'ops@bastion.example.com:2200' -ThrottleLimit 1 -RabbitMqUrl $secrets.RabbitMqUrl -InternalApiToken $secrets.InternalApiToken
+
+        (Import-NexusInventory).JumpHost | Should -Be 'ops@bastion.example.com:2200'
+    }
+
     It 'names a host name address after it: vm1.Example.com becomes node-vm1-example-com' {
         $null = Add-NexusNode -Address 'vm1.Example.com' -User 'fleet' -ThrottleLimit 1 -WhatIf
 
@@ -120,6 +144,7 @@ Describe 'Add-NexusNode' {
         @{ Why = 'a name that is not valid'; Arguments = @{ Address = '20.31.4.5'; User = 'fleet'; Name = 'Node_1' }; Expected = "*name 'Node_1' must be lowercase*" }
         @{ Why = '-Name with two addresses'; Arguments = @{ Address = '20.31.4.5', '20.31.4.6'; User = 'fleet'; Name = 'node-x' }; Expected = '*-Name can only be used with one address*' }
         @{ Why = 'the same address twice'; Arguments = @{ Address = '20.31.4.5', '20.31.4.5'; User = 'fleet' }; Expected = '*20.31.4.5:22 is listed more than once*' }
+        @{ Why = 'a jump host that could be an ssh option'; Arguments = @{ Address = '10.1.0.4'; User = 'fleet'; JumpHost = '-oProxyCommand=x' }; Expected = "*jumpHost '-oProxyCommand=x' must be*e.g. azureuser@bastion.example.com*" }
     ) {
         { Add-NexusNode @Arguments -ThrottleLimit 1 } | Should -Throw -ErrorId 'NexusFleet.HostInvalid*' -ExpectedMessage $Expected
         Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostPreflight -Times 0 -Exactly

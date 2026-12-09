@@ -4,6 +4,7 @@ param()
 
 BeforeAll {
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Get-NexusSshParameter.ps1')
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/ConvertFrom-NexusJumpHost.ps1')
 
     $config = @{ Ssh = @{ ConnectTimeoutSeconds = 7; KnownHostsFile = $null } }
     $hostInfo = [pscustomobject]@{ Name = 'node-a'; Address = '10.0.0.5'; Port = 2222; User = 'fleet'; KeyFile = $null }
@@ -53,5 +54,31 @@ Describe 'Get-NexusSshParameter' {
 
         $ssh.Keys | Should -Not -Contain 'ServerAliveIntervalSeconds'
         $ssh.Keys | Should -Not -Contain 'ServerAliveCountMax'
+    }
+
+    It 'adds the jump host of a host on a private network, with the host key when it has no jump key of its own' {
+        $behind = [pscustomobject]@{ Name = 'node-a'; Address = '10.1.0.4'; Port = 22; User = 'azureuser'; KeyFile = '/keys/azure'; JumpHost = 'ops@bastion.example.com:2200'; JumpKeyFile = $null }
+
+        $ssh = Get-NexusSshParameter -HostInfo $behind -Config $config
+
+        $ssh.JumpHostName | Should -Be 'bastion.example.com'
+        $ssh.JumpPort | Should -Be 2200
+        $ssh.JumpUserName | Should -Be 'ops'
+        $ssh.JumpKeyFile | Should -Be '/keys/azure'
+    }
+
+    It 'uses the jump key of the host when it has one' {
+        $behind = [pscustomobject]@{ Name = 'node-a'; Address = '10.1.0.4'; Port = 22; User = 'azureuser'; KeyFile = '/keys/azure'; JumpHost = 'azureuser@[2001:db8::1]:22'; JumpKeyFile = '/keys/jump' }
+
+        $ssh = Get-NexusSshParameter -HostInfo $behind -Config $config
+
+        $ssh.JumpHostName | Should -Be '2001:db8::1'
+        $ssh.JumpKeyFile | Should -Be '/keys/jump'
+    }
+
+    It 'adds no jump settings for a host without a jump host, or an object that has no such property' {
+        $ssh = Get-NexusSshParameter -HostInfo $hostInfo -Config $config
+
+        $ssh.Keys | Where-Object { $_ -like 'Jump*' } | Should -BeNullOrEmpty
     }
 }

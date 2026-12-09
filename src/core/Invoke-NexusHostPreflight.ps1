@@ -61,7 +61,12 @@ function Invoke-NexusHostPreflight {
     # The Add-NexusNode line that prepares this host (K24), with -Port when it is not the default.
     $addLine = "Add-NexusNode -Address $($HostInfo.Address) -User $user" + $(if ($HostInfo.Port -and $HostInfo.Port -ne 22) { " -Port $($HostInfo.Port)" } else { '' })
     $fixes = @{
-        Reachable = "Fix: check that the host is on, that the address and port in the inventory are right, and that port $($HostInfo.Port) is open from this machine."
+        Reachable = if ($HostInfo.PSObject.Properties['JumpHost'] -and $HostInfo.JumpHost) {
+            "Fix: check that the jump host $($HostInfo.JumpHost) lets you in with ssh from this machine (same key), and that it reaches $($HostInfo.Address) on port $($HostInfo.Port) (the private address as the jump host sees it)."
+        }
+        else {
+            "Fix: check that the host is on, that the address and port in the inventory are right, and that port $($HostInfo.Port) is open from this machine. A machine with only a private address (another network, an Azure VM without a public IP) needs a jumpHost in the inventory."
+        }
         SshAuth   = "Fix: check the user and keyFile in the inventory; the public key must be in ~/.ssh/authorized_keys of $user on the host. A freshly installed machine: $addLine prepares it with $user's password."
         OS        = 'Fix: use a supported OS (Preflight.SupportedOs in the config).'
         Sudo      = "Fix: $addLine sets it up with $user's password; or on the host, as root: echo '$user ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/$user && chmod 440 /etc/sudoers.d/$user"
