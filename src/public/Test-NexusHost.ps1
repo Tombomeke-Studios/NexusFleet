@@ -122,7 +122,7 @@ function Test-NexusHost {
         if ($hosts | Where-Object Reach -EQ 'outbound') {
             $session = $null
             try { $session = Get-NexusSession } catch { $session = $null }
-            $baseUrl = if ($session) { $session.BaseUrl } else { $config.Api.BaseUrl }
+            $baseUrl = if ($session) { Get-NexusPublicUrl -Session $session } else { $config.Api.BaseUrl }
             $parameter.LinkUrl = Get-NexusAgentLinkUrl -Link $config.Agent.Link -BaseUrl $baseUrl
             if ($session -and 'agent-link' -notin @($session.Features)) {
                 $parameter.LinkUnsupported = $true

@@ -137,7 +137,7 @@ Tom, 2026-12-09: from a Windows PC and from the NexusInfra server, nodes on the 
 - [x] Refuse a broker or agent-link address on localhost before installing; read the control plane's root-only `.env` with `sudo -n cat` (#236)
 - [x] `docs/deployment.md`: where NexusFleet runs, where the machines are, Azure conventions, jump hosts (#237)
 - [ ] Later: the guided setup asks for a jump host; the panel's New node form too
-- [ ] Ask Tom: NexusInfra could publish its public panel address (`PANEL_URL`) in `GET /config`, so NexusFleet on the server needs no `Broker.Host`
+- [x] NexusInfra publishes its public panel address (`PANEL_URL`) in `GET /config`; NexusFleet connected on localhost tells nodes that address (Tom agreed 2026-12-10; NexusInfra #578) (#240)
 
 ### Later, after agreement
 - [x] A log line when a step starts (`applying: <description>`), and the Docker step says it may wait for the apt lock (F10) (#211)

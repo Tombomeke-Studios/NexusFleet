@@ -189,6 +189,14 @@ function Connect-NexusFleet {
         $PSCmdlet.ThrowTerminatingError($_)
     }
 
+    # The panel address the nodes are told (broker, agent link). Connected on localhost, as on the control plane itself,
+    # that must be the panel's public address, when the platform gives one (K25); else the address connected to.
+    $publicUrl = $BaseUrl
+    if ((Test-NexusLoopbackHost -Name ([uri]$BaseUrl).Host) -and $account.PSObject.Properties['PanelUrl'] -and $account.PanelUrl) {
+        $publicUrl = $account.PanelUrl
+        Write-Verbose "Connected on this computer; the nodes are told the panel's public address $publicUrl."
+    }
+
     $script:NexusSession = [pscustomobject]@{
         PSTypeName           = 'NexusFleet.Session'
         Platform             = $Platform
@@ -200,6 +208,7 @@ function Connect-NexusFleet {
         RetryCount           = $api.RetryCount
         AllowUnencryptedHttp = $api.AllowUnencryptedHttp
         Features             = @($account.Features)
+        PublicUrl            = $publicUrl
         ConnectedAt          = [datetime]::UtcNow
     }
     Write-NexusLog -Context $run -Message "Connected to $BaseUrl as $($account.User) ($($account.Role))"

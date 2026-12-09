@@ -131,7 +131,7 @@ Describe 'Invoke-NexusHostPreflight' {
             $result = Invoke-NexusHostPreflight -HostInfo $outbound -Config $config -LinkUrl 'ws://localhost:9400/agent-link'
 
             $result.Step | Should -Be 'AgentLink'
-            $result.Error | Should -BeLike "*points to this computer's own address*Fix: set Agent.Link.Url*config.psd1*"
+            $result.Error | Should -BeLike "*points to this computer's own address*Fix: set PANEL_URL*Agent.Link.Url*config.psd1*"
         }
 
         It 'fails AgentLink when there is no link URL' {
@@ -154,7 +154,7 @@ Describe 'Invoke-NexusHostPreflight' {
         $result = Invoke-NexusHostPreflight -HostInfo $hostInfo -Config $local
 
         $result.Step | Should -Be 'Broker'
-        $result.Error | Should -BeLike "*Broker.Host is localhost*Fix: set Broker.Host*Broker = @{ Host = 'nexus.example.com' }*"
+        $result.Error | Should -BeLike "*Broker.Host is localhost*Fix: set PANEL_URL*Broker.Host*Broker = @{ Host = 'nexus.example.com' }*"
         $sent.Script | Should -Not -BeLike '*/dev/tcp/localhost*'
     }
 

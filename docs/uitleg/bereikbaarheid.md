@@ -23,6 +23,7 @@ NexusInfra-server zelf draait, krijgt een duidelijke fout in plaats van nodes di
 | `src/public/Add-NexusNode.ps1` | `-JumpHost`, `-JumpKeyFile` | Hetzelfde zonder inventarisbestand |
 | `src/utils/Test-NexusLoopbackHost.ps1` | `Test-NexusLoopbackHost` | Is dit adres "deze computer" (localhost, 127.x, ::1)? |
 | `src/utils/Assert-NexusBrokerUrl.ps1`, `src/connectors/NexusInfra/Connector.ps1`, `src/public/Install-NexusNode.ps1` | | Weigeren een broker of agent link op localhost |
+| `src/utils/Get-NexusPublicUrl.ps1`, `src/public/Connect-NexusFleet.ps1` | `Get-NexusPublicUrl`, `PublicUrl` | Het adres dat de nodes krijgen: het publieke adres van NexusInfra (`panelUrl`) als je op localhost verbindt |
 | `src/utils/Read-NexusLocalFile.ps1` | `Read-NexusLocalFile` | Leest de `.env` op deze computer, met `sudo -n cat` als alleen root hem mag lezen |
 
 ## Hoe het werkt
@@ -66,6 +67,18 @@ naar de host zelf. De jump host ziet dus alleen versleutelde bytes.
 panel-adres. Op de NexusInfra-server zelf is dat vaak `http://localhost:9400`, en dan zou elke node de broker op
 zichzelf zoeken. `Test-NexusLoopbackHost` herkent zo'n adres; de preflight laat de check `Broker` dan meteen falen,
 zonder de host iets te vragen, en `Install-NexusNode` stopt vóór de eerste host.
+
+Beter nog: NexusInfra geeft zijn publieke adres (`PANEL_URL`) in `GET /config`. Verbind je op localhost, dan bewaart
+`Connect-NexusFleet` dat adres als `PublicUrl` op de sessie:
+
+```powershell
+if ((Test-NexusLoopbackHost -Name ([uri]$BaseUrl).Host) -and ... $account.PanelUrl) {
+    $publicUrl = $account.PanelUrl
+}
+```
+
+`Get-NexusConfig` leidt het broker-adres dan af van `PublicUrl`, en `Get-NexusPublicUrl` geeft het aan wie de agent
+link bouwt. Zo werkt NexusFleet op de server zonder dat je iets instelt.
 
 **6. De `.env` op de server.** De installer van NexusInfra laat alleen root de `.env` lezen. `Read-NexusLocalFile`
 probeert eerst gewoon te lezen, en anders `sudo -n cat` (zonder wachtwoordvraag), net zoals het lezen over ssh al deed.
@@ -125,4 +138,5 @@ met een `Fix:`.
 2. Waarom gebruikt NexusFleet een eigen `ProxyCommand` en niet gewoon `ssh -J`?
 3. Wat zou er misgaan zonder `HostKeyAlias` als twee datacenters allebei een machine op `10.0.0.4` hebben?
 4. Waarom is `localhost` als broker-adres altijd fout voor een node, en waar in de code wordt dat tegengehouden?
-5. Waarom hoeven `Test-NexusHost`, `Get-NexusFleetStatus` en `Remove-NexusNode` niets te weten van jump hosts?
+5. Waarom gebruikt NexusFleet het publieke adres van NexusInfra alleen als je op localhost verbindt, en niet altijd?
+6. Waarom hoeven `Test-NexusHost`, `Get-NexusFleetStatus` en `Remove-NexusNode` niets te weten van jump hosts?

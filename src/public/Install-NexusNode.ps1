@@ -171,10 +171,10 @@ function Install-NexusNode {
             # An agent with reach outbound dials the link URL. Derived from a panel address on localhost (NexusFleet on
             # the control plane itself), it would dial its own machine: stop before any host is touched.
             if (@($work | Where-Object { -not $_.PlanOnly -and $_.HostInfo.Reach -eq 'outbound' }).Count -gt 0) {
-                $linkUrl = Get-NexusAgentLinkUrl -Link $config.Agent.Link -BaseUrl $session.BaseUrl
+                $linkUrl = Get-NexusAgentLinkUrl -Link $config.Agent.Link -BaseUrl (Get-NexusPublicUrl -Session $session)
                 if (Test-NexusLoopbackHost -Name ([uri]$linkUrl).Host) {
                     $message = "The agent link URL $linkUrl points to this computer's own address, so an outbound agent would dial its own machine. " +
-                    "Set Agent.Link.Url to the address the nodes reach the panel on: in $(Join-Path -Path (Get-NexusUserFolder) -ChildPath 'config.psd1'), add Agent = @{ Link = @{ Url = 'wss://nexus.example.com/agent-link' } }."
+                    "Set PANEL_URL in NexusInfra's .env to the panel's public address and connect again, or set Agent.Link.Url to the address the nodes reach the panel on: in $(Join-Path -Path (Get-NexusUserFolder) -ChildPath 'config.psd1'), add Agent = @{ Link = @{ Url = 'wss://nexus.example.com/agent-link' } }."
                     $PSCmdlet.ThrowTerminatingError([System.Management.Automation.ErrorRecord]::new(
                             [System.ArgumentException]::new($message), 'NexusFleet.AgentLinkLoopback', 'InvalidArgument', $linkUrl))
                 }

@@ -9,8 +9,8 @@ Register-NexusConnector -Name 'NexusInfra' -Description 'NexusInfra: self-hosted
     #   GET /me     the account must be a platform administrator (role admin or owner)
     #   GET /users  a read-only route behind the same admin check as the node routes: 200 with the admin scope,
     #               403 without it
-    #   GET /config the features of this control plane, e.g. agent-link (docs/agent-link.md). NexusInfra 0.4.0
-    #               lists none; a failure here only means "none"
+    #   GET /config the features of this control plane, e.g. agent-link (docs/agent-link.md), and its public address
+    #               (panelUrl, PANEL_URL; NexusInfra #577). NexusInfra 0.4.0 lists none; a failure here only means "none"
     # The write scope cannot be checked without changing something: a token without it fails on the first change.
     Connect            = {
         param([hashtable]$Context)
@@ -37,13 +37,20 @@ Register-NexusConnector -Name 'NexusInfra' -Description 'NexusInfra: self-hosted
         }
 
         $features = @()
+        $panelUrl = $null
         try {
-            $features = @((Invoke-NexusApi @api -Method GET -Path '/config').features | Where-Object { $_ })
+            $platformConfig = Invoke-NexusApi @api -Method GET -Path '/config'
+            $features = @($platformConfig.features | Where-Object { $_ })
+            # Only a plain http(s) address that is not this computer's own: it is what the nodes are told.
+            $offered = $platformConfig.panelUrl
+            if ($offered -is [string] -and $offered -match '^https?://[^\s/]+' -and -not (Test-NexusLoopbackHost -Name ([uri]$offered).Host)) {
+                $panelUrl = $offered.TrimEnd('/')
+            }
         }
         catch {
             Write-Verbose "GET /config failed, so no extra features are assumed: $($_.Exception.Message)"
         }
-        [pscustomobject]@{ User = $me.email; Role = $me.platformRole; Features = $features }
+        [pscustomobject]@{ User = $me.email; Role = $me.platformRole; Features = $features; PanelUrl = $panelUrl }
     }
 
     # GET /nodes, each record as a NexusFleet.PlatformNode. Only this block reads NexusInfra's own field names.
@@ -193,7 +200,7 @@ Register-NexusConnector -Name 'NexusInfra' -Description 'NexusInfra: self-hosted
                 Test = $null
                 Pass = $null
                 Fail = "Broker.Host is $($config.Broker.Host), this computer's own address: the agent would look for the broker on its own machine"
-                Fix  = "Fix: set Broker.Host to the address the nodes reach the control plane on (its public IP or name): in $(Join-Path -Path (Get-NexusUserFolder) -ChildPath 'config.psd1'), add Broker = @{ Host = 'nexus.example.com' }."
+                Fix  = "Fix: set PANEL_URL in NexusInfra's .env to the panel's public address and connect again (NexusInfra then tells NexusFleet that address); or set Broker.Host to the address the nodes reach the control plane on: in $(Join-Path -Path (Get-NexusUserFolder) -ChildPath 'config.psd1'), add Broker = @{ Host = 'nexus.example.com' }."
             }
         }
         else {
@@ -226,7 +233,7 @@ Register-NexusConnector -Name 'NexusInfra' -Description 'NexusInfra: self-hosted
             }
             elseif (Test-NexusLoopbackHost -Name $linkHost) {
                 $check.Fail = "the agent link URL $($Context.LinkUrl) points to this computer's own address: the agent would dial its own machine"
-                $check.Fix = "Fix: set Agent.Link.Url to the address the nodes reach the panel on: in $(Join-Path -Path (Get-NexusUserFolder) -ChildPath 'config.psd1'), add Agent = @{ Link = @{ Url = 'wss://nexus.example.com/agent-link' } }."
+                $check.Fix = "Fix: set PANEL_URL in NexusInfra's .env to the panel's public address and connect again; or set Agent.Link.Url to the address the nodes reach the panel on: in $(Join-Path -Path (Get-NexusUserFolder) -ChildPath 'config.psd1'), add Agent = @{ Link = @{ Url = 'wss://nexus.example.com/agent-link' } }."
             }
             else {
                 $check.Test = "timeout 3 bash -c '</dev/tcp/$linkHost/$linkPort'"

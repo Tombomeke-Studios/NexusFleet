@@ -77,6 +77,21 @@ Describe 'Get-NexusConfig' {
 
             (Get-NexusConfig -Path $path -LocalPath $localPath).Broker.Host | Should -Be '10.0.0.2'
         }
+
+        It 'uses the public address of the connection when NexusFleet talks to the panel on localhost (K25)' {
+            $path = Write-TestConfig
+            $localPath = Join-Path -Path $TestDrive -ChildPath 'nexusinfra.local.psd1'
+            Set-Content -Path $localPath -Value "@{ Api = @{ BaseUrl = 'http://localhost:9400' } }"
+            # Get-NexusConfig looks for the session in its script scope: in the module that is the connection,
+            # here (dot-sourced) this test file's.
+            $script:NexusSession = [pscustomobject]@{ BaseUrl = 'http://localhost:9400'; PublicUrl = 'https://panel.example.com' }
+            try {
+                (Get-NexusConfig -Path $path -LocalPath $localPath).Broker.Host | Should -Be 'panel.example.com'
+            }
+            finally {
+                $script:NexusSession = $null
+            }
+        }
     }
 
     Context 'your user settings (config.psd1 in the user folder, K19)' {

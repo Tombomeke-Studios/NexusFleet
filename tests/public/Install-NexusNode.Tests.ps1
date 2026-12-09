@@ -130,6 +130,15 @@ Describe 'Install-NexusNode' {
             Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostPreflight -Times 0 -Exactly
         }
 
+        It 'tells an outbound agent the panel''s public address when connected on localhost (K25)' {
+            & $module { param($Session) $Session | Add-Member -NotePropertyName PublicUrl -NotePropertyValue 'https://panel.example.com'; $script:NexusSession = $Session } (Get-FakeSession)
+            $outbound = Get-FakeHostInfo -Name 'node-out01' -Address '10.0.0.9' -Outbound
+
+            { $outbound | Install-NexusNode -ThrottleLimit 1 -RabbitMqUrl (Get-FakeSecretSet).RabbitMqUrl -InternalApiToken (Get-FakeSecretSet).InternalApiToken -WhatIf:$false -Confirm:$false } |
+                Should -Not -Throw
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostPreflight -ParameterFilter { $LinkUrl -eq 'wss://panel.example.com/agent-link' }
+        }
+
         It 'keeps every secret out of the logs' {
             # This run context keeps the secrets Install-NexusNode passes in, so Write-NexusLog really redacts them.
             $logDir = (New-Item -Path (Join-Path -Path $TestDrive -ChildPath 'redaction') -ItemType Directory -Force).FullName
