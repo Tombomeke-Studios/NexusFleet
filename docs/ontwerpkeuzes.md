@@ -607,7 +607,7 @@ Format per keuze:
   `Install-NexusNode`. Een host weghalen uit de inventaris van de gebruiker gebeurt voorlopig met de hand (later:
   inventaris-cmdlets, "Later" in TODO.md).
 
-### K22 — De knop "Nieuwe node" in het panel draait NexusFleet (#206, voorstel, door Tom te bevestigen)
+### K22 — De knop "Nieuwe node" in het panel draait NexusFleet (#206, bevestigd door Tom op 2026-12-09)
 
 **Vraag.** Tom wil (2026-12-05) dat de knop "Nieuwe node" in NexusInfra een machine echt tot node maakt, met
 NexusFleet. Wie voert NexusFleet dan uit, waar staat de SSH-sleutel, en hoe komen de geheimen en de voortgang mee?

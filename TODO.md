@@ -97,9 +97,9 @@ a group starts. One group = one branch, in this order.
 ### `feature/panel-add-node` — with NexusInfra (CLAUDE.md 2d)
 Tom, 2026-12-05: the panel's "Add node" button runs NexusFleet, as the demo of real use. After connectors and guided setup.
 - [x] Design: `docs/panel-integration.md` and K22 (a `nexusfleet-runner` container, its own SSH key, a short-lived token per job) (#206)
-- [ ] **[Tom]** Confirm K22, and whether the prototype branches (`feature/panel-add-node` here, `feature/fleet-add-node` in NexusInfra) may be merged
+- [x] **[Tom]** Confirm K22, and whether the prototype branches may be merged (confirmed 2026-12-09; NexusInfra #523 merged, the panel CI job follows NexusInfra dev)
 - [x] NexusFleet: the runner (`runner/`): HTTP API with JSON results, one `Add-NexusNode` job at a time, image checked in CI (#206)
-- [ ] NexusInfra: the button calls it (`fleet-support:`), one line in `docs/nexusinfra-wijzigingen.md` (#206)
+- [x] NexusInfra: the button calls it (`fleet-support:`), one line in `docs/nexusinfra-wijzigingen.md` (#206)
 
 ### `feature/getting-started`
 - [x] `docs/getting-started.md`: the Azure scenario, one path; the README points there first (#209)

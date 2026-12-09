@@ -149,9 +149,9 @@ jobs:
   # NexusInfra branch with the fleet install, NexusFleet's runner built from this repository, and a fresh host whose
   # user logs in with a password. lab/node-lab/Test-NexusPanelInstall.ps1 presses the button through the API as the
   # signed-in lab admin and checks the node, a second press, the password and the job tokens. While the panel
-  # integration is a prototype (#217, NexusInfra #523), the ref is that NexusInfra branch; after the merge, dev.
+  # integration was merged into NexusInfra dev with #523 (2026-12-09), so this follows NexusInfra dev.
   panel:
-    name: Panel install (NexusInfra fleet-add-node)
+    name: Panel install (NexusInfra dev)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -163,7 +163,7 @@ jobs:
       - uses: ./.github/actions/start-node-lab
         with:
           version: fleet-community
-          nexusinfra-ref: feature/fleet-add-node
+          nexusinfra-ref: dev
           with-runner: 'true'
 
       - name: Press the New node button through the API
@@ -179,7 +179,7 @@ jobs:
       - uses: ./.github/actions/collect-lab-logs
         if: always()
         with:
-          artifact: panel-fleet-add-node
+          artifact: panel-nexusinfra-dev
 
       - name: Remove the lab
         if: always()

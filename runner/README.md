@@ -1,6 +1,6 @@
 # runner — NexusFleet behind the panel's "New node" button
 
-A prototype (branch `feature/panel-add-node`, K22): a small HTTP service in a container next to the NexusInfra
+The runner of K22 (confirmed 2026-12-09): a small HTTP service in a container next to the NexusInfra
 control plane. The panel asks it to add a machine; it runs `Add-NexusNode`, the same cmdlet you run in a terminal,
 and reports the results. Design, contract and environment: [docs/panel-integration.md](../docs/panel-integration.md).
 Not part of the module: the build does not ship it; it is linted and tested (`tests/runner/`).

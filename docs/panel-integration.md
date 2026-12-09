@@ -1,7 +1,8 @@
 # Panel integration — the "New node" button runs NexusFleet
 
-> Status: a prototype on the branches `feature/panel-add-node` (NexusFleet) and `feature/fleet-add-node` (NexusInfra),
-> not merged. Decision K22 in [ontwerpkeuzes.md](ontwerpkeuzes.md) is a proposal for Tom. Issue #206.
+> Status: built and merged (NexusFleet #217, NexusInfra #523, 2026-12-09). Decision K22 in
+> [ontwerpkeuzes.md](ontwerpkeuzes.md), confirmed by Tom. Issue #206. CI presses the button against NexusInfra dev
+> (job "Panel install" in `integration.yml`).
 
 ## Goal
 
