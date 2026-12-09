@@ -86,6 +86,22 @@ Dat is de gewone installatie, met de gewone preflight en stappen. `-WhatIf` hoef
 `$WhatIfPreference` wordt geërfd. Tot slot worden de hosts die nu een gezonde node zijn bewaard met
 `Save-NexusUserInventory`, na `ShouldProcess`.
 
+**Veel machines tegelijk (#231, #232, #233).** `Add-NexusNode` neemt adressen ook uit de pipeline. Daarvoor staat bij
+`-Address` `ValueFromPipeline`, en is de functie in drie blokken verdeeld:
+
+```powershell
+begin   { $addresses = [System.Collections.Generic.List[string]]::new() }
+process { foreach ($item in $Address) { $text = "$item".Trim(); if ($text -and -not $text.StartsWith('#')) { $addresses.Add($text) } } }
+end     { ... alles van hierboven, met $addresses ... }
+```
+
+`process` loopt één keer per regel van het tekstbestand; pas in `end` zijn alle adressen bekend en begint het werk.
+Lege regels en `#`-commentaar worden overgeslagen (daarom `[AllowEmptyString()]`: anders weigert PowerShell elke lege
+regel apart). Met `-Path` (een tweede *parameter set*, `Inventory`) leest `Add-NexusNode` een inventaris met
+`Import-NexusInventory` en gaat daarna dezelfde weg: dus ook verse hosts uit een bestand worden klaargezet. En in een
+inventaris zijn alleen nog het adres en de gebruiker verplicht: `ConvertTo-NexusHostList` vult een ontbrekende naam in
+met `node-<adres>` en een ontbrekende locatie met `default`.
+
 ## 4. Waarom zo
 
 - **Het token zelf vragen.** Tom typte bij de demo het token als *prompt* van `Read-Host` (F7), waardoor het
@@ -99,6 +115,9 @@ Dat is de gewone installatie, met de gewone preflight en stappen. `-WhatIf` hoef
 - **Geen tweede installatiepad.** `Add-NexusNode` had zijn eigen preflight en stappen kunnen krijgen. Verworpen:
   dan zouden twee wegen uit elkaar groeien. Daarom verhuisden de controles naar `ConvertTo-NexusHostList` (een
   `refactor`-commit zonder gedragswijziging) en roept `Add-NexusNode` gewoon `Install-NexusNode` aan.
+- **Veel machines via dezelfde voordeur.** `Install-NexusNode` met een inventaris kon al honderd hosts tegelijk, maar
+  zette geen verse hosts klaar en vroeg een naam per host. In plaats van dat klaarzetten ook in `Install-NexusNode`
+  te stoppen (de kern van het MVP, die nooit iets vraagt), kreeg `Add-NexusNode` de pipeline en `-Path`.
 - **Alleen geslaagde hosts onthouden** (K21): een mislukte host zou anders als probleem en als drift blijven terugkomen.
 
 ## 5. PowerShell-concepten
@@ -113,6 +132,10 @@ Dat is de gewone installatie, met de gewone preflight en stappen. `-WhatIf` hoef
 - **`ValidateScript` met `ErrorMessage`:**
   https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_functions_advanced_parameters
 - **`ConvertFrom-Json -AsHashtable`:** https://learn.microsoft.com/powershell/module/microsoft.powershell.utility/convertfrom-json
+- **`begin`/`process`/`end` en `ValueFromPipeline`:**
+  https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_functions_advanced_methods
+- **Parameter sets** (`-Address` of `-Path`, nooit samen):
+  https://learn.microsoft.com/powershell/scripting/developer/cmdlet/cmdlet-parameter-sets
 
 ## 6. Zelf proberen
 
@@ -132,7 +155,12 @@ Connect-NexusInfra
 # Een VM toevoegen: eerst het plan, dan echt
 Add-NexusNode -Address 20.31.4.5 -User azureuser -KeyFile ~/.ssh/azure.pem -WhatIf
 Add-NexusNode -Address 20.31.4.5 -User azureuser -KeyFile ~/.ssh/azure.pem
-Import-NexusInventory | Get-NexusFleetStatus
+Get-NexusFleetStatus
+
+# Veel machines: één adres per regel, of een inventaris met alleen adressen
+Set-Content ./machines.txt "# lab`n192.168.0.50`n192.168.0.51"
+Get-Content ./machines.txt | Add-NexusNode -User tom -WhatIf
+Add-NexusNode -Path ./config/inventory.example.json -WhatIf
 
 # Fouten zien
 Add-NexusNode -Address -oProxyCommand=x -User fleet            # NexusFleet.HostInvalid, niets aangeraakt
@@ -149,3 +177,4 @@ Invoke-Pester -Path ./tests/public/Connect-NexusInfra.Tests.ps1, ./tests/public/
 3. Waarom schrijft `ConvertTo-NexusPsd1` een `.psd1` en geen JSON?
 4. Hoe zorgt `Add-NexusNode` ervoor dat er geen tweede installatiepad is, en hoe komt `-WhatIf` bij `Install-NexusNode`?
 5. Waarom bewaart `Add-NexusNode` alleen de hosts die gelukt zijn?
+6. Waarom begint het echte werk van `Add-NexusNode` pas in het `end`-blok, en niet in `process`?

@@ -130,6 +130,62 @@ Describe 'Add-NexusNode' {
             Should -Throw -ExpectedMessage "*key file*missing.pem*does not exist*"
     }
 
+    Context 'many machines at once (#232, #233)' {
+        It 'takes the addresses from the pipeline, skipping empty lines and comments, one node each' {
+            $lines = @('# the lab', '20.31.4.5', '', '  20.31.4.6  ')
+
+            $results = @($lines | Add-NexusNode -User 'azureuser' -KeyFile $keyFile -ThrottleLimit 1 -RabbitMqUrl $secrets.RabbitMqUrl -InternalApiToken $secrets.InternalApiToken)
+
+            $results.Host | Should -Be @('node-20-31-4-5', 'node-20-31-4-6')
+            $results.Success | Should -Be @($true, $true)
+        }
+
+        It 'refuses input that holds no address at all, before touching anything' {
+            { @('', '# nothing') | Add-NexusNode -User 'azureuser' -ThrottleLimit 1 } | Should -Throw -ErrorId 'NexusFleet.HostInvalid*' -ExpectedMessage '*no address*'
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -Times 0 -Exactly
+        }
+
+        It 'installs every host of an inventory file given with -Path, with only addresses and a default user' {
+            $path = Join-Path -Path $TestDrive -ChildPath 'many.json'
+            @{ defaults = @{ user = 'azureuser' }; hosts = @(@{ address = '20.31.4.5' }, @{ address = '20.31.4.6'; name = 'node-web' }) } |
+                ConvertTo-Json -Depth 5 | Set-Content -Path $path
+
+            $results = @(Add-NexusNode -Path $path -ThrottleLimit 1 -RabbitMqUrl $secrets.RabbitMqUrl -InternalApiToken $secrets.InternalApiToken)
+
+            $results.Host | Should -Be @('node-20-31-4-5', 'node-web')
+            $results.Success | Should -Be @($true, $true)
+            (Import-NexusInventory).Name | Should -Be @('node-20-31-4-5', 'node-web')
+        }
+
+        It 'prepares the fresh hosts of an inventory file too, with one password' {
+            $fake.Hosts['20.31.4.5'].Readiness = 'NeedsSudo'
+            $fake.Hosts['20.31.4.5'].Password = 'tom-pass'
+            $fake.Hosts['20.31.4.6'].Readiness = 'NeedsKey'
+            $fake.Hosts['20.31.4.6'].Password = 'tom-pass'
+            Mock -ModuleName NexusFleet -CommandName Get-NexusSshKey -MockWith { [pscustomobject]@{ KeyFile = '/user-folder/ssh/nexusfleet_ed25519'; PublicKey = 'ssh-ed25519 AAAAC3fakekey nexusfleet' } }
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostPreflight -MockWith {
+                $failStep = if ($fake.Hosts[$HostInfo.Address].Readiness) { 'Sudo' }
+                Get-FakePreflight -HostInfo $HostInfo -FailStep $failStep
+            }
+            $path = Join-Path -Path $TestDrive -ChildPath 'fresh.json'
+            @{ defaults = @{ user = 'tom' }; hosts = @(@{ address = '20.31.4.5' }, @{ address = '20.31.4.6' }) } | ConvertTo-Json -Depth 5 | Set-Content -Path $path
+
+            $results = @(Add-NexusNode -Path $path -ThrottleLimit 1 -Password (ConvertTo-SecureString -String 'tom-pass' -AsPlainText -Force) -RabbitMqUrl $secrets.RabbitMqUrl -InternalApiToken $secrets.InternalApiToken)
+
+            $fake.Changes | Should -Contain '20.31.4.5 prepare'
+            $fake.Changes | Should -Contain '20.31.4.6 prepare'
+            $results.Success | Should -Be @($true, $true)
+        }
+
+        It 'refuses an inventory with a problem, before touching anything' {
+            $path = Join-Path -Path $TestDrive -ChildPath 'broken.json'
+            @{ hosts = @(@{ address = '20.31.4.5' }) } | ConvertTo-Json -Depth 5 | Set-Content -Path $path
+
+            { Add-NexusNode -Path $path -ThrottleLimit 1 } | Should -Throw -ExpectedMessage '*user is missing*'
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -Times 0 -Exactly
+        }
+    }
+
     # K24: a machine just installed with Ubuntu and SSH, whose user still needs a password for ssh or sudo.
     Context 'a fresh machine' {
         BeforeEach {

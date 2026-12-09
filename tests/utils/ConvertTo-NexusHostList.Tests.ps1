@@ -1,6 +1,7 @@
 # The checks themselves are tested through Import-NexusInventory (tests/public/Import-NexusInventory.Tests.ps1), which
 # uses this function; these tests prove what Add-NexusNode relies on: hashtables in, hosts and problems out.
 BeforeAll {
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Get-NexusNodeName.ps1')
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/ConvertTo-NexusHostList.ps1')
 }
 

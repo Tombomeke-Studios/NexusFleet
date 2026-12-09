@@ -60,8 +60,14 @@ function ConvertTo-NexusHostList {
         }
         if ($null -eq $value.port) { $value.port = 22 }
         if ($null -eq $value.reach) { $value.reach = 'direct' }
+        # Like Add-NexusNode (#231): no name is node-<address>, no location is 'default', so a big inventory can be
+        # little more than a list of addresses.
+        if ([string]::IsNullOrWhiteSpace([string]$value.name) -and $value.address -is [string] -and $value.address.Trim()) {
+            $value.name = Get-NexusNodeName -Address $value.address
+        }
+        if ([string]::IsNullOrWhiteSpace([string]$value.location)) { $value.location = 'default' }
 
-        foreach ($required in 'name', 'address', 'user', 'location') {
+        foreach ($required in 'address', 'user') {
             if ([string]::IsNullOrWhiteSpace([string]$value[$required])) {
                 $problems.Add("${label}: $required is missing")
             }
