@@ -5,7 +5,7 @@ param()
 BeforeAll {
     foreach ($file in 'core/ConvertTo-NexusCommandResult', 'transports/Invoke-NexusSshClient', 'transports/Invoke-NexusHostCommand',
         'utils/Initialize-NexusRunContext', 'utils/Write-NexusLog', 'utils/Get-NexusSshParameter', 'utils/ConvertFrom-NexusFactLine', 'core/Invoke-NexusHostPreflight',
-        'utils/ConvertFrom-NexusJumpHost',
+        'utils/ConvertFrom-NexusJumpHost', 'utils/Test-NexusLoopbackHost', 'utils/Get-NexusUserFolder',
         'core/Register-NexusConnector', 'core/Get-NexusConnector', 'core/Invoke-NexusPlatformOperation', 'connectors/NexusInfra/Connector') {
         . (Join-Path -Path $PSScriptRoot -ChildPath "../../src/$file.ps1")
     }
@@ -125,12 +125,37 @@ Describe 'Invoke-NexusHostPreflight' {
             $result.Error | Should -BeLike '*does not support the agent link*'
         }
 
+        It 'fails AgentLink without asking the host when the link URL is on localhost' {
+            $facts = @{ agentlink = 'yes' }
+
+            $result = Invoke-NexusHostPreflight -HostInfo $outbound -Config $config -LinkUrl 'ws://localhost:9400/agent-link'
+
+            $result.Step | Should -Be 'AgentLink'
+            $result.Error | Should -BeLike "*points to this computer's own address*Fix: set Agent.Link.Url*config.psd1*"
+        }
+
         It 'fails AgentLink when there is no link URL' {
             $result = Invoke-NexusHostPreflight -HostInfo $outbound -Config $config
 
             $result.Step | Should -Be 'AgentLink'
             $result.Error | Should -BeLike '*no agent link URL*'
         }
+    }
+
+    It 'fails Broker without asking the host when Broker.Host is localhost (NexusFleet on the control plane)' {
+        $local = @{} + $config
+        $local.Broker = @{ Host = 'localhost'; Port = 5672 }
+        $sent = @{}
+        Mock -CommandName Invoke-NexusHostCommand -ParameterFilter { $Command -like '*os-release*' } -MockWith {
+            $sent.Script = $Command
+            Get-FactsResult
+        }
+
+        $result = Invoke-NexusHostPreflight -HostInfo $hostInfo -Config $local
+
+        $result.Step | Should -Be 'Broker'
+        $result.Error | Should -BeLike "*Broker.Host is localhost*Fix: set Broker.Host*Broker = @{ Host = 'nexus.example.com' }*"
+        $sent.Script | Should -Not -BeLike '*/dev/tcp/localhost*'
     }
 
     It 'names the jump host in the fix when a host behind one cannot be reached' {

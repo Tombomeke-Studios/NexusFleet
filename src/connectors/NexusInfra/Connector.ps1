@@ -185,12 +185,25 @@ Register-NexusConnector -Name 'NexusInfra' -Description 'NexusInfra: self-hosted
         $config = $Context.Config
         # Broker host and port were validated by Get-NexusConfig, so they are safe in a shell test.
         $broker = "$($config.Broker.Host):$($config.Broker.Port)"
-        [pscustomobject]@{
-            Name = 'Broker'
-            Test = "timeout 3 bash -c '</dev/tcp/$($config.Broker.Host)/$($config.Broker.Port)'"
-            Pass = "broker $broker reachable from the host"
-            Fail = "broker $broker is not reachable from the host (the agent needs it for heartbeats)"
-            Fix  = "Fix: on the control plane, publish the broker on an address this host can reach (BROKER_BIND in NexusInfra's .env) and let port $($config.Broker.Port) through its firewall; Broker.Host in the config must be that address."
+        if (Test-NexusLoopbackHost -Name $config.Broker.Host) {
+            # localhost is the host itself: asking it would only prove the host has no broker of its own. This is what
+            # happens when NexusFleet runs on the control plane with Api.BaseUrl http://localhost:9400.
+            [pscustomobject]@{
+                Name = 'Broker'
+                Test = $null
+                Pass = $null
+                Fail = "Broker.Host is $($config.Broker.Host), this computer's own address: the agent would look for the broker on its own machine"
+                Fix  = "Fix: set Broker.Host to the address the nodes reach the control plane on (its public IP or name): in $(Join-Path -Path (Get-NexusUserFolder) -ChildPath 'config.psd1'), add Broker = @{ Host = 'nexus.example.com' }."
+            }
+        }
+        else {
+            [pscustomobject]@{
+                Name = 'Broker'
+                Test = "timeout 3 bash -c '</dev/tcp/$($config.Broker.Host)/$($config.Broker.Port)'"
+                Pass = "broker $broker reachable from the host"
+                Fail = "broker $broker is not reachable from the host (the agent needs it for heartbeats)"
+                Fix  = "Fix: on the control plane, publish the broker on an address this host can reach (BROKER_BIND in NexusInfra's .env) and let port $($config.Broker.Port) through its firewall; Broker.Host in the config must be that address."
+            }
         }
 
         if ($Context.HostInfo.Reach -eq 'outbound') {
@@ -210,6 +223,10 @@ Register-NexusConnector -Name 'NexusInfra' -Description 'NexusInfra: self-hosted
             }
             elseif (-not $linkHost) {
                 $check.Fail = "no agent link URL to check (got '$($Context.LinkUrl)'); set Agent.Link.Url or Api.BaseUrl in the config"
+            }
+            elseif (Test-NexusLoopbackHost -Name $linkHost) {
+                $check.Fail = "the agent link URL $($Context.LinkUrl) points to this computer's own address: the agent would dial its own machine"
+                $check.Fix = "Fix: set Agent.Link.Url to the address the nodes reach the panel on: in $(Join-Path -Path (Get-NexusUserFolder) -ChildPath 'config.psd1'), add Agent = @{ Link = @{ Url = 'wss://nexus.example.com/agent-link' } }."
             }
             else {
                 $check.Test = "timeout 3 bash -c '</dev/tcp/$linkHost/$linkPort'"

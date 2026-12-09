@@ -65,6 +65,10 @@ function Assert-NexusBrokerUrl {
         if (-not $password) {
             $problems.Add('it has no password (amqp://user:password@host:5672)')
         }
+        if ($uri.Host -and (Test-NexusLoopbackHost -Name $uri.Host)) {
+            # The host part is no secret; showing it says exactly what is wrong.
+            $problems.Add("it points to $($uri.Host), the computer's own address: every node would look for the broker on itself. Set Broker.Host to the address the nodes reach the control plane on (its public IP or name): in $(Join-Path -Path (Get-NexusUserFolder) -ChildPath 'config.psd1'), add Broker = @{ Host = 'nexus.example.com' }")
+        }
         if ($ExpectedHost -and $problems.Count -eq 0 -and $uri.Host -ne $ExpectedHost) {
             Write-Warning ("The broker URL points to '$($uri.Host)', but Broker.Host in the config is '$ExpectedHost' " +
                 '(the address the preflight checks from each host). Fine when the nodes reach the broker under that ' +

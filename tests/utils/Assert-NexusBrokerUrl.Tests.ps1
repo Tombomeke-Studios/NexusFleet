@@ -4,6 +4,8 @@ param()
 
 BeforeAll {
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Assert-NexusBrokerUrl.ps1')
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Test-NexusLoopbackHost.ps1')
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Get-NexusUserFolder.ps1')
 
     function ConvertTo-TestSecret {
         param([string]$Text)
@@ -28,6 +30,8 @@ Describe 'Assert-NexusBrokerUrl' {
         @{ Why = 'another scheme'; Url = 'http://fleet:Br0ker-pass@10.0.0.2:5672'; Expected = '*does not start with amqp:// or amqps://*' }
         @{ Why = 'no user and no password'; Url = 'amqp://10.0.0.2:5672'; Expected = '*no user*no password*' }
         @{ Why = 'no password'; Url = 'amqp://fleet@10.0.0.2:5672'; Expected = '*no password*' }
+        @{ Why = 'localhost (NexusFleet on the control plane, Broker.Host from http://localhost:9400)'; Url = 'amqp://fleet:Br0ker-pass@localhost:5672'; Expected = "*points to localhost*every node would look for the broker on itself*Broker = @{ Host = *" }
+        @{ Why = '127.0.0.1'; Url = 'amqp://fleet:Br0ker-pass@127.0.0.1:5672'; Expected = '*points to 127.0.0.1*' }
     ) {
         { Assert-NexusBrokerUrl -Url (ConvertTo-TestSecret $Url) } |
             Should -Throw -ErrorId 'NexusFleet.BrokerUrlInvalid*' -ExpectedMessage $Expected
