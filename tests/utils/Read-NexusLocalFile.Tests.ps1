@@ -1,5 +1,7 @@
 BeforeAll {
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Read-NexusLocalFile.ps1')
+    # Pester can only mock a command that exists, and Windows has no sudo: a stand-in that the mocks replace.
+    function sudo { throw 'the real sudo must never run in a unit test' }
 }
 
 Describe 'Read-NexusLocalFile' {
