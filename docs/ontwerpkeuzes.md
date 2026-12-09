@@ -695,3 +695,45 @@ een log of op schijf.
   Windows-computer getest (de unit-tests draaien wel op Windows, de echte ssh-login alleen op Linux).
 - De host moet wachtwoord-logins toestaan (`PasswordAuthentication yes`, de standaard op Ubuntu Server; root mag
   standaard niet met een wachtwoord inloggen).
+
+### K25 — Overal bereikbaar zonder VPN: een jump host, en NexusFleet op de NexusInfra-server (#235, #236, Tom, 2026-12-09)
+
+**Vraag.** Tom (2026-12-09): NexusFleet moet werken vanaf een Windows-pc én vanaf de server waar NexusInfra op draait,
+voor machines op hetzelfde LAN, in een ander datacenter en in Azure, en zonder VPN (dat werd al vroeg vastgelegd). Een
+productie-VM heeft vaak geen publiek IP of geen SSH open naar internet: hoe komt NexusFleet er dan bij?
+
+**Gekozen.**
+- *Een jump host (bastion)* per host of in `defaults`: `jumpHost` (`[user@]host[:port]`) en optioneel `jumpKeyFile`;
+  `Add-NexusNode -JumpHost`. Dat is de gangbare manier in datacenters en in Azure (Microsoft raadt SSH rechtstreeks naar
+  internet af). De login naar de host zelf gaat nog altijd end-to-end; de jump host geeft alleen bytes door.
+- Gebouwd als `ProxyCommand`: een tweede ssh naar de jump host met `-W`, met dezelfde regels als elke NexusFleet-call
+  (BatchMode, ConnectTimeout, accept-new, de sleutel, het known_hosts-bestand), het ssh-programma met zijn volledige
+  pad en elk pad tussen aanhalingstekens, zodat het op Windows en Linux hetzelfde werkt.
+- De host key van een host achter een jump host staat in known_hosts als `<adres>:<poort>@<jump>:<poort>`
+  (`HostKeyAlias`): `10.0.0.4` bestaat in veel netwerken, en twee netwerken mogen elkaars sleutel niet "wijzigen".
+- *NexusFleet op de NexusInfra-server*: wie daar met `http://localhost:9400` verbindt, gaf elke node `localhost` als
+  broker en als agent link mee. Dat wordt nu geweigerd vóór er een host aangeraakt wordt, met een `Fix:`
+  (`Test-NexusLoopbackHost`; preflight Broker en AgentLink; `NexusFleet.BrokerUrlInvalid`,
+  `NexusFleet.AgentLinkLoopback`). En de `.env` van NexusInfra, die alleen root mag lezen, wordt daar gelezen met
+  `sudo -n cat` (`Read-NexusLocalFile`), net zoals over ssh.
+
+**Verworpen.**
+- *`ssh -J`*: start de tweede ssh zonder onze opties. Die zou kunnen wachten op "yes" bij een nieuwe host key of op een
+  wachtwoord, en kent de sleutel niet. Op Windows vond oudere OpenSSH het programma `ssh` voor `-J` zelfs niet.
+- *Een eigen ssh-configbestand met `-F`*: OpenSSH geeft `-F` wel door aan de tweede ssh, maar zonder
+  aanhalingstekens, dus een pad met een spatie (`C:\Users\Tom Dekoning\...`) breekt.
+- *Een VPN (WireGuard, Tailscale)*: tegen de afspraak van het project, en een extra stuk software op elke machine.
+- *Azure Bastion (de beheerde dienst)*: dat is geen gewone SSH-server; ermee werken vraagt `az network bastion` per
+  VM. Een kleine Linux-VM als jump host, of NexusFleet in hetzelfde Azure-netwerk, doet hetzelfde met gewone ssh.
+- *Het publieke adres van het panel bij NexusInfra opvragen* (`PANEL_URL` via `GET /config`): zou "localhost" vanzelf
+  oplossen, maar is een wijziging in NexusInfra (CLAUDE.md 2d); eerst Tom vragen.
+
+**Gevolg.**
+- Een host achter een jump host heeft meestal ook `reach: outbound` nodig: de control plane kan een privé-adres
+  evenmin bereiken, tenzij ze in hetzelfde netwerk staat.
+- Twee hosts met hetzelfde privé-adres achter verschillende jump hosts mogen in één inventaris, met verschillende namen.
+- De standaardconfig (`http://localhost:9400`) laat de Broker-check nu falen tot het panel-adres ingesteld is: dat is
+  de bedoeling, want met `localhost` werkte geen enkele node.
+- Getest: unit-tests, een LocalSsh-test met de echte ssh op Linux, Windows en macOS (ProxyCommand met een pad met een
+  spatie), en een Integration-test door de E1-labcontainer als zijn eigen jump host. Een echte jump host in Azure is
+  niet getest.

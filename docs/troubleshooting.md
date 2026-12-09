@@ -35,12 +35,16 @@ Every failed check ends with a sentence that starts with `Fix:`: the short versi
 
 | Step | Error | Fix |
 |---|---|---|
-| `Reachable` | "cannot reach ... over ssh: Connection refused / timed out" | Is the address and port right? Is sshd running? Is a firewall in between? `ssh -p <port> <user>@<address>` by hand |
+| `Reachable` | "cannot reach ... over ssh: Connection refused / timed out" | Is the address and port right? Is sshd running? Is a firewall in between? `ssh -p <port> <user>@<address>` by hand. A machine with only a private address (another network, an Azure VM without a public IP) needs a `jumpHost` ([deployment.md](deployment.md#a-jump-host)) |
+| `Reachable` | "channel 0: open failed: connect failed" or "Connection closed by UNKNOWN port 65535" (a host with a `jumpHost`) | The jump host let you in, but could not reach the machine: is `address` the private address **as the jump host sees it**, and is the port open from there? Check by hand: `ssh -J <jumpHost> -p <port> <user>@<address>` |
+| `Reachable` | "Permission denied" from the jump host | The jump host refused your key. Give its key as `jumpKeyFile` (`-JumpKeyFile`) when it is not the host's `keyFile` |
 | `SshAuth` | "the host refused the key for user ..." | Is the public key in `~/.ssh/authorized_keys` of that user? Is `keyFile` in the inventory right? A freshly installed machine: `Add-NexusNode` prepares it with the user's password ([user guide](user-guide.md#a-freshly-installed-machine)) |
 | `OS` | "OS '...' is not supported" | NexusFleet supports Ubuntu (`Preflight.SupportedOs`) |
 | `Sudo` | "... cannot use sudo without a password" | `Add-NexusNode` sets it up with the user's password; or add `<user> ALL=(ALL) NOPASSWD:ALL` in `/etc/sudoers.d/` |
 | `DiskSpace` | "... MB free on /, at least ... MB needed" | Free up space, or lower `Preflight.MinDiskFreeMB` |
 | `Broker` | "broker ...:5672 is not reachable from the host" | `Broker.Host` must be the broker **as the host sees it**. Is 5672 published on the control plane, and open on the network? |
+| `Broker` | "Broker.Host is localhost, this computer's own address" | NexusFleet runs on the control plane and connected to `http://localhost:9400`, so the broker's address was taken from that. Connect with the panel's public address, or set `Broker.Host` in `config.psd1` of your user folder ([deployment.md](deployment.md#on-the-nexusinfra-server)) |
+| `AgentLink` | "the agent link URL ... points to this computer's own address" | The same, for a host with `reach: outbound`: set `Agent.Link.Url`, or connect with the panel's public address |
 | `AgentLink` | "the control plane does not support the agent link" | The host has `reach: outbound`, but `GET /config` of the connected NexusInfra lists no `agent-link` feature: it is older than the agent link. Upgrade it, or use `reach: direct` |
 | `AgentLink` | "agent link ...:443 is not reachable from the host" | The outbound agent dials the gateway there. Is `Agent.Link.Url` (or `Api.BaseUrl`) the control plane **as the host reaches it**? Is the gateway's port forwarded, and does the host's network let it out? |
 
@@ -64,7 +68,9 @@ changed.
 | `Docker` | "Could not install Docker on ... (exit 100): E: ..." | apt could not install the package. Is there internet access, and a working apt source? The last lines of apt's output are in the error |
 | `Docker` | "Docker was installed but the daemon does not answer" | Look at `sudo systemctl status docker` on the host |
 | `RegisterNode` | `NexusApi.Forbidden` | The token lacks `write` or `admin` |
-| (before any step) | `NexusFleet.BrokerUrlInvalid`: "The broker URL (RABBITMQ_URL) is not valid" | The stored or given broker URL has `<` `>` of an example, a space, no user or password, or is not `amqp://`/`amqps://`. Store it again with `Set-NexusAgentSecret`, which builds it for you |
+| (before any step) | `NexusFleet.BrokerUrlInvalid`: "The broker URL (RABBITMQ_URL) is not valid" | The stored or given broker URL has `<` `>` of an example, a space, no user or password, or is not `amqp://`/`amqps://`. Store it again with `Set-NexusAgentSecret`, which builds it for you. "it points to localhost": see the `Broker` row of the preflight above |
+| (before any step) | `NexusFleet.AgentLinkLoopback` | A host has `reach: outbound` and the agent link URL is on `localhost` (NexusFleet on the control plane, connected to `http://localhost:9400`). Set `Agent.Link.Url` in `config.psd1` of your user folder, or connect with the panel's public address |
+| (before any step) | `NexusFleet.EnvFileUnreadable` on the control plane itself | NexusInfra's installer lets only root read its `.env`. NexusFleet then tries `sudo -n cat`: run it as a user that may use `sudo` without a password, or let your user read the file |
 | (before any step) | `NexusFleet.HostInvalid` (from `Add-NexusNode`) | An address, user or name that is not valid; every problem is listed. Nothing was touched |
 | `AgentContainer` | "the agent needs RABBITMQ_URL and INTERNAL_API_TOKEN, and none were given" | Store them with `Set-NexusAgentSecret`, or pass `-RabbitMqUrl` and `-InternalApiToken` |
 | `AgentContainer` | "Could not start the agent container ... port is already allocated" | Something else uses port 9100 on the host (`sudo ss -ltnp`) |

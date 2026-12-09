@@ -8,6 +8,8 @@ BeforeAll {
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/core/ConvertTo-NexusCommandResult.ps1')
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/transports/Invoke-NexusSshClient.ps1')
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/transports/Invoke-NexusHostCommand.ps1')
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/transports/Get-NexusSshPath.ps1')
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/transports/Get-NexusSshProxyCommand.ps1')
 
     # A fake stderr line, as ssh's 2>&1 output contains them.
     function Get-StdErrLine { param([string]$Text) [System.Management.Automation.ErrorRecord]::new([System.Exception]::new($Text), 'NativeCommandError', 'NotSpecified', $null) }
@@ -20,6 +22,40 @@ Describe 'Invoke-NexusHostCommand' {
         # What the fake ssh client received: its arguments and the stdin bytes.
         # Invoke-NexusSshClient is mocked, not ssh itself: Pester cannot see what is piped into a mocked program.
         $seen = @{ Args = @(); Input = $null }
+    }
+
+    Context 'through a jump host' {
+        BeforeEach {
+            Mock -CommandName Get-NexusSshPath -MockWith { '/usr/bin/ssh' }
+            Mock -CommandName Invoke-NexusSshClient -MockWith { $seen.Args = $ArgumentList; [pscustomobject]@{ Output = @(); ExitCode = 0 } }
+        }
+
+        It 'reaches the host through the jump host with a ProxyCommand that never asks' {
+            $null = Invoke-NexusHostCommand @target -Command 'true' -JumpHostName 'bastion.example.com' -JumpPort 2200 -JumpUserName 'azureuser' -JumpKeyFile '/keys/jump' -KnownHostsFile '/keys/known_hosts'
+
+            $proxy = $seen.Args | Where-Object { $_ -like 'ProxyCommand=*' }
+            $proxy | Should -BeLike 'ProxyCommand=/usr/bin/ssh -o BatchMode=yes *'
+            $proxy | Should -BeLike '* -p 2200 -i /keys/jump -o UserKnownHostsFile=/keys/known_hosts * azureuser@bastion.example.com'
+            $seen.Args[-2] | Should -Be 'fleet@10.0.0.5'
+        }
+
+        It 'remembers the host key per jump host, so the same private address in two networks is two entries' {
+            $null = Invoke-NexusHostCommand @target -Command 'true' -JumpHostName 'bastion.example.com' -JumpUserName 'azureuser'
+
+            $seen.Args | Should -Contain 'HostKeyAlias=10.0.0.5:2222@bastion.example.com:22'
+        }
+
+        It 'logs in on the jump host as the host user when no jump user is given' {
+            $null = Invoke-NexusHostCommand @target -Command 'true' -JumpHostName 'bastion.example.com'
+
+            ($seen.Args | Where-Object { $_ -like 'ProxyCommand=*' }) | Should -BeLike '* fleet@bastion.example.com'
+        }
+
+        It 'adds no ProxyCommand and no alias without a jump host' {
+            $null = Invoke-NexusHostCommand @target -Command 'true'
+
+            $seen.Args | Where-Object { $_ -like 'ProxyCommand=*' -or $_ -like 'HostKeyAlias=*' } | Should -BeNullOrEmpty
+        }
     }
 
     Context 'the ssh call' {

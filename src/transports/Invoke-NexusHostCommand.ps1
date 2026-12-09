@@ -53,11 +53,29 @@ function Invoke-NexusHostCommand {
     How many keepalive checks in a row may go unanswered before ssh gives up. Only used with
     ServerAliveIntervalSeconds.
 
+    .PARAMETER JumpHostName
+    Optional jump host (bastion) to reach a host on a private network through (Get-NexusSshProxyCommand). The login
+    itself still goes to HostName, end to end. Because a private address such as 10.0.0.4 can exist in many
+    networks, the host's key is then remembered under '<host>:<port>@<jump host>:<jump port>' (HostKeyAlias), so two
+    networks never share a known_hosts entry.
+
+    .PARAMETER JumpPort
+    The jump host's SSH port.
+
+    .PARAMETER JumpUserName
+    The user on the jump host (often the same as UserName).
+
+    .PARAMETER JumpKeyFile
+    Optional private key for the jump host.
+
     .EXAMPLE
     Invoke-NexusHostCommand -HostName '10.0.0.5' -UserName 'fleet' -Command 'docker --version'
 
     .EXAMPLE
     Invoke-NexusHostCommand -HostName 'web01' -UserName 'fleet' -Command 'IFS= read -r t; echo ${#t}' -Secret $token
+
+    .EXAMPLE
+    Invoke-NexusHostCommand -HostName '10.0.0.4' -UserName 'azureuser' -Command 'uptime' -JumpHostName 'bastion.example.com' -JumpUserName 'azureuser'
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -96,7 +114,18 @@ function Invoke-NexusHostCommand {
         [int]$ServerAliveIntervalSeconds = 0,
 
         [ValidateRange(1, 100)]
-        [int]$ServerAliveCountMax = 4
+        [int]$ServerAliveCountMax = 4,
+
+        [ValidatePattern('^([A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?|[0-9A-Fa-f]*:[0-9A-Fa-f:]*)$')]
+        [string]$JumpHostName,
+
+        [ValidateRange(1, 65535)]
+        [int]$JumpPort = 22,
+
+        [ValidatePattern('^[a-z_][a-z0-9_-]{0,31}$')]
+        [string]$JumpUserName,
+
+        [string]$JumpKeyFile
     )
 
     $sshArgs = [System.Collections.Generic.List[string]]::new()
@@ -122,6 +151,20 @@ function Invoke-NexusHostCommand {
         $sshArgs.AddRange([string[]]@(
                 '-o', "ServerAliveInterval=$ServerAliveIntervalSeconds",
                 '-o', "ServerAliveCountMax=$ServerAliveCountMax"))
+    }
+    if ($JumpHostName) {
+        $proxy = @{
+            SshPath               = Get-NexusSshPath
+            HostName              = $JumpHostName
+            Port                  = $JumpPort
+            UserName              = if ($JumpUserName) { $JumpUserName } else { $UserName }
+            ConnectTimeoutSeconds = $ConnectTimeoutSeconds
+        }
+        if ($JumpKeyFile) { $proxy.KeyFile = $JumpKeyFile }
+        if ($KnownHostsFile) { $proxy.KnownHostsFile = $KnownHostsFile }
+        $sshArgs.AddRange([string[]]@(
+                '-o', "ProxyCommand=$(Get-NexusSshProxyCommand @proxy)",
+                '-o', "HostKeyAlias=${HostName}:$Port@${JumpHostName}:$JumpPort"))
     }
     if (-not $Secret) { $sshArgs.Add('-n') }
     $sshArgs.Add("$UserName@$HostName")

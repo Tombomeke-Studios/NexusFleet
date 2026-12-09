@@ -11,6 +11,8 @@ BeforeAll {
     $config = & $module { Get-NexusConfig }
     $config.Health.VerifyTimeoutSeconds = 4
     $config.Health.PollIntervalSeconds = 2
+    # The default panel address is localhost, and a broker on localhost fails every host's Broker check (#236).
+    $config.Broker.Host = 'broker'
 
     # Every 17th host cannot be reached, every 23rd fails while the agent starts.
     $newFleet = {

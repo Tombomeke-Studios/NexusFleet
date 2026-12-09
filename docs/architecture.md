@@ -26,7 +26,7 @@ One responsibility per folder in `src/`. All functions below are internal (not e
 |---|---|---|
 | `core` | `ConvertTo-NexusCommandResult`, `Register-NexusStep`, `Get-NexusStep`, `Invoke-NexusStepSequence`, `Invoke-NexusStepCommand`, `Invoke-NexusStepApi`, `Invoke-NexusHostPreflight`, `Invoke-NexusHostInstall`, `ConvertTo-NexusPreflightFailure`, `ConvertTo-NexusInstallFailure`, `Get-NexusHostStatus`, `ConvertTo-NexusNodeStatus` | The two contracts, the step runner, the helpers steps use, the per-host engines, and the status merge |
 | `utils` | `Initialize-NexusRunContext`, `Write-NexusLog`, `Get-NexusConfig`, `Merge-NexusHashtable`, `Get-NexusSession`, `Get-NexusStoredToken`, `Save-NexusStoredToken`, `ConvertTo-NexusShellArgument` | Run context, logging, configuration, session, secrets, shell quoting |
-| `transports` | `Invoke-NexusHostCommand`, `Invoke-NexusSshClient` | Running a command on a host (native ssh) |
+| `transports` | `Invoke-NexusHostCommand`, `Invoke-NexusSshClient`, `Get-NexusSshProxyCommand`, `Get-NexusSshPath` | Running a command on a host (native ssh), straight or through a jump host |
 | `api` | `Invoke-NexusApi` | The only caller of the NexusInfra REST API |
 | `steps` | `Docker` (10), `RegisterNode` (20), `AgentContainer` (30), `VerifyHealthy` (40), `AgentReachable` (50) | One file per installation step, each calling `Register-NexusStep` |
 | `public` | `Connect-NexusInfra`, `Import-NexusInventory`, `Test-NexusHost`, `Install-NexusNode`, `Get-NexusFleetStatus`, `Export-NexusFleetStatus`, `Get-NexusServer`, `Invoke-NexusFleetAction`, `Remove-NexusNode`, `Sync-NexusFleet`, `Update-NexusNode` | The exported cmdlets |
@@ -63,6 +63,14 @@ The SSH transport, `Invoke-NexusHostCommand`, calls native `ssh` (experiment E1)
 `ConnectTimeout`, an optional keepalive (`ServerAliveInterval`, `ServerAliveCountMax` from `Ssh.ServerAliveIntervalSeconds`/`Ssh.ServerAliveCountMax`), `StrictHostKeyChecking=accept-new` and `LogLevel=INFO` (the only harmless INFO line, the known-hosts notice of a new host, is filtered out; Windows OpenSSH 9.5 reports a refused connection only at INFO); stdin is closed (`-n`) unless a secret is
 sent, and secrets go to stdin as bytes, one line each ending in LF only (never on a command line). Host and user names are validated so
 an inventory value can never become an ssh option.
+
+A host with a `JumpHost` (a private network, [deployment.md](deployment.md#a-jump-host)) is reached through a
+`ProxyCommand`: a second ssh to the jump host with `-W`, built by `Get-NexusSshProxyCommand` with the same rules
+(BatchMode, ConnectTimeout, accept-new, the key and known_hosts file), the ssh program by its full path
+(`Get-NexusSshPath`) and every path quoted, so it works the same on Windows and Linux. Not `ssh -J`: that starts the
+second ssh without these options. The host key is then kept under `HostKeyAlias=<host>:<port>@<jump>:<port>`, because
+private addresses repeat across networks. `Get-NexusSshParameter` adds the jump settings from the inventory host, so
+every caller of the transport gets them without knowing about jump hosts.
 
 ### Step context
 

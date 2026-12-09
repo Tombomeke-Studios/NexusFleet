@@ -51,11 +51,10 @@ function Get-NexusControlPlaneSecret {
     # 1. The text of the file.
     if (-not $ControlPlane.Host) {
         $where = "$path on this computer"
-        $text = $null
-        if (Test-Path -LiteralPath $path -PathType Leaf) {
-            $text = Get-Content -LiteralPath $path -Raw -ErrorAction SilentlyContinue
-        }
-        $fix = "Fix: check the path (ControlPlane.EnvFile); it is the .env in the folder where NexusInfra's installer put the stack."
+        # On the control plane itself the installer's .env is root's: Read-NexusLocalFile then tries sudo -n cat.
+        $text = Read-NexusLocalFile -Path $path
+        $fix = "Fix: check the path (ControlPlane.EnvFile); it is the .env in the folder where NexusInfra's installer put the stack. " +
+        'Only root may read it there: run NexusFleet as a user that may use sudo without a password, or let your user read the file.'
     }
     else {
         $where = "$path on $($ControlPlane.Host)"

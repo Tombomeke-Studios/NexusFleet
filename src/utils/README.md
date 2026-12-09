@@ -18,12 +18,15 @@ Small internal functions the rest of the module builds on. None is exported.
 | `Get-NexusSecretStore.ps1` | Where secrets are kept on this machine (`Secrets.Store`): a DPAPI file on Windows, SecretManagement on Linux and macOS (K20) |
 | `Get-NexusStoredToken.ps1`, `Save-NexusStoredToken.ps1` | The only two functions that read and store secrets, in a file or with SecretManagement, with clear errors when something is missing |
 | `Assert-NexusBrokerUrl.ps1` | Checks the broker URL before any host is touched (scheme, user, password, no `<` `>`), without ever showing it |
+| `ConvertFrom-NexusJumpHost.ps1` | Splits a jump host `[user@]host[:port]` (IPv6 in brackets) into user, address and port; `$null` when it is not one (K25) |
 | **Asking the user** | |
 | `Read-NexusAnswer.ps1` | The only caller of `Read-Host`: one question, with a default, hidden for a secret, or one of a few choices (`-Choice`, word or first letter; asks again otherwise) — the seam the tests mock |
 | `Get-NexusUrlPassword.ps1` | The password inside the broker URL, so the log can hide it on its own too |
 | **Hosts** | |
 | `Save-NexusUserInventory.ps1` | Records hosts that `Add-NexusNode` installed in `inventory.json` of the user folder (K21) |
-| `ConvertTo-NexusHostList.ps1` | Checks host entries and makes `NexusFleet.Host` objects, with every problem named; shared by `Import-NexusInventory` and `Add-NexusNode` |
+| `ConvertTo-NexusHostList.ps1` | Checks host entries and makes `NexusFleet.Host` objects, with every problem named (jump hosts included); shared by `Import-NexusInventory` and `Add-NexusNode` |
+| `Read-NexusLocalFile.ps1` | Reads a file on this computer, on Linux/macOS with `sudo -n cat` when only root may read it (NexusInfra's `.env` on the control plane, K25) |
+| `Test-NexusLoopbackHost.ps1` | Whether an address is this computer's own (localhost, 127.x, ::1): never valid for the broker or the agent link a node gets (K25) |
 | **Talking to hosts** | |
 | `Get-NexusSshParameter.ps1` | The ssh settings of one host (from the inventory and the config), as a splat for `Invoke-NexusHostCommand` |
 | `Get-NexusSshKey.ps1` | The key put on a fresh host (K24): the given key file and its public key, or NexusFleet's own key `ssh/nexusfleet_ed25519` in the user folder, made with `ssh-keygen` the first time |

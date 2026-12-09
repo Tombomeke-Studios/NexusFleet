@@ -89,6 +89,12 @@ touching anything else.
 - **Host keys:** `StrictHostKeyChecking=accept-new`. A host seen for the first time is trusted and remembered. A
   **changed** host key is refused, which is what protects against a machine that pretends to be your host. Never use
   `no`.
+- **Jump hosts** ([deployment.md](deployment.md#a-jump-host)): the jump host only forwards one TCP connection. The
+  login, the host key check and every secret on stdin go end to end to the host, encrypted, so the jump host never
+  sees them. The jump's own ssh gets the same rules (BatchMode, accept-new). A host behind a jump host has its key in
+  `known_hosts` under `<address>:<port>@<jump host>:<port>`, so a second network that reuses the same private address
+  cannot pass as the first.
+- **No VPN** is needed or set up: SSH from NexusFleet, the broker and the agent link from the nodes.
 - **Input is validated** before it reaches ssh. Host names, addresses and user names have strict patterns (a host
   name starting with `-` would become an ssh option), and every value put into a remote command goes through
   `ConvertTo-NexusShellArgument`, which single-quotes it for bash.

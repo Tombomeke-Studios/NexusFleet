@@ -15,6 +15,8 @@
 and keeps an eye on them as a fleet.**
 
 **New here? [Getting started](docs/getting-started.md): your first node on an Azure VM, with the guided setup.**
+From your PC or from the NexusInfra server, for machines on your LAN, in another datacenter or in Azure, without a VPN:
+[deployment.md](docs/deployment.md).
 
 [Getting started](docs/getting-started.md) · [Quick start](#quick-start) · [What it does](#what-it-does) · [User guide](docs/user-guide.md) · [Documentation](#documentation) · [Development](#development)
 
@@ -186,7 +188,7 @@ Criterion                                         Holds Detail
 
 | For | Read |
 |---|---|
-| **Using NexusFleet** | [User guide](docs/user-guide.md) · [Inventory format](docs/inventory.md) · [Configuration](docs/configuration.md) · [Security](docs/security.md) · [Troubleshooting](docs/troubleshooting.md) |
+| **Using NexusFleet** | [User guide](docs/user-guide.md) · [Where it runs and how it reaches machines](docs/deployment.md) · [Inventory format](docs/inventory.md) · [Configuration](docs/configuration.md) · [Security](docs/security.md) · [Troubleshooting](docs/troubleshooting.md) |
 | **Working on it** | [Architecture](docs/architecture.md) · [Development](docs/development.md) · [Testing](docs/testing.md) · [Labs](lab/README.md) |
 | **The course (Dutch)** | [Project proposal](docs/projectvoorstel.md) · [Design decisions](docs/ontwerpkeuzes.md) · [Changes in NexusInfra](docs/nexusinfra-wijzigingen.md) · [Explanations per topic](docs/uitleg/README.md) |
 

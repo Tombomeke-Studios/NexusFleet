@@ -96,7 +96,8 @@ function Install-NexusNode {
     and admin. The hosts need what Test-NexusHost checks: SSH with a key, sudo without a password, Ubuntu, disk
     space, and the broker reachable from the host; the orchestrator must reach each host's agentUrl. Store the
     agent's secrets once with Set-NexusAgentSecret (it asks for them and builds the broker URL).
-    Error ids: NexusFleet.BrokerUrlInvalid, NexusFleet.TokenNotStored (no secret stored and no .env set),
+    Error ids: NexusFleet.BrokerUrlInvalid (also a broker on localhost), NexusFleet.AgentLinkLoopback (an outbound
+    host, and an agent link URL on localhost), NexusFleet.TokenNotStored (no secret stored and no .env set),
     NexusFleet.EnvFileUnreadable, NexusFleet.EnvFileIncomplete, NexusFleet.NotConnected.
     Logs: logs/<RunId>/<host>.log per host and run.log for the run, in your NexusFleet user folder.
 
@@ -166,6 +167,18 @@ function Install-NexusNode {
             # now, before any host is touched.
             Assert-NexusBrokerUrl -Url $RabbitMqUrl -ExpectedHost $config.Broker.Host
             $secrets = @{ RabbitMqUrl = $RabbitMqUrl; InternalApiToken = $InternalApiToken }
+
+            # An agent with reach outbound dials the link URL. Derived from a panel address on localhost (NexusFleet on
+            # the control plane itself), it would dial its own machine: stop before any host is touched.
+            if (@($work | Where-Object { -not $_.PlanOnly -and $_.HostInfo.Reach -eq 'outbound' }).Count -gt 0) {
+                $linkUrl = Get-NexusAgentLinkUrl -Link $config.Agent.Link -BaseUrl $session.BaseUrl
+                if (Test-NexusLoopbackHost -Name ([uri]$linkUrl).Host) {
+                    $message = "The agent link URL $linkUrl points to this computer's own address, so an outbound agent would dial its own machine. " +
+                    "Set Agent.Link.Url to the address the nodes reach the panel on: in $(Join-Path -Path (Get-NexusUserFolder) -ChildPath 'config.psd1'), add Agent = @{ Link = @{ Url = 'wss://nexus.example.com/agent-link' } }."
+                    $PSCmdlet.ThrowTerminatingError([System.Management.Automation.ErrorRecord]::new(
+                            [System.ArgumentException]::new($message), 'NexusFleet.AgentLinkLoopback', 'InvalidArgument', $linkUrl))
+                }
+            }
         }
 
         # Every secret of this run is redacted from its logs: the three secrets, and the broker password on its own,

@@ -131,6 +131,14 @@ Tom, 2026-12-09: a hundred machines must stay as simple as one.
 - [x] Add-NexusNode: take addresses from the pipeline, e.g. one per line of a text file (#232)
 - [x] Add-NexusNode -Path: an inventory file through the same front door, so fresh hosts in it are prepared too (#233)
 
+### `feature/reach-anywhere`
+Tom, 2026-12-09: from a Windows PC and from the NexusInfra server, nodes on the same LAN, in another datacenter and in Azure, no VPN (K25).
+- [x] Reach hosts on a private network through a jump host: `jumpHost`/`jumpKeyFile`, `Add-NexusNode -JumpHost`, ProxyCommand, host key per jump host (#235)
+- [x] Refuse a broker or agent-link address on localhost before installing; read the control plane's root-only `.env` with `sudo -n cat` (#236)
+- [x] `docs/deployment.md`: where NexusFleet runs, where the machines are, Azure conventions, jump hosts (#237)
+- [ ] Later: the guided setup asks for a jump host; the panel's New node form too
+- [ ] Ask Tom: NexusInfra could publish its public panel address (`PANEL_URL`) in `GET /config`, so NexusFleet on the server needs no `Broker.Host`
+
 ### Later, after agreement
 - [x] A log line when a step starts (`applying: <description>`), and the Docker step says it may wait for the apt lock (F10) (#211)
 - [ ] Progress per step per host in the terminal

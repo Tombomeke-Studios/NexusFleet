@@ -8,6 +8,9 @@ function Get-NexusSshParameter {
     host, the time-out and the known_hosts file from the config. Building that hashtable in one place keeps the three
     in step: a new ssh setting is added here once.
 
+    A host with a JumpHost (a private network, reached through a bastion) also gets JumpHostName, JumpPort,
+    JumpUserName and JumpKeyFile (its JumpKeyFile, else its own KeyFile).
+
     KeyFile and KnownHostsFile are only added when they are set. Left out, ssh uses its own defaults
     (~/.ssh/id_* and ~/.ssh/known_hosts) instead of an empty path.
 
@@ -40,6 +43,16 @@ function Get-NexusSshParameter {
         ConnectTimeoutSeconds = $Config.Ssh.ConnectTimeoutSeconds
     }
     if ($HostInfo.KeyFile) { $ssh.KeyFile = $HostInfo.KeyFile }
+    # A host on a private network, through a jump host. Its key: jumpKeyFile, else the host's own key file.
+    $jumpText = if ($HostInfo.PSObject.Properties['JumpHost']) { $HostInfo.JumpHost }
+    if ($jumpText) {
+        $jump = ConvertFrom-NexusJumpHost -Text $jumpText -DefaultUser $HostInfo.User
+        $ssh.JumpHostName = $jump.Address
+        $ssh.JumpPort = $jump.Port
+        $ssh.JumpUserName = $jump.User
+        $jumpKey = if ($HostInfo.PSObject.Properties['JumpKeyFile'] -and $HostInfo.JumpKeyFile) { $HostInfo.JumpKeyFile } else { $HostInfo.KeyFile }
+        if ($jumpKey) { $ssh.JumpKeyFile = $jumpKey }
+    }
     if ($Config.Ssh.KnownHostsFile) { $ssh.KnownHostsFile = $Config.Ssh.KnownHostsFile }
     if ($Config.Ssh.ServerAliveIntervalSeconds) {
         $ssh.ServerAliveIntervalSeconds = $Config.Ssh.ServerAliveIntervalSeconds

@@ -120,6 +120,16 @@ Describe 'Install-NexusNode' {
             Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -Times 0 -Exactly
         }
 
+        It 'refuses an agent link URL on localhost for an outbound host before any host is touched' {
+            # The fake session's panel address is http://localhost:9400 and Agent.Link.Url is empty: the link would be
+            # ws://localhost:9400/agent-link, which every node reads as itself.
+            $outbound = Get-FakeHostInfo -Name 'node-out01' -Address '10.0.0.9' -Outbound
+
+            { $outbound | Install-NexusNode -ThrottleLimit 1 -RabbitMqUrl (Get-FakeSecretSet).RabbitMqUrl -InternalApiToken (Get-FakeSecretSet).InternalApiToken } |
+                Should -Throw -ErrorId 'NexusFleet.AgentLinkLoopback*' -ExpectedMessage "*ws://localhost:9400/agent-link*Agent = @{ Link = @{ Url = *"
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostPreflight -Times 0 -Exactly
+        }
+
         It 'keeps every secret out of the logs' {
             # This run context keeps the secrets Install-NexusNode passes in, so Write-NexusLog really redacts them.
             $logDir = (New-Item -Path (Join-Path -Path $TestDrive -ChildPath 'redaction') -ItemType Directory -Force).FullName

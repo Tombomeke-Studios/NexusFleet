@@ -5,6 +5,7 @@
 | Document | What it covers |
 |---|---|
 | [getting-started.md](getting-started.md) | Start here: your first node on an Azure VM with the guided setup (`Start-NexusFleetSetup`), one path |
+| [deployment.md](deployment.md) | Where NexusFleet runs (your PC or the NexusInfra server) and how it reaches machines on the same LAN, in another datacenter or in Azure, with a jump host and without a VPN |
 | [user-guide.md](user-guide.md) | From a fresh admin machine to a fleet of healthy nodes: requirements, install, every cmdlet with examples, logs |
 | [inventory.md](inventory.md) | The inventory format: every field, its rule, the checks |
 | [configuration.md](configuration.md) | Every configuration key: default, rule and meaning; local overrides |

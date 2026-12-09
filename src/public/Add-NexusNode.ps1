@@ -67,6 +67,14 @@ function Add-NexusNode {
     How the control plane reaches the agent: direct (it calls the agent on port 9100 of the address, the default) or
     outbound (the agent connects to the control plane itself, for a machine behind NAT; see docs/agent-link.md).
 
+    .PARAMETER JumpHost
+    A jump host (bastion) for machines that only have a private address, such as Azure VMs without a public IP or
+    servers in another datacenter: [user@]host[:port], e.g. azureuser@bastion.example.com. -Address is then the
+    private address as the jump host reaches it. Default: no jump host, the machines are reached directly.
+
+    .PARAMETER JumpKeyFile
+    The SSH private key for the jump host, when it is not -KeyFile. Default: -KeyFile, and ssh's own keys.
+
     .PARAMETER RabbitMqUrl
     The broker URL for the agents, as a SecureString. Default: the one stored by Set-NexusAgentSecret.
 
@@ -103,6 +111,12 @@ function Add-NexusNode {
     Add-NexusNode -Path ./lab.json -Password (Read-Host -AsSecureString 'Password')
 
     Every host of the inventory lab.json, without a single question during the run.
+
+    .EXAMPLE
+    Add-NexusNode -Address 10.1.0.4, 10.1.0.5 -User azureuser -KeyFile ~/.ssh/azure_ed25519 -JumpHost bastion.example.com -Reach outbound
+
+    Two Azure VMs without a public IP, reached through the jump host bastion.example.com. Reach outbound, because the
+    control plane cannot call a private address either: their agents connect to it themselves.
 
     .EXAMPLE
     Add-NexusNode -Address 192.168.0.50 -User tom -Name node-home01 -Location home
@@ -170,6 +184,14 @@ function Add-NexusNode {
         [ValidateSet('direct', 'outbound')]
         [string]$Reach = 'direct',
 
+        [Parameter(ParameterSetName = 'Address')]
+        [ValidateNotNullOrEmpty()]
+        [string]$JumpHost,
+
+        [Parameter(ParameterSetName = 'Address')]
+        [ValidateScript({ Test-Path -LiteralPath $_ -PathType Leaf }, ErrorMessage = "The key file '{0}' does not exist.")]
+        [string]$JumpKeyFile,
+
         [securestring]$RabbitMqUrl,
 
         [securestring]$InternalApiToken,
@@ -216,6 +238,7 @@ function Add-NexusNode {
             }
             # A full path, so ssh gets no ~ and the recorded inventory works from any folder.
             $keyPath = if ($KeyFile) { (Resolve-Path -LiteralPath $KeyFile).ProviderPath } else { $null }
+            $jumpKeyPath = if ($JumpKeyFile) { (Resolve-Path -LiteralPath $JumpKeyFile).ProviderPath } else { $null }
 
             # The same entries an inventory file has, one per address. Without -Name, ConvertTo-NexusHostList names the
             # node after its address: 20.31.4.5 -> node-20-31-4-5.
@@ -226,6 +249,12 @@ function Add-NexusNode {
                 }
                 if ($keyPath) {
                     $entry.keyFile = $keyPath
+                }
+                if ($JumpHost) {
+                    $entry.jumpHost = $JumpHost
+                }
+                if ($jumpKeyPath) {
+                    $entry.jumpKeyFile = $jumpKeyPath
                 }
                 $entry
             }

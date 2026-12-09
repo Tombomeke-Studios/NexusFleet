@@ -26,14 +26,15 @@ In the Azure portal, create a virtual machine:
 |---|---|
 | Image | Ubuntu Server 24.04 LTS |
 | Size | 2 vCPU and 4 GB memory or more (e.g. B2s): Docker and the servers NexusInfra places on it need room |
-| Authentication type | SSH public key; user name `azureuser`; let Azure generate a key pair and **download the `.pem` file** |
-| Inbound ports | SSH (22) only |
+| Authentication type | SSH public key; user name `azureuser`. Best: *Use existing public key* and paste your own (`~/.ssh/id_ed25519.pub`; make one with `ssh-keygen -t ed25519`), so ssh finds the key by itself. Or let Azure generate a key pair and **download the `.pem` file** |
+| Inbound ports | SSH (22) only; afterwards, limit that rule's source to your own IP address in the VM's network security group |
 
 Azure's `azureuser` may already use `sudo` without a password, and NexusFleet installs Docker itself. (A machine of
 your own, just installed with Ubuntu and SSH, works too: the guided setup prepares its user with the password, see
 [a freshly installed machine](user-guide.md#a-freshly-installed-machine).)
 
-Write down the VM's public IP address. Then choose how the panel talks to the node's agent:
+Write down the VM's public IP address. (A VM without a public IP, reached through a jump host, or NexusFleet run on
+the NexusInfra server instead of your PC: [deployment.md](deployment.md).) Then choose how the panel talks to the node's agent:
 
 - **outbound** (recommended, NexusInfra 0.4.1 or later): the agent connects to the panel itself. Nothing else to
   open in Azure.
@@ -51,7 +52,7 @@ Once:
    install it when it is missing.
 3. **NexusFleet.** Download `NexusFleet-<version>.zip` from the
    [releases](https://github.com/Tombomeke-Studios/NexusFleet/releases) and unzip it, or clone the repository.
-4. **The key file.** Put the downloaded `.pem` file in `~/.ssh/`. On Windows, ssh refuses a key that other accounts
+4. **The key file**, only if Azure generated it. Put the downloaded `.pem` file in `~/.ssh/`. On Windows, ssh refuses a key that other accounts
    may read ("UNPROTECTED PRIVATE KEY FILE"); limit it to yourself:
 
    ```powershell
@@ -76,7 +77,7 @@ Answer its questions:
 | Where NexusInfra's `.env` is | `server`, then the panel server's address, your SSH user there and the `.env`'s path (it is read over ssh, and only its place is remembered) |
 | Address of the machine | the VM's public IP address |
 | SSH user, port | `azureuser`, `22` |
-| SSH private key file | `~/.ssh/azure.pem` |
+| SSH private key file | `~/.ssh/azure.pem`, or empty with your own key |
 | Node name, location | the defaults are fine, e.g. `node-20-31-4-5`, or a location such as `azure-westeurope` |
 | How does the panel reach the agent | `outbound` or `direct`, as chosen in step 2 |
 

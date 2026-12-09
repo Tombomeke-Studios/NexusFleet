@@ -3,6 +3,7 @@
 BeforeAll {
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Get-NexusNodeName.ps1')
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/ConvertTo-NexusHostList.ps1')
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/ConvertFrom-NexusJumpHost.ps1')
 }
 
 Describe 'ConvertTo-NexusHostList' {
@@ -50,5 +51,58 @@ Describe 'ConvertTo-NexusHostList' {
 
         $list.Hosts | Should -HaveCount 0
         $list.Problems | Should -HaveCount 0
+    }
+
+    Context 'a jump host (a private network)' {
+        It 'writes the jump host as user@host:port, the user defaulting to the host user' {
+            $list = ConvertTo-NexusHostList -AgentPort 9100 -Entry @(
+                @{ address = '10.1.0.4'; user = 'azureuser'; jumpHost = 'bastion.example.com' }
+                @{ address = '10.1.0.5'; user = 'azureuser'; jumpHost = 'ops@[2001:db8::1]:2200'; jumpKeyFile = '/keys/jump' }
+            )
+
+            $list.Problems | Should -BeNullOrEmpty
+            $list.Hosts[0].JumpHost | Should -Be 'azureuser@bastion.example.com:22'
+            $list.Hosts[0].JumpKeyFile | Should -BeNullOrEmpty
+            $list.Hosts[1].JumpHost | Should -Be 'ops@[2001:db8::1]:2200'
+            $list.Hosts[1].JumpKeyFile | Should -Be '/keys/jump'
+        }
+
+        It 'takes the jump host from the defaults, and an empty jumpHost on a host turns it off for that host' {
+            $list = ConvertTo-NexusHostList -AgentPort 9100 -Defaults @{ user = 'azureuser'; jumpHost = 'bastion.example.com'; jumpKeyFile = '/keys/jump' } -Entry @(
+                @{ address = '10.1.0.4' }
+                @{ address = '20.31.4.5'; jumpHost = '' }
+            )
+
+            $list.Problems | Should -BeNullOrEmpty
+            $list.Hosts[0].JumpHost | Should -Be 'azureuser@bastion.example.com:22'
+            $list.Hosts[0].JumpKeyFile | Should -Be '/keys/jump'
+            $list.Hosts[1].JumpHost | Should -BeNullOrEmpty
+            $list.Hosts[1].JumpKeyFile | Should -BeNullOrEmpty
+        }
+
+        It 'reports a jump host that is not [user@]host[:port], and a jumpKeyFile without a jump host' {
+            $list = ConvertTo-NexusHostList -AgentPort 9100 -Entry @(
+                @{ name = 'node-a'; address = '10.1.0.4'; user = 'azureuser'; jumpHost = '-oProxyCommand=x' }
+                @{ name = 'node-b'; address = '10.1.0.5'; user = 'azureuser'; jumpKeyFile = '/keys/jump' }
+            )
+
+            $list.Problems | Should -Contain "host 1 (node-a): jumpHost '-oProxyCommand=x' must be [user@]host[:port], e.g. azureuser@bastion.example.com (an IPv6 address in brackets)"
+            $list.Problems | Should -Contain 'host 2 (node-b): jumpKeyFile is only used with a jumpHost; add the jumpHost or remove it'
+            $list.Hosts[0].JumpHost | Should -BeNullOrEmpty
+        }
+
+        It 'counts the same private address behind two jump hosts as two machines, behind one as a duplicate' {
+            $two = ConvertTo-NexusHostList -AgentPort 9100 -Entry @(
+                @{ name = 'node-ams'; address = '10.0.0.4'; user = 'ops'; jumpHost = 'jump.ams.example.com' }
+                @{ name = 'node-fra'; address = '10.0.0.4'; user = 'ops'; jumpHost = 'jump.fra.example.com' }
+            )
+            $same = ConvertTo-NexusHostList -AgentPort 9100 -Entry @(
+                @{ name = 'node-a'; address = '10.0.0.4'; user = 'ops'; jumpHost = 'jump.ams.example.com' }
+                @{ name = 'node-b'; address = '10.0.0.4'; user = 'ops'; jumpHost = 'jump.ams.example.com' }
+            )
+
+            $two.Problems | Should -BeNullOrEmpty
+            $same.Problems | Should -Contain '10.0.0.4:22 via ops@jump.ams.example.com:22 is listed more than once'
+        }
     }
 }

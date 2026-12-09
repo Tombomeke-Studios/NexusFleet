@@ -38,3 +38,4 @@ Eén bestand per onderwerp. Elk bestand groeit mee wanneer de code van dat onder
 | De runner | [runner.md](runner.md) | Prototype: de HTTP-service waarmee de knop "Nieuwe node" in het panel `Add-NexusNode` uitvoert (K22) |
 | Geheimen uit de `.env` | [geheimen-uit-env.md](geheimen-uit-env.md) | De agent-geheimen lezen uit de `.env` van NexusInfra (lokaal of over ssh), de volgorde parameters → bewaard → `.env` (K23) |
 | Host klaarzetten | [host-klaarzetten.md](host-klaarzetten.md) | Een vers geïnstalleerde Ubuntu klaarzetten met het wachtwoord: sleutel, sudo-regel met `visudo`, `SSH_ASKPASS` (K24) |
+| Overal bereikbaar | [bereikbaarheid.md](bereikbaarheid.md) | Een jump host voor machines met alleen een privé-adres (`ProxyCommand`, `HostKeyAlias`), en NexusFleet op de NexusInfra-server zelf: geen broker op localhost, de `.env` met `sudo -n cat` (K25) |

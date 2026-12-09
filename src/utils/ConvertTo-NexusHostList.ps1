@@ -8,9 +8,10 @@ function ConvertTo-NexusHostList {
     a JSON file, Add-NexusNode for the hosts given as parameters, so both get exactly the same checks and objects.
 
     Every entry is a hashtable with the inventory's fields (name, address, port, user, location, role, keyFile, reach,
-    agentUrl). A field an entry does not set is taken from -Defaults; port defaults to 22 and reach to direct. Every
+    agentUrl, jumpHost, jumpKeyFile). jumpHost ([user@]host[:port]) becomes JumpHost as user@host:port, the user
+    defaulting to the host's own. A field an entry does not set is taken from -Defaults; port defaults to 22 and reach to direct. Every
     problem is collected with the host it belongs to ("host 3 (node-vps01): port must be 1-65535"), duplicate names
-    and duplicate address:port pairs included. An unknown field gives a warning.
+    and duplicate address:port pairs (behind the same jump host) included. An unknown field gives a warning.
 
     Returns one object with Hosts (the NexusFleet.Host objects, in order) and Problems (the messages; empty when all
     is well). The caller decides what to do with problems, so it can name its own source in the error.
@@ -40,7 +41,7 @@ function ConvertTo-NexusHostList {
         [int]$AgentPort
     )
 
-    $knownFields = 'name', 'address', 'port', 'user', 'location', 'role', 'keyFile', 'reach', 'agentUrl'
+    $knownFields = 'name', 'address', 'port', 'user', 'location', 'role', 'keyFile', 'reach', 'agentUrl', 'jumpHost', 'jumpKeyFile'
     $problems = [System.Collections.Generic.List[string]]::new()
     $hosts = [System.Collections.Generic.List[object]]::new()
 
@@ -96,22 +97,44 @@ function ConvertTo-NexusHostList {
             $problems.Add("${label}: agentUrl is never used for a host with reach outbound (its agent connects to the control plane); remove it")
         }
 
+        # A jump host (bastion) for a host on a private network: [user@]host[:port]. An empty jumpHost on a host turns a
+        # default jump host off for that host.
+        $jump = $null
+        if (-not [string]::IsNullOrWhiteSpace([string]$value.jumpHost)) {
+            $jump = ConvertFrom-NexusJumpHost -Text ([string]$value.jumpHost) -DefaultUser ([string]$value.user)
+            if (-not $jump -or -not $jump.User) {
+                $problems.Add("${label}: jumpHost '$($value.jumpHost)' must be [user@]host[:port], e.g. azureuser@bastion.example.com (an IPv6 address in brackets)")
+                $jump = $null
+            }
+        }
+        elseif ($item.ContainsKey('jumpKeyFile') -and $item.jumpKeyFile) {
+            $problems.Add("${label}: jumpKeyFile is only used with a jumpHost; add the jumpHost or remove it")
+        }
+        $jumpHost = $null
+        if ($jump) {
+            $jumpAddress = if ($jump.Address -match ':') { "[$($jump.Address)]" } else { $jump.Address }
+            $jumpHost = "$($jump.User)@${jumpAddress}:$($jump.Port)"
+        }
+
         # An outbound agent is never called on an address of its own, so it has no agent URL.
         $agentUrl = if ($value.reach -eq 'outbound') { $null }
         elseif ($value.agentUrl) { $value.agentUrl }
         else { "http://$($value.address):$AgentPort" }
         $hosts.Add([pscustomobject]@{
-                PSTypeName = 'NexusFleet.Host'
-                Name       = $value.name
-                Address    = $value.address
+                PSTypeName  = 'NexusFleet.Host'
+                Name        = $value.name
+                Address     = $value.address
                 # 0 for a port with a problem: [int] of text such as 'ssh' would throw instead of reporting it.
-                Port       = if ($portIsValid) { [int]$value.port } else { 0 }
-                User       = $value.user
-                Location   = $value.location
-                Role       = $value.role
-                KeyFile    = $value.keyFile
-                Reach      = $value.reach
-                AgentUrl   = $agentUrl
+                Port        = if ($portIsValid) { [int]$value.port } else { 0 }
+                User        = $value.user
+                Location    = $value.location
+                Role        = $value.role
+                KeyFile     = $value.keyFile
+                Reach       = $value.reach
+                AgentUrl    = $agentUrl
+                # user@host:port, or $null: the host is reached directly.
+                JumpHost    = $jumpHost
+                JumpKeyFile = if ($jumpHost -and $value.jumpKeyFile) { [string]$value.jumpKeyFile } else { $null }
             })
     }
 
@@ -119,7 +142,8 @@ function ConvertTo-NexusHostList {
     foreach ($group in $hosts | Where-Object Name | Group-Object -Property Name | Where-Object Count -GT 1) {
         $problems.Add("name '$($group.Name)' is used more than once")
     }
-    foreach ($group in $hosts | Where-Object Address | Group-Object -Property { "$($_.Address):$($_.Port)" } | Where-Object Count -GT 1) {
+    # Behind different jump hosts the same private address is a different machine (10.0.0.4 in two networks).
+    foreach ($group in $hosts | Where-Object Address | Group-Object -Property { "$($_.Address):$($_.Port)$(if ($_.JumpHost) { " via $($_.JumpHost)" })" } | Where-Object Count -GT 1) {
         $problems.Add("$($group.Name) is listed more than once")
     }
 
