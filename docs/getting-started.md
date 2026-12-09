@@ -86,8 +86,9 @@ It shows the plan, and after your `yes` it installs Docker and the agent, regist
 panel reports it healthy (a few minutes). At the end it shows the status and offers to save the VM for next time.
 
 The agent's values are read from the `.env` again on every install, so nothing about them is stored on your computer.
-If the setup offers to store the API token, that is because this computer already has a SecretManagement vault;
-otherwise it is used for this run only ([security.md](security.md)).
+On Windows the setup offers to store the API token, in a file in your user folder that only your Windows account can
+decrypt, so the next session does not ask for it. On Linux or macOS it offers that only when SecretManagement has a
+vault; otherwise the token is used for this run only ([security.md](security.md)).
 
 ## 5. Next time
 
