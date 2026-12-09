@@ -607,6 +607,28 @@ Format per keuze:
   `Install-NexusNode`. Een host weghalen uit de inventaris van de gebruiker gebeurt voorlopig met de hand (later:
   inventaris-cmdlets, "Later" in TODO.md).
 
+### K22 — De knop "Nieuwe node" in het panel draait NexusFleet (#206, bevestigd door Tom op 2026-12-09)
+
+**Vraag.** Tom wil (2026-12-05) dat de knop "Nieuwe node" in NexusInfra een machine echt tot node maakt, met
+NexusFleet. Wie voert NexusFleet dan uit, waar staat de SSH-sleutel, en hoe komen de geheimen en de voortgang mee?
+
+**Voorstel.** Een eigen container `nexusfleet-runner` naast de control plane (PowerShell 7, ssh, de module), alleen
+op het interne netwerk. De orchestrator start een job; de runner voert `Add-NexusNode` uit en geeft de
+resultaatobjecten als JSON terug. De runner heeft een eigen SSH-sleutel; het panel toont de publieke helft, die je
+op de nieuwe machine zet. De agent-geheimen komen uit de `.env` van de control plane. De orchestrator maakt per job
+een API-token van 20 minuten op naam van de beheerder die op de knop drukt, en trekt het daarna in. Het contract
+staat in [panel-integration.md](panel-integration.md).
+
+**Verworpen.**
+- *Het panel toont alleen een commando om te kopiëren* (zoals Portainer en Rancher doen): veilig en simpel, maar dan
+  doet de knop zelf niets; Tom wil juist de echte integratie als demo.
+- *De orchestrator voert `pwsh` zelf uit*: dan komen PowerShell, ssh en de SSH-sleutels in de orchestrator, het
+  onderdeel met de meeste rechten. Een aparte container houdt dat gescheiden en is uit te zetten (profiel `fleet`).
+- *Een vast API-token voor de runner*: een geheim dat altijd geldig is en in geen enkel log naar een persoon wijst.
+
+**Gevolg.** Eén installatiepad blijft: de runner roept alleen `Add-NexusNode` aan. De NexusInfra-kant zijn
+`fleet-support:`-commits, op een aparte branch tot Tom beslist.
+
 ### K23 — De agent-geheimen uit de `.env` van NexusInfra lezen (#218, Tom, 2026-12-05)
 
 **Vraag.** Elke node-agent heeft drie waarden nodig (`RABBITMQ_USER`, `RABBITMQ_PASS`, `INTERNAL_API_TOKEN`). Die

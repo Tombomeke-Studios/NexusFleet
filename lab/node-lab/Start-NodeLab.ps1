@@ -14,6 +14,12 @@ A lab on this machine that needs nothing but Docker (see docker-compose.yml for 
      link, docs/agent-link.md).
 Every secret here is a lab-only value, created by this script and kept in the git-ignored .keys folder.
 
+With -WithRunner the lab also runs what the panel's "New node" button needs (K22, docs/panel-integration.md):
+NexusFleet's runner, built from this repository, with FLEET_RUNNER_URL on the orchestrator, and node4, a fresh host
+whose user "fresh" logs in with a password and may use sudo only with it (K24). Test-NexusPanelInstall.ps1 presses
+the button through the API. The panel routes exist only in a NexusInfra with the fleet install (feature/fleet-add-node
+for now): use -BuildFrom with such a checkout.
+
 .PARAMETER Remove
 Stops the lab and deletes its containers and volumes (the .keys folder stays; delete it by hand for new secrets).
 
@@ -21,6 +27,10 @@ Stops the lab and deletes its containers and volumes (the .keys folder stays; de
 The NexusInfra image tag, for the control plane and the agents alike. Default: 0.4.1-community, the published
 images of NexusInfra v0.4.1 (the first release with the agent link) on ghcr.io, so any machine and CI can pull them.
 0.4.0-community is the nexusfleet-baseline release, without the agent link.
+
+.PARAMETER WithRunner
+Also start NexusFleet's runner and the fresh host node4 (compose profile "fleet"), and point the orchestrator at the
+runner. Without it, FLEET_RUNNER_URL is empty and the panel only registers node records, as before.
 
 .PARAMETER BuildFrom
 A NexusInfra checkout to build the images from, under the tag -Version, instead of pulling published ones: for a
@@ -36,6 +46,12 @@ the lab config points Agent.Image there.
 
 .EXAMPLE
 ./lab/node-lab/Start-NodeLab.ps1 -Version agentlink-community -BuildFrom ../NexusInfra
+
+.EXAMPLE
+./lab/node-lab/Start-NodeLab.ps1 -Version fleet-community -BuildFrom ../NexusInfra -WithRunner
+
+The lab with the panel's New node button working through NexusFleet's runner; then
+./lab/node-lab/Test-NexusPanelInstall.ps1 installs node4 through it.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -45,7 +61,9 @@ param(
     [string]$Version = '0.4.1-community',
 
     [ValidateScript({ Test-Path -Path (Join-Path -Path $_ -ChildPath 'services/node-agent/Dockerfile') })]
-    [string]$BuildFrom
+    [string]$BuildFrom,
+
+    [switch]$WithRunner
 )
 $imageRoot = 'ghcr.io/tombomeke-studios/nexusinfra'
 
@@ -55,8 +73,8 @@ $compose = @('compose', '--project-directory', $PSScriptRoot, '--env-file', $env
 
 if ($Remove) {
     if ($PSCmdlet.ShouldProcess('nexusfleet-node-lab', 'Remove the lab containers and volumes')) {
-        # With the profile, so an orchestrator-migrate container is removed too.
-        docker @compose --profile migrate down --volumes --remove-orphans
+        # With the profiles, so an orchestrator-migrate container and the runner and node4 are removed too.
+        docker @compose --profile migrate --profile fleet down --volumes --remove-orphans
     }
     return
 }
@@ -83,12 +101,21 @@ if (-not (Test-Path -Path $envFile)) {
         "JWT_SECRET=$(& $random)"
         "INTERNAL_API_TOKEN=$(& $random)"
         "ADMIN_PASSWORD=$(& $random)"
+        "FRESH_PASSWORD=$(& $random)"
         "LAB_PUBKEY=$((Get-Content -Path "$keyPath.pub" -Raw).Trim())"
     )
     Set-Content -Path $envFile -Value $lines
 }
-# The version follows -Version on every start; the secrets stay.
-$lines = @(Get-Content -Path $envFile | Where-Object { $_ -notlike 'NEXUSINFRA_VERSION=*' }) + "NEXUSINFRA_VERSION=$Version"
+# The version, the runner and the agent image follow this start's parameters; the secrets stay. A lab made before
+# -WithRunner existed gets the fresh host's password now.
+# The agent image as the hosts pull it: published on ghcr.io, or built here and pushed into the lab registry (below).
+$agentImage = if ($BuildFrom) { "172.29.50.30:5000/nexusinfra/node-agent:$Version" } else { "$imageRoot/node-agent:$Version" }
+$runnerUrl = if ($WithRunner) { 'http://172.29.50.40:9500' } else { '' }
+$kept = @(Get-Content -Path $envFile | Where-Object { $_ -notmatch '^(NEXUSINFRA_VERSION|FLEET_RUNNER_URL|LAB_AGENT_IMAGE)=' })
+if (-not ($kept | Where-Object { $_ -like 'FRESH_PASSWORD=*' })) {
+    $kept += "FRESH_PASSWORD=$([Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(24)).ToLower())"
+}
+$lines = $kept + "NEXUSINFRA_VERSION=$Version" + "FLEET_RUNNER_URL=$runnerUrl" + "LAB_AGENT_IMAGE=$agentImage"
 Set-Content -Path $envFile -Value $lines
 $settings = @{}
 foreach ($line in Get-Content -Path $envFile) {
@@ -126,18 +153,24 @@ else {
 }
 docker image inspect $migrateImage 2>$null | Out-Null
 $migrateProfile = if ($LASTEXITCODE -eq 0) { @('--profile', 'migrate') } else { @() }
+$fleetProfile = if ($WithRunner) { @('--profile', 'fleet') } else { @() }
 
-docker @compose @migrateProfile up --detach --build
+docker @compose @migrateProfile @fleetProfile up --detach --build
 if ($LASTEXITCODE -ne 0) { throw 'docker compose up failed' }
 
-# The agent image as the hosts pull it: published on ghcr.io, or built here and pushed into the lab registry.
-$agentImage = "$imageRoot/node-agent:$Version"
+# The fresh host's password, set in the running node4 over stdin (bytes, so Windows adds no CR): never in the image,
+# a build log or a command line.
+if ($WithRunner) {
+    [System.Text.Encoding]::UTF8.GetBytes("fresh:$($settings.FRESH_PASSWORD)`n") | docker @compose @fleetProfile exec -T node4 chpasswd
+    if ($LASTEXITCODE -ne 0) { throw 'Could not set the password of the user fresh on node4' }
+}
+
+# A built agent image goes into the lab registry, where the hosts pull it ($agentImage, above).
 if ($BuildFrom) {
     $pushed = "127.0.0.1:29500/nexusinfra/node-agent:$Version"
-    docker tag $agentImage $pushed
+    docker tag "$imageRoot/node-agent:$Version" $pushed
     docker push --quiet $pushed
     if ($LASTEXITCODE -ne 0) { throw 'docker push of the agent image into the lab registry failed' }
-    $agentImage = "172.29.50.30:5000/nexusinfra/node-agent:$Version"
 }
 
 # 3. Wait for the panel, then sign in and create the API token for NexusFleet.
@@ -225,6 +258,7 @@ $outbound | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path -Path $keyFol
 
 [pscustomobject]@{
     Panel     = $baseUrl
+    Runner    = if ($WithRunner) { "$runnerUrl (fresh host node4: 172.29.50.24, user fresh)" } else { 'not started (-WithRunner)' }
     Hosts     = 'node-lab1 (127.0.0.1:2231), node-lab2 (127.0.0.1:2232), node-lab3 (127.0.0.1:2233, outbound)'
     Config    = 'lab/node-lab/.keys/nexusinfra.lab.psd1'
     Inventory = 'lab/node-lab/.keys/inventory.lab.json, lab/node-lab/.keys/inventory.outbound.json'

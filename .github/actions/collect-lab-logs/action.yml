@@ -23,11 +23,15 @@ runs:
         }
         $keys = './lab/node-lab/.keys'
         if (Test-Path -Path "$keys/id_ed25519") {
-            foreach ($port in 2231, 2232, 2233) {
+            # 2234: node4, only in a lab started with -WithRunner (the panel test); otherwise ssh just fails here.
+            foreach ($port in 2231, 2232, 2233, 2234) {
                 ssh -i "$keys/id_ed25519" -o "UserKnownHostsFile=$keys/known_hosts" -o BatchMode=yes `
                     -o StrictHostKeyChecking=accept-new -p $port fleet@127.0.0.1 'sudo -n docker logs nexusinfra-node-agent' *> "./TestResults/lab-logs/agent-on-$port.log"
             }
         }
+        # The runner's own NexusFleet logs live in its volume (only in a lab with -WithRunner).
+        $runner = docker ps -a --filter 'name=nexusfleet-runner' --format '{{.Names}}' | Select-Object -First 1
+        if ($runner) { docker cp "${runner}:/data/nexusfleet/logs" ./TestResults/runner-logs *> $null }
         if (Test-Path -Path ./logs) { Copy-Item -Path ./logs -Destination ./TestResults/nexusfleet-logs -Recurse -Force }
         # Since K19 the run logs go to logs/ in the user folder (ubuntu: ~/.config/nexusfleet); ./logs for older runs.
         $userLogs = Join-Path -Path $HOME -ChildPath '.config/nexusfleet/logs'

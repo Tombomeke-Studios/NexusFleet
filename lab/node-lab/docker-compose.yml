@@ -12,6 +12,10 @@
 #   172.29.50.23 node3          ssh on 127.0.0.1:2233; the outbound host (reach "outbound", docs/agent-link.md): its
 #                               agent publishes no port, so the orchestrator cannot call it and must use the agent
 #                               link it opens to the gateway (ws://172.29.50.12:9400/agent-link)
+# Only with the profile "fleet" (Start-NodeLab.ps1 -WithRunner, the panel's New node button, K22/K24):
+#   172.29.50.24 node4          ssh on 127.0.0.1:2234; a fresh host: user "fresh" with a password, sudo with a password
+#   172.29.50.40 nexusfleet-runner  NexusFleet's runner, built from this repository; the orchestrator calls it
+#                               (FLEET_RUNNER_URL), nothing publishes its port
 # Only the gateway (127.0.0.1:29400), the registry (127.0.0.1:29500) and the three ssh ports are published, and only on this machine.
 name: nexusfleet-node-lab
 
@@ -54,6 +58,8 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       CONTROL_ROOM_URL: http://172.29.50.13:9000
       NODE_AGENT_URL: http://172.29.50.21:9100
+      # Empty unless Start-NodeLab.ps1 -WithRunner: then the New node button installs through the runner below.
+      FLEET_RUNNER_URL: ${FLEET_RUNNER_URL:-}
     # The database in a volume, so the migrations above and the orchestrator see the same file.
     volumes: ['orchestrator-data:/data']
     depends_on:
@@ -102,11 +108,37 @@ services:
     ports: ['127.0.0.1:2233:22']
     networks: { lab: { ipv4_address: 172.29.50.23 } }
 
+  node4:
+    <<: *node
+    hostname: node4
+    profiles: [fleet]
+    volumes: ['node4-docker:/var/lib/docker']
+    ports: ['127.0.0.1:2234:22']
+    networks: { lab: { ipv4_address: 172.29.50.24 } }
+
+  # NexusFleet's runner (runner/Dockerfile of this repository), as NexusInfra's compose file runs it in its own
+  # profile "fleet". Same values as the orchestrator; the agent image as the hosts pull it in this lab.
+  nexusfleet-runner:
+    build: { context: ../.., dockerfile: runner/Dockerfile }
+    image: nexusfleet-node-lab-runner:latest
+    profiles: [fleet]
+    environment:
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN}
+      NEXUSFLEET_PANEL_URL: http://172.29.50.11:9200
+      NEXUSFLEET_BROKER_HOST: 172.29.50.10
+      BROKER_PORT: '5672'
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASS: ${RABBITMQ_PASS}
+      NEXUSFLEET_AGENT_IMAGE: ${LAB_AGENT_IMAGE:-}
+    depends_on: [orchestrator]
+    networks: { lab: { ipv4_address: 172.29.50.40 } }
+
 volumes:
   orchestrator-data:
   node1-docker:
   node2-docker:
   node3-docker:
+  node4-docker:
 
 networks:
   lab:
