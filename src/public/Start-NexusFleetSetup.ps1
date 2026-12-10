@@ -25,8 +25,9 @@ function Start-NexusFleetSetup {
                         Import-NexusInventory | Get-NexusFleetStatus works without the wizard.
 
     Secrets (the API token, the agent's secrets) are typed hidden and never shown or logged. They are only stored
-    when this computer can already store secrets (SecretManagement with a vault, see docs/security.md) and you say
-    yes; otherwise they are used for this run only. The wizard never installs a module or creates a vault.
+    when this computer can store secrets (on Windows always, in a file only your Windows account can decrypt; on
+    Linux and macOS with a SecretManagement vault, see docs/security.md) and you say yes; otherwise they are used for
+    this run only. The wizard never installs a module or creates a vault.
 
     This is the interactive path: every question goes through Read-NexusAnswer and needs a person at the keyboard.
     For scripts, use the other cmdlets with parameters (Connect-NexusInfra -Token, Add-NexusNode or
@@ -110,8 +111,8 @@ function Start-NexusFleetSetup {
         }
         $canStore = Test-NexusSecretStorage
         if (-not $canStore) {
-            Write-NexusSetupMessage -Message ('  Note: secrets cannot be stored on this computer yet (no SecretManagement vault), so they are used ' +
-                'for this run only and asked again next time. See docs/security.md to set up a vault.')
+            Write-NexusSetupMessage -Message ('  Note: secrets cannot be stored on this computer yet (on Linux and macOS that needs a SecretManagement ' +
+                'vault), so they are used for this run only and asked again next time. See docs/security.md to set up a vault.')
         }
 
         # 2. The panel: address and token, checked at once by Connect-NexusInfra.

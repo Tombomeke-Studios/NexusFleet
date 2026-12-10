@@ -20,8 +20,8 @@ function Connect-NexusInfra {
     without it fails on the first change with a clear NexusApi.Forbidden error.
 
     Without -Token, the token stored earlier is used. When none is stored, it asks for the token itself, hidden, and
-    stores it after a successful connection when it can (by default with SecretManagement); otherwise the next
-    session asks again. It never shows the token: not on the screen, not in the output, not in the run's log.
+    stores it after a successful connection when it can (K20: on Windows in a file only your Windows account can
+    decrypt, on Linux and macOS with SecretManagement); otherwise the next session asks again. It never shows the token: not on the screen, not in the output, not in the run's log.
 
     -BaseUrl is remembered in config.psd1 of your NexusFleet user folder (K19) after a successful connection, so the
     next session connects to the same panel without it. A local config file still wins; you are warned when it does.

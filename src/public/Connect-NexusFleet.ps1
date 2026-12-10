@@ -18,9 +18,10 @@ function Connect-NexusFleet {
     config's connector. A different one stops with NexusFleet.PlatformMismatch: set Platform in
     config/nexusinfra.local.psd1 first.
 
-    Without -Token, the token stored earlier is used (where Secrets.Store says; by default SecretManagement). When
-    none is stored, Connect-NexusFleet asks for it itself, hidden, and tries to store it after a successful
-    connection, so the next session needs no token. When it cannot be stored (no SecretManagement or no vault), the
+    Without -Token, the token stored earlier is used (where Secrets.Store says, K20; by default on Windows a file in
+    your user folder that only your Windows account can decrypt, on Linux and macOS SecretManagement). When none is
+    stored, Connect-NexusFleet asks for it itself, hidden, and tries to store it after a successful connection, so the
+    next session needs no token. When it cannot be stored (on Linux or macOS without SecretManagement or a vault), the
     connection still works and the next session asks again. The connection (platform, address, token as a
     SecureString, account and API settings) is kept for the rest of this PowerShell session. The token is never shown:
     not on the screen, not in the output, not in the run's log. With -Token it never asks anything.
