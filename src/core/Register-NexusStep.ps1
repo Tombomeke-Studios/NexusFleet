@@ -5,7 +5,7 @@ $script:NexusStepRegistry = @{}
 function Register-NexusStep {
     <#
     .SYNOPSIS
-    Registers one installation step: its name, its place in the order, and its Test / Apply / Rollback.
+    Registers one installation step: its name, its place in the order, and its Test / Apply / Rollback / Complete.
 
     .DESCRIPTION
     The step contract. Each step answers three questions about one host, each a script block that gets
@@ -13,6 +13,8 @@ function Register-NexusStep {
       Test     is the host already in the desired state for this step?  Must return $true or $false.
       Apply    bring the host into that state.
       Rollback undo what Apply did. Must be safe to run when Apply only half succeeded.
+      Complete (optional) tidy up once every step of the host succeeded, e.g. remove the backup Apply kept for a
+               Rollback. Runs only for a step this run applied; a failure is logged and changes nothing else.
     Adding a step is adding a file in src/steps/ that calls this function; nothing else changes.
 
     A step that only one platform needs (registering the node, its agent) lives in that platform's connector folder,
@@ -38,6 +40,10 @@ function Register-NexusStep {
 
     .PARAMETER Rollback
     Undoes the change. Default: nothing to undo.
+
+    .PARAMETER Complete
+    Tidies up after the whole installation of a host succeeded, e.g. removes what Apply kept so that Rollback could
+    put it back. Default: nothing to tidy.
 
     .PARAMETER Connector
     The platform this step belongs to (see Register-NexusConnector). Default: none, a step every platform uses.
@@ -66,6 +72,8 @@ function Register-NexusStep {
 
         [scriptblock]$Rollback = { },
 
+        [scriptblock]$Complete = { },
+
         [ValidatePattern('^([A-Za-z][A-Za-z0-9]*)?$')]
         [string]$Connector = ''
     )
@@ -91,6 +99,7 @@ function Register-NexusStep {
         Test        = $Test
         Apply       = $Apply
         Rollback    = $Rollback
+        Complete    = $Complete
         Connector   = $Connector
     }
 }
