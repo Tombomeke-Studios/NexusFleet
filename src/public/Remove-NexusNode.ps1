@@ -59,7 +59,7 @@ function Remove-NexusNode {
 
     .NOTES
     Needs Connect-NexusInfra first (error NexusFleet.NotConnected otherwise), with a token that has the scopes write
-    and admin. Logs: logs/<RunId>/<host>.log per host and run.log for the run.
+    and admin. Logs: logs/<RunId>/<host>.log per host and run.log for the run, in your NexusFleet user folder.
 
     .LINK
     https://github.com/Tombomeke-Studios/NexusFleet/blob/dev/docs/user-guide.md#remove-nexusnode

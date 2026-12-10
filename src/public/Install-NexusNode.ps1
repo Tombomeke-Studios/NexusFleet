@@ -99,7 +99,8 @@ function Install-NexusNode {
     Error ids: NexusFleet.BrokerUrlInvalid (also a broker on localhost), NexusFleet.AgentLinkLoopback (an outbound
     host, and an agent link URL on localhost), NexusFleet.TokenNotStored (no secret stored and no .env set),
     NexusFleet.EnvFileUnreadable, NexusFleet.EnvFileIncomplete, NexusFleet.NotConnected.
-    Logs: logs/<RunId>/<host>.log per host and run.log for the run, in your NexusFleet user folder.
+    Logs: logs/<RunId>/<host>.log per host and run.log for the run, in your NexusFleet user folder. Called by
+    Add-NexusNode, Update-NexusNode or Sync-NexusFleet, it writes into the run of that command.
 
     .LINK
     https://github.com/Tombomeke-Studios/NexusFleet/blob/dev/docs/user-guide.md#install-nexusnode

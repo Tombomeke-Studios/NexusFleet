@@ -75,7 +75,7 @@ function Update-NexusNode {
     and admin. To upgrade to a new agent version, set Agent.Image in your config first; with the same image name
     (e.g. :community) the newest image under that name is pulled. Only for the NexusInfra platform (error
     NexusFleet.MaintenanceUnsupported for another one).
-    Logs: logs/<RunId>/ for the run, and a run folder per node for its Install-NexusNode.
+    Logs: logs/<RunId>/ in the user folder, one run folder for every node, its Install-NexusNode included.
 
     .LINK
     https://github.com/Tombomeke-Studios/NexusFleet/blob/dev/docs/user-guide.md#update-nexusnode
@@ -128,46 +128,53 @@ function Update-NexusNode {
 
         $run = Initialize-NexusRunContext -LogRoot $config.Log.Directory -KeepRuns $config.Log.KeepRuns -Secret ([System.Net.NetworkCredential]::new('', $session.Token).Password)
         Write-NexusLog -Context $run -Message "Rolling maintenance of $($hosts.Count) node(s), one at a time, servers: $Servers"
-
-        # Asked here, per node: every node is done in this runspace, one after the other.
-        $install = @{}
-        if ($RabbitMqUrl) { $install.RabbitMqUrl = $RabbitMqUrl }
-        if ($InternalApiToken) { $install.InternalApiToken = $InternalApiToken }
-        $failedNode = $null
-        foreach ($hostInfo in $hosts) {
-            if ($failedNode) {
-                [pscustomobject]@{
-                    PSTypeName = 'NexusFleet.MaintenanceResult'
-                    Host       = $hostInfo.Name
-                    Success    = $false
-                    Outcome    = 'NotRun'
-                    Step       = $null
-                    Detail     = $null
-                    Error      = "not run: $failedNode failed first, and rolling maintenance stops at the first failure"
-                    Servers    = @()
-                    Install    = $null
+        # One run for the whole command (#245): Install-NexusNode, called below, logs into this run too.
+        $callerRun = $script:NexusActiveRun
+        $script:NexusActiveRun = $run
+        try {
+            # Asked here, per node: every node is done in this runspace, one after the other.
+            $install = @{}
+            if ($RabbitMqUrl) { $install.RabbitMqUrl = $RabbitMqUrl }
+            if ($InternalApiToken) { $install.InternalApiToken = $InternalApiToken }
+            $failedNode = $null
+            foreach ($hostInfo in $hosts) {
+                if ($failedNode) {
+                    [pscustomobject]@{
+                        PSTypeName = 'NexusFleet.MaintenanceResult'
+                        Host       = $hostInfo.Name
+                        Success    = $false
+                        Outcome    = 'NotRun'
+                        Step       = $null
+                        Detail     = $null
+                        Error      = "not run: $failedNode failed first, and rolling maintenance stops at the first failure"
+                        Servers    = @()
+                        Install    = $null
+                    }
+                    continue
                 }
-                continue
+
+                $planOnly = -not $PSCmdlet.ShouldProcess($hostInfo.Name, "Rolling maintenance: drain, upgrade the agent to $($config.Agent.Image), verify, undrain (servers: $Servers)")
+                $maintenance = @{
+                    HostInfo         = $hostInfo
+                    Config           = $config
+                    Session          = $session
+                    Servers          = $Servers
+                    InstallParameter = $install
+                    PlanOnly         = $planOnly
+                    RunContext       = $run
+                }
+                $result = Invoke-NexusHostMaintenance @maintenance
+                if (-not $result.Success) {
+                    $failedNode = $hostInfo.Name
+                }
+                $result
             }
 
-            $planOnly = -not $PSCmdlet.ShouldProcess($hostInfo.Name, "Rolling maintenance: drain, upgrade the agent to $($config.Agent.Image), verify, undrain (servers: $Servers)")
-            $maintenance = @{
-                HostInfo         = $hostInfo
-                Config           = $config
-                Session          = $session
-                Servers          = $Servers
-                InstallParameter = $install
-                PlanOnly         = $planOnly
-                RunContext       = $run
-            }
-            $result = Invoke-NexusHostMaintenance @maintenance
-            if (-not $result.Success) {
-                $failedNode = $hostInfo.Name
-            }
-            $result
+            $summary = if ($failedNode) { "stopped at $failedNode" } else { 'done' }
+            Write-NexusLog -Context $run -Message "Rolling maintenance $summary"
         }
-
-        $summary = if ($failedNode) { "stopped at $failedNode" } else { 'done' }
-        Write-NexusLog -Context $run -Message "Rolling maintenance $summary"
+        finally {
+            $script:NexusActiveRun = $callerRun
+        }
     }
 }

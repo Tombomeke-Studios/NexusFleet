@@ -60,6 +60,7 @@ function Test-NexusHost {
     Needs the OpenSSH client (ssh) and a key the hosts accept; ssh never asks for a password (BatchMode). Does not
     need Connect-NexusInfra: it only talks to the hosts. A new host key is accepted and remembered once; a changed
     host key is refused (StrictHostKeyChecking=accept-new).
+    Logs: logs/<RunId>/<host>.log per host (every check) and run.log for the run, in your NexusFleet user folder.
 
     .LINK
     https://github.com/Tombomeke-Studios/NexusFleet/blob/dev/docs/user-guide.md#test-nexushost

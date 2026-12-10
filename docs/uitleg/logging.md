@@ -20,6 +20,7 @@ gebeurde, zonder dat er een geheim in een bestand belandt.
 | `src/utils/Add-NexusLogSecret.ps1` | Voegt een geheim toe dat pas tijdens de run ontstaat (een link-token), met een slot |
 | `tests/utils/Add-NexusLogSecret.Tests.ps1` | 3 tests, waaronder 40 runspaces tegelijk |
 | `tests/utils/Initialize-NexusRunContext.Tests.ps1` | 5 tests |
+| `tests/public/RunLog.Tests.ps1` | Eén map per commando: Add, Sync, Update, Get-NexusServer, Export en de setup, zonder mock van de run |
 | `tests/utils/Write-NexusLog.Tests.ps1` | 11 tests, waaronder redactie en een test vanuit `-Parallel` |
 
 Beide functies zijn **intern**: ze staan niet in `FunctionsToExport`. De gebruiker roept ze nooit zelf aan; de
@@ -36,7 +37,7 @@ $run = Initialize-NexusRunContext -LogRoot $config.Log.Directory -KeepRuns $conf
 
 De functie:
 
-1. kiest de logmap: `Log.Directory`, of `logs/` in de huidige map als die instelling leeg is (`''`);
+1. kiest de logmap: `Log.Directory`, of `logs/` in je NexusFleet-gebruikersmap als die instelling leeg is (`''`, K19);
 2. maakt een RunId zoals `20261102T153012Z-a1b2c3` (tijd in UTC, plus zes willekeurige tekens) en de map
    `<logmap>/<RunId>/`;
 3. ruimt oude runs op: alleen mappen met een naam die op een RunId lijkt, worden bekeken. Gesorteerd op naam (de naam
@@ -54,6 +55,38 @@ De functie:
 ```
 
 `Install-NexusNode` geeft ook het wachtwoord uit de broker-URL mee als apart geheim (`Get-NexusUrlPassword`).
+
+**Eén commando, één run (#245).** Sommige cmdlets roepen andere aan: `Add-NexusNode`, `Update-NexusNode` en
+`Sync-NexusFleet` roepen `Install-NexusNode` aan, en `Start-NexusFleetSetup` roept ze bijna allemaal aan. Vroeger
+maakte elk van die cmdlets zijn eigen logmap, zodat één commando van de gebruiker over twee of drie mappen verspreid
+stond. Nu zet het buitenste cmdlet zijn run in een modulevariabele zolang het de andere aanroept:
+
+```powershell
+$callerRun = $script:NexusActiveRun
+$script:NexusActiveRun = $run
+try {
+    ... Install-NexusNode ...
+}
+finally {
+    $script:NexusActiveRun = $callerRun
+}
+```
+
+En `Initialize-NexusRunContext` kijkt eerst of er al een actieve run is. Zo ja, dan voegt het alleen de nieuwe
+geheimen toe en geeft het die run terug, in plaats van een tweede map te maken:
+
+```powershell
+$active = Get-Variable -Name 'NexusActiveRun' -Scope Script -ValueOnly -ErrorAction SilentlyContinue
+if ($active) {
+    ... Add-NexusLogSecret -Context $active -Secret $item ...
+    return $active
+}
+```
+
+De `finally` zet de oude waarde terug, ook als er een fout optreedt of je Ctrl+C drukt. Anders zou het volgende
+commando in dezelfde (oude) map schrijven. In de begeleide setup is ook de tekst op het scherm het log:
+`Write-NexusSetupMessage` schrijft elke regel die iets zegt in de actieve run (je antwoorden niet: die gaan niet door
+die functie).
 
 **2. Een gebeurtenis loggen:**
 
@@ -151,6 +184,11 @@ apt-slot, dat op een verse VM vaak door unattended-upgrades vastgehouden wordt. 
   een voortgangsbalk per stap per host, want `Write-Progress` uit parallelle runspaces komt niet betrouwbaar in de
   terminal van de gebruiker; een logbestand werkt overal.
 
+- **Een modulevariabele voor de actieve run, en niet de run als parameter doorgeven.** Een parameter zou een
+  publieke parameter op `Install-NexusNode` worden die een gebruiker nooit moet gebruiken. De modulevariabele leeft
+  alleen in de runspace van het commando zelf; in de parallelle runspaces bestaat ze niet, daar krijgt het werk de
+  run-context al als parameter. `try`/`finally` zorgt dat ze nooit blijft hangen.
+
 ## 5. PowerShell-concepten
 
 - **De `-f`-formatteeroperator** (`{0}`, `{1,-7}`):
@@ -174,7 +212,20 @@ apt-slot, dat op een verse VM vaak door unattended-upgrades vastgehouden wordt. 
 - **`[System.Threading.Monitor]`** (een slot: `Enter` wacht tot niemand anders het heeft, `Exit` in een `finally`
   geeft het altijd terug): https://learn.microsoft.com/dotnet/api/system.threading.monitor
 
+- **`try`/`finally`**: de `finally`-blok loopt altijd, ook na een fout of Ctrl+C. Hier zet het de actieve run terug.
+  [about_Try_Catch_Finally](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_try_catch_finally)
+- **`$script:` in een module**: het script-bereik van een module is één gedeeld bereik voor al haar functies, zodat
+  `Add-NexusNode` en `Initialize-NexusRunContext` dezelfde `$script:NexusActiveRun` zien.
+  [about_Scopes](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_scopes)
+
 ## 6. Zelf proberen
+
+```powershell
+# Eén commando, één map: na Add-NexusNode staat alles (klaarzetten, installatie, opslaan) in de nieuwste map.
+Add-NexusNode -Address 20.31.4.5 -User azureuser -WhatIf
+$last = Get-ChildItem (Join-Path $env:APPDATA 'NexusFleet/logs') -Directory | Sort-Object Name | Select-Object -Last 1
+Get-Content (Join-Path $last.FullName 'run.log')
+```
 
 ```powershell
 # Vanuit de root van de repo. De functies zijn intern, dus we laden de bestanden rechtstreeks.
@@ -228,3 +279,5 @@ $WhatIfPreference = $false
 8. Waarom staat `Monitor.Exit` in een `finally`, en wat gebeurt er met de andere hosts als dat niet zo was en het
    toevoegen een fout gaf?
 9. Waarom schrijft `Invoke-NexusStepSequence` een regel *voor* `Apply`, en waarom niet bij een dry run?
+10. Hoe zorgt `Add-NexusNode` dat `Install-NexusNode` in dezelfde logmap schrijft, en wat zou er misgaan zonder de
+    `finally`?

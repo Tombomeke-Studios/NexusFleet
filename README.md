@@ -61,7 +61,7 @@ flowchart LR
 | **Parallel** | Many hosts at the same time. One failing host never stops the others. |
 | **Dry run** | `-WhatIf` shows the plan per host and changes nothing. |
 | **A result per host** | Objects, not text: filter, sort, group and export them like any PowerShell output. |
-| **Secrets stay secret** | Stored with SecretManagement and sent to a host over stdin, never on a command line. Redacted from every log. |
+| **Secrets stay secret** | Stored encrypted for your account (on Windows with nothing to install, on Linux and macOS with SecretManagement) and sent to a host over stdin, never on a command line. Redacted from every log. |
 | **Readable logs** | One line per event, one file per host, for every run, a dry run included. |
 
 ### The installation, per host

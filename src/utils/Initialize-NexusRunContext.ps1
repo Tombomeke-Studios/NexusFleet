@@ -9,6 +9,11 @@ function Initialize-NexusRunContext {
     (module variables do not exist there). The log folder is created even under -WhatIf, because a dry
     run is logged too.
 
+    One user command is one run, also when a cmdlet calls another (Add-NexusNode, Update-NexusNode, Sync-NexusFleet
+    and Start-NexusFleetSetup call Install-NexusNode and others, #245). The calling cmdlet puts its run in the module
+    variable $script:NexusActiveRun while it calls the others; this function then returns that run, with the new
+    secrets added, instead of starting a second log folder.
+
     .PARAMETER LogRoot
     The folder that holds one subfolder per run (config Log.Directory). Empty or not given: logs/ in the user folder
     (Get-NexusUserFolder, K19). It is created when it does not exist yet.
@@ -39,6 +44,15 @@ function Initialize-NexusRunContext {
         [AllowEmptyString()]
         [string[]]$Secret = @()
     )
+
+    # Called by a cmdlet that another cmdlet called: log into the caller's run.
+    $active = Get-Variable -Name 'NexusActiveRun' -Scope Script -ValueOnly -ErrorAction SilentlyContinue
+    if ($active) {
+        foreach ($item in $Secret | Where-Object { -not [string]::IsNullOrEmpty($_) }) {
+            Add-NexusLogSecret -Context $active -Secret $item
+        }
+        return $active
+    }
 
     # Empty (the default of Log.Directory) means logs/ in the user folder, so the logs do not depend on the folder you
     # run NexusFleet from (K19).

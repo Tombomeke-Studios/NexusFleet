@@ -223,6 +223,13 @@ Describe 'Help of every exported cmdlet' {
             @($links | Where-Object { $_.uri -match '^https://github\.com/Tombomeke-Studios/NexusFleet' }).Count | Should -BeGreaterThan 0 -Because 'one link goes to the online documentation'
             @($links | Where-Object { $_.linkText -match '^about_NexusFleet$|-Nexus' }).Count | Should -BeGreaterThan 0 -Because 'the related cmdlets or about_NexusFleet are linked'
         }
+
+        It 'says in its NOTES where its run is logged, and starts that run (#245)' {
+            ($help.alertSet.alert.Text -join ' ') | Should -Match 'Logs: logs/<RunId>/' -Because 'every cmdlet run is logged, and the help says where'
+            # Connect-NexusInfra is Connect-NexusFleet under its short name: the run is started there.
+            $source = (Get-Command -Name $(if ($name -eq 'Connect-NexusInfra') { 'Connect-NexusFleet' } else { $name })).Definition
+            $source | Should -Match 'Initialize-NexusRunContext' -Because 'a cmdlet that is not logged leaves no trace of what it did'
+        }
     }
 }
 

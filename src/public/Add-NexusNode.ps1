@@ -136,6 +136,9 @@ function Add-NexusNode {
     computer (SSH_ASKPASS_REQUIRE), and a host that allows password logins. Error ids: NexusFleet.HostInvalid
     (an address, user, port or name that is not valid, every problem at once; nothing is touched), and those of
     Install-NexusNode (NexusFleet.NotConnected, NexusFleet.BrokerUrlInvalid, NexusFleet.TokenNotStored).
+    Logs: logs/<RunId>/ in your NexusFleet user folder, one run folder for the whole command: readiness and preparing
+    per machine, the installation by Install-NexusNode (run.log and one log per machine), and what was recorded.
+    Passwords and secrets are redacted.
 
     .LINK
     https://github.com/Tombomeke-Studios/NexusFleet/blob/dev/docs/user-guide.md#add-nexusnode
@@ -274,80 +277,105 @@ function Add-NexusNode {
 
         # Stop before any host is asked or prepared when the install could not run anyway (#224): it needs the connection,
         # and (unless this is a dry run) the agent's secrets. Found once here, they are handed to Install-NexusNode.
-        $null = Get-NexusSession
+        $session = Get-NexusSession
         if (-not $WhatIfPreference) {
             $found = Get-NexusAgentSecret -Config $config -RabbitMqUrl $RabbitMqUrl -InternalApiToken $InternalApiToken
             $RabbitMqUrl = $found.RabbitMqUrl
             $InternalApiToken = $found.InternalApiToken
         }
 
-        # Fresh machines first (K24): one at a time, because a password login cannot run in parallel runspaces.
-        $loginPassword = $Password
-        foreach ($hostInfo in $list.Hosts) {
-            $readiness = Get-NexusHostReadiness -HostInfo $hostInfo -Config $config
-            if ($readiness.KeyFile) {
-                $hostInfo.KeyFile = $readiness.KeyFile
-            }
-            # Unreachable: preparing cannot help; the preflight of Install-NexusNode reports it with a Fix.
-            if ($readiness.State -in 'Ready', 'Unreachable') {
-                continue
-            }
-
-            $missing = if ($readiness.State -eq 'NeedsKey') { 'it does not know the key yet' } else { "sudo asks $($hostInfo.User) for a password" }
-            if ($WhatIfPreference) {
-                Write-Warning "$($hostInfo.Name) is not prepared yet ($missing): Add-NexusNode would first prepare it with the password of $($hostInfo.User)."
-                continue
-            }
-            if (-not $loginPassword) {
-                # The panel's runner, CI or a script: nobody can answer. The preflight then says what is missing.
-                if (-not (Test-NexusInteractive)) {
-                    continue
-                }
-                $answer = Read-NexusAnswer -Prompt "$($hostInfo.Name) is not prepared for NexusFleet yet ($missing). Prepare it now with the password of $($hostInfo.User)" -Choice 'yes', 'no' -Default 'yes'
-                if ($answer -ne 'yes') {
-                    continue
-                }
-                # Asked once: the same password is used for the other machines of this call.
-                $loginPassword = Read-NexusAnswer -Prompt "Password of $($hostInfo.User) on $($hostInfo.Address)" -AsSecureString
-            }
-            if (-not $PSCmdlet.ShouldProcess($hostInfo.Name, "Prepare for NexusFleet: add the key, sudo without a password for $($hostInfo.User)")) {
-                continue
-            }
-
-            $key = if ($hostInfo.KeyFile) { Get-NexusSshKey -KeyFile $hostInfo.KeyFile } else { Get-NexusSshKey }
-            $hostInfo.KeyFile = $key.KeyFile
-            $bootstrap = @{ HostInfo = $hostInfo; Config = $config; Password = $loginPassword; PublicKey = $key.PublicKey }
-            if ($SudoPassword) {
-                $bootstrap.SudoPassword = $SudoPassword
-            }
-            $prepared = Invoke-NexusHostBootstrap @bootstrap
-            if ($prepared.Success) {
-                Write-Verbose "Prepared $($hostInfo.Name): $($prepared.Detail)"
-            }
-            else {
-                Write-Warning "Could not prepare $($hostInfo.Name): $($prepared.Error)"
-            }
+        # One run for the whole command (#245): preparing machines here and the installation by Install-NexusNode write
+        # into one log folder. While Install-NexusNode runs, $script:NexusActiveRun is this run, so it logs there too.
+        # Every secret this command knows is redacted from it, the passwords included.
+        $plain = foreach ($secure in $session.Token, $RabbitMqUrl, $InternalApiToken, $Password, $SudoPassword) {
+            if ($secure) { [System.Net.NetworkCredential]::new('', $secure).Password }
         }
-
-        # Exactly Install-NexusNode, with only the parameters that were given. -WhatIf and -Confirm reach it by themselves
-        # ($WhatIfPreference and $ConfirmPreference are inherited).
-        $install = @{}
         if ($RabbitMqUrl) {
-            $install.RabbitMqUrl = $RabbitMqUrl
+            $plain = @($plain) + @(Get-NexusUrlPassword -Url ([System.Net.NetworkCredential]::new('', $RabbitMqUrl).Password))
         }
-        if ($InternalApiToken) {
-            $install.InternalApiToken = $InternalApiToken
-        }
-        if ($PSBoundParameters.ContainsKey('ThrottleLimit')) {
-            $install.ThrottleLimit = $ThrottleLimit
-        }
-        $results = @($list.Hosts | Install-NexusNode @install)
+        $run = Initialize-NexusRunContext -LogRoot $config.Log.Directory -KeepRuns $config.Log.KeepRuns -Secret $plain
+        Write-NexusLog -Context $run -Message "Add-NexusNode: $(@($list.Hosts).Count) host(s): $(@($list.Hosts).Name -join ', ')"
+        $callerRun = $script:NexusActiveRun
+        $script:NexusActiveRun = $run
+        try {
+            # Fresh machines first (K24): one at a time, because a password login cannot run in parallel runspaces.
+            $loginPassword = $Password
+            foreach ($hostInfo in $list.Hosts) {
+                $readiness = Get-NexusHostReadiness -HostInfo $hostInfo -Config $config
+                if ($readiness.KeyFile) {
+                    $hostInfo.KeyFile = $readiness.KeyFile
+                }
+                Write-NexusLog -Context $run -HostName $hostInfo.Name -Step 'Readiness' -Message "readiness: $($readiness.State)"
+                # Unreachable: preparing cannot help; the preflight of Install-NexusNode reports it with a Fix.
+                if ($readiness.State -in 'Ready', 'Unreachable') {
+                    continue
+                }
 
-        # Record the hosts that are now nodes, so status, drift and removal know them later (K21).
-        $installed = @($results | Where-Object { $_.Success -and -not $_.PlanOnly } | ForEach-Object Host)
-        if ($installed.Count -gt 0 -and $PSCmdlet.ShouldProcess('your NexusFleet inventory (inventory.json in the user folder)', "Record $($installed -join ', ')")) {
-            $inventoryPath = Save-NexusUserInventory -HostInfo @($list.Hosts | Where-Object Name -In $installed)
-            Write-Verbose "Recorded $($installed -join ', ') in $inventoryPath"
+                $missing = if ($readiness.State -eq 'NeedsKey') { 'it does not know the key yet' } else { "sudo asks $($hostInfo.User) for a password" }
+                if ($WhatIfPreference) {
+                    Write-Warning "$($hostInfo.Name) is not prepared yet ($missing): Add-NexusNode would first prepare it with the password of $($hostInfo.User)."
+                    continue
+                }
+                if (-not $loginPassword) {
+                    # The panel's runner, CI or a script: nobody can answer. The preflight then says what is missing.
+                    if (-not (Test-NexusInteractive)) {
+                        Write-NexusLog -Context $run -HostName $hostInfo.Name -Step 'Prepare' -Level Warning -Message 'not prepared: no password given, and nobody can be asked'
+                        continue
+                    }
+                    $answer = Read-NexusAnswer -Prompt "$($hostInfo.Name) is not prepared for NexusFleet yet ($missing). Prepare it now with the password of $($hostInfo.User)" -Choice 'yes', 'no' -Default 'yes'
+                    if ($answer -ne 'yes') {
+                        Write-NexusLog -Context $run -HostName $hostInfo.Name -Step 'Prepare' -Message 'not prepared: the user said no'
+                        continue
+                    }
+                    # Asked once: the same password is used for the other machines of this call. Redacted from now on.
+                    $loginPassword = Read-NexusAnswer -Prompt "Password of $($hostInfo.User) on $($hostInfo.Address)" -AsSecureString
+                    Add-NexusLogSecret -Context $run -Secret ([System.Net.NetworkCredential]::new('', $loginPassword).Password)
+                }
+                if (-not $PSCmdlet.ShouldProcess($hostInfo.Name, "Prepare for NexusFleet: add the key, sudo without a password for $($hostInfo.User)")) {
+                    continue
+                }
+
+                $key = if ($hostInfo.KeyFile) { Get-NexusSshKey -KeyFile $hostInfo.KeyFile } else { Get-NexusSshKey }
+                $hostInfo.KeyFile = $key.KeyFile
+                $bootstrap = @{ HostInfo = $hostInfo; Config = $config; Password = $loginPassword; PublicKey = $key.PublicKey }
+                if ($SudoPassword) {
+                    $bootstrap.SudoPassword = $SudoPassword
+                }
+                $prepared = Invoke-NexusHostBootstrap @bootstrap
+                if ($prepared.Success) {
+                    Write-NexusLog -Context $run -HostName $hostInfo.Name -Step 'Prepare' -Message "prepared: $($prepared.Detail)"
+                    Write-Verbose "Prepared $($hostInfo.Name): $($prepared.Detail)"
+                }
+                else {
+                    Write-NexusLog -Context $run -HostName $hostInfo.Name -Step 'Prepare' -Level Error -Message "could not prepare: $($prepared.Error)"
+                    Write-Warning "Could not prepare $($hostInfo.Name): $($prepared.Error)"
+                }
+            }
+
+            # Exactly Install-NexusNode, with only the parameters that were given. -WhatIf and -Confirm reach it by themselves
+            # ($WhatIfPreference and $ConfirmPreference are inherited).
+            $install = @{}
+            if ($RabbitMqUrl) {
+                $install.RabbitMqUrl = $RabbitMqUrl
+            }
+            if ($InternalApiToken) {
+                $install.InternalApiToken = $InternalApiToken
+            }
+            if ($PSBoundParameters.ContainsKey('ThrottleLimit')) {
+                $install.ThrottleLimit = $ThrottleLimit
+            }
+            $results = @($list.Hosts | Install-NexusNode @install)
+
+            # Record the hosts that are now nodes, so status, drift and removal know them later (K21).
+            $installed = @($results | Where-Object { $_.Success -and -not $_.PlanOnly } | ForEach-Object Host)
+            if ($installed.Count -gt 0 -and $PSCmdlet.ShouldProcess('your NexusFleet inventory (inventory.json in the user folder)', "Record $($installed -join ', ')")) {
+                $inventoryPath = Save-NexusUserInventory -HostInfo @($list.Hosts | Where-Object Name -In $installed)
+                Write-NexusLog -Context $run -Message "Recorded $($installed -join ', ') in $inventoryPath"
+                Write-Verbose "Recorded $($installed -join ', ') in $inventoryPath"
+            }
+        }
+        finally {
+            $script:NexusActiveRun = $callerRun
         }
 
         # One result per host, each on its own (not the array as one object).

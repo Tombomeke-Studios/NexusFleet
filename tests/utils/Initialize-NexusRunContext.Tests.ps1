@@ -1,6 +1,7 @@
 BeforeAll {
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Get-NexusUserFolder.ps1')
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Initialize-NexusRunContext.ps1')
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Add-NexusLogSecret.ps1')
 }
 
 Describe 'Initialize-NexusRunContext' {
@@ -100,5 +101,23 @@ Describe 'Initialize-NexusRunContext' {
         $context = Initialize-NexusRunContext -LogRoot $TestDrive -Secret 'token-1', '', $null
 
         $context.Secrets | Should -Be @('token-1')
+    }
+
+    Context 'a cmdlet called by another cmdlet (#245)' {
+        AfterEach {
+            $script:NexusActiveRun = $null
+        }
+
+        It 'returns the caller''s run, with the new secrets added, and makes no folder of its own' {
+            $root = Join-Path -Path $TestDrive -ChildPath 'nested'
+            $script:NexusActiveRun = Initialize-NexusRunContext -LogRoot $root -Secret 'caller-secret'
+
+            $context = Initialize-NexusRunContext -LogRoot $root -Secret 'callee-secret', ''
+
+            $context.RunId | Should -Be $script:NexusActiveRun.RunId
+            $context.Secrets | Should -Contain 'caller-secret'
+            $context.Secrets | Should -Contain 'callee-secret'
+            @(Get-ChildItem -Path $root -Directory) | Should -HaveCount 1
+        }
     }
 }

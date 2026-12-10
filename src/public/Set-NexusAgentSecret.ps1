@@ -61,6 +61,7 @@ function Set-NexusAgentSecret {
     NexusFleet.SecretFileUnsupported, NexusFleet.SecretManagementMissing and NexusFleet.TokenNotSaved (storing failed).
     The broker host and port come from Broker.Host and Broker.Port in the config: the address the nodes reach the
     broker on. The names of the stored secrets are Agent.SecretNames.
+    Logs: logs/<RunId>/run.log in your NexusFleet user folder, one line with what was stored (never the values).
 
     .LINK
     https://github.com/Tombomeke-Studios/NexusFleet/blob/dev/docs/user-guide.md#set-nexusagentsecret

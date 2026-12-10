@@ -48,7 +48,8 @@ function Get-NexusServer {
     Id, Name, Status, Node (the id of the node, empty when the server has none yet) and Type.
 
     .NOTES
-    Needs Connect-NexusInfra first (error NexusFleet.NotConnected otherwise).
+    Needs Connect-NexusInfra first (error NexusFleet.NotConnected otherwise). Logs: logs/<RunId>/run.log in your
+    NexusFleet user folder, one line with how many servers were listed.
     The servers come from the platform's connector (docs/connectors.md); a platform without servers stops with
     NexusFleet.OperationNotSupported.
 
@@ -80,5 +81,22 @@ function Get-NexusServer {
     # The platform reads its servers (NexusInfra: GET /deployments, page after page). A platform without servers
     # stops with NexusFleet.OperationNotSupported.
     $filter = @{ Session = $session; Node = $Node; Status = $Status; Name = $Name }
-    Invoke-NexusPlatformOperation -Name 'GetServers' -Config $config -Context $filter
+    $run = Initialize-NexusRunContext -LogRoot $config.Log.Directory -KeepRuns $config.Log.KeepRuns -Secret ([System.Net.NetworkCredential]::new('', $session.Token).Password)
+    $asked = @(
+        if ($Node) { "node $($Node -join ', ')" }
+        if ($Status) { "status $($Status -join ', ')" }
+        if ($Name) { "name like '$Name'" }
+    )
+    try {
+        $servers = @(Invoke-NexusPlatformOperation -Name 'GetServers' -Config $config -Context $filter)
+    }
+    catch {
+        $caught = $_
+        Write-NexusLog -Context $run -Level Error -Message "Listing servers failed: $($caught.Exception.Message)"
+        $PSCmdlet.ThrowTerminatingError($caught)
+    }
+    Write-NexusLog -Context $run -Message "Listed $($servers.Count) server(s)$(if ($asked) { " ($($asked -join '; '))" })"
+    foreach ($server in $servers) {
+        $server
+    }
 }
