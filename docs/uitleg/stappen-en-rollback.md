@@ -114,7 +114,18 @@ link-token (op de host gelezen), want een nieuw token zou de link van de oude ag
   als, punt 2). Elke stap kijkt eerst of hij nodig is; bij de tweede run zegt elke Test `$true` en gebeurt er
   niets. Dat is getest: alle stappen AlreadyDone, geen enkele Apply.
 - **Alleen terugdraaien wat deze run deed.** Als Docker al op de server stond voordat NexusFleet kwam, mag een
-  mislukte agent-stap Docker niet verwijderen: andere software kan het gebruiken.
+  mislukte agent-stap Docker niet verwijderen: andere software kan het gebruiken. Dat geldt ook binnen één stap
+  (#249): staat Docker er wel maar antwoordt de daemon niet (gestopt, of Docker CE uit Docker's eigen repository),
+  dan wordt de stap Docker toch uitgevoerd. `Apply` kijkt daarom eerst of het commando `docker` bestaat en onthoudt
+  dat in `$Context.State.DockerInstalledByRun`. Bestaat het al, dan wordt alleen de daemon gestart (geen `apt-get
+  install`, dat zou Docker CE vervangen), en de `Rollback` laat Docker dan staan:
+
+  ```powershell
+  if (-not $Context.State.DockerInstalledByRun) {
+      ... 'Docker was installed before this run: it is left as it is' ...
+      return
+  }
+  ```
 - **Achteruit terugdraaien.** De agent-container hangt af van Docker. Eerst de container weg, dan Docker; andersom
   kan niet.
 - **Hernoemen in plaats van naast elkaar laten draaien.** Twee agents voor één node kunnen niet allebei poort 9100
@@ -195,3 +206,5 @@ Register-NexusStep -Name 'Firewall' -Order 20 -Test { $true } -Apply { }    # Or
 5. Wat moet je doen om een nieuwe installatiestap toe te voegen, en welke bestanden raak je daarvoor níet aan?
 6. Waarom verwijdert `AgentContainer` de oude agent niet meteen, en wanneer verdwijnt `nexusinfra-node-agent-previous`?
 7. Waarom maakt NexusFleet geen nieuw link-token voor een outbound-agent waarvan de link werkt?
+8. De stap Docker werd uitgevoerd op een host waar Docker CE stond met een gestopte daemon. Wat doet `Apply` daar,
+   en wat doet de `Rollback` als een latere stap faalt?
