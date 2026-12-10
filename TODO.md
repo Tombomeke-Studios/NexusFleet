@@ -78,6 +78,7 @@ Tom, 2026-12-10: rollbacks, help pages and logging must be perfect. Found in an 
 - [x] Restore the previous agent when an installation is rolled back (#243)
 - [x] Restore the node record's labels when an installation is rolled back (#244)
 - [x] Give every cmdlet run one log, also when one cmdlet calls another (#245)
+- [x] Never replace or remove Docker that was on the host before (#249)
 
 ## Phase 4f — Usability after the first lab-VM demo
 

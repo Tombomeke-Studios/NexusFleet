@@ -246,7 +246,7 @@ for what the run itself changed, and it restores what was there before (#243, #2
 
 | Step | `Apply` keeps | `Rollback` | `Complete` |
 |---|---|---|---|
-| `Docker` | — | removes Docker only when this run installed it | — |
+| `Docker` | — | removes the package only when this run installed it (a Docker that was there but stopped is only started, and stays, #249) | — |
 | `RegisterNode` | the record as it was (`State.PreviousRecord`) | deletes a record this run created; gives a record it changed its old name, location, connection and agentUrl back | — |
 | `AgentContainer` | the running agent, stopped, as `<name>-previous`, and its env file as `.previous` | removes the new container; renames the old one back, puts its env file back and starts it; without one, removes the new env file | removes `<name>-previous` and `.previous` |
 | `VerifyHealthy`, `AgentReachable` | — | nothing (they change nothing) | — |
