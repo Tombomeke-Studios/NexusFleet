@@ -92,9 +92,6 @@ function Invoke-FakeHostCommand {
         '^sudo -n true$' {
             return Get-FakeCommandResult -HostName $HostName -ExitCode $(if ($state.Readiness -eq 'NeedsSudo') { 1 } else { 0 })
         }
-        'command -v docker' {
-            return Get-FakeCommandResult -HostName $HostName -ExitCode $(if ($state.Docker) { 0 } else { 1 })
-        }
         'apt-get .*install' {
             $Fake.Changes.Add("$HostName install docker")
             if (& $fail 'Docker') { return Get-FakeCommandResult -HostName $HostName -ExitCode 100 -StdErr 'E: Unable to locate package docker.io' }
@@ -105,6 +102,10 @@ function Invoke-FakeHostCommand {
             $Fake.Changes.Add("$HostName remove docker")
             $state.Docker = $false
             return Get-FakeCommandResult -HostName $HostName
+        }
+        # After the install script above, which also contains this test: the step's checks.
+        'command -v docker' {
+            return Get-FakeCommandResult -HostName $HostName -ExitCode $(if ($state.Docker) { 0 } else { 1 })
         }
         'docker run' {
             # An agent that runs now is stopped and kept as <name>-previous before the new one starts (#243).

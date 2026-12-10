@@ -45,6 +45,30 @@ Describe 'Step Docker' {
     }
 
     Context 'Apply' {
+        It 'remembers that this run installs Docker when the host has no docker command' {
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -ParameterFilter { $Command -eq 'command -v docker >/dev/null 2>&1' } -MockWith { Get-TestCommandResult -ExitCode 1 }
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-TestCommandResult -ExitCode 0 }
+
+            & $step.Apply $context
+
+            $context.State.DockerInstalledByRun | Should -BeTrue
+        }
+
+        It 'only starts Docker that is installed but stopped (Docker CE too), and remembers it was there before (#249)' {
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-TestCommandResult -ExitCode 0 }
+            $context.RunContext = & $module { param($Root) Initialize-NexusRunContext -LogRoot $Root } $TestDrive
+
+            & $step.Apply $context
+
+            $context.State.DockerInstalledByRun | Should -BeFalse
+            # The install script itself guards apt: it runs only without a docker command on the host.
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -ParameterFilter {
+                $Command -match '(?s)if ! command -v docker >/dev/null 2>&1; then\s+sudo -n env DEBIAN_FRONTEND=noninteractive apt-get.*install -y -q .*\nfi\n'
+            }
+            $log = (Get-Content -Path (Join-Path -Path $context.RunContext.LogDirectory -ChildPath 'node-web01.log')) -join "`n"
+            $log | Should -Match 'step=Docker Docker is installed but its daemon does not answer: starting it, nothing is installed'
+        }
+
         It 'installs the configured package without questions, waits for the apt lock, and starts the daemon' {
             Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-TestCommandResult -ExitCode 0 }
 
@@ -57,6 +81,7 @@ Describe 'Step Docker' {
         }
 
         It 'logs before apt runs that it may wait for the apt lock' {
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -ParameterFilter { $Command -eq 'command -v docker >/dev/null 2>&1' } -MockWith { Get-TestCommandResult -ExitCode 1 }
             Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-TestCommandResult -ExitCode 0 }
             $context.RunContext = & $module { param($Root) Initialize-NexusRunContext -LogRoot $Root } $TestDrive
 
@@ -84,12 +109,25 @@ Describe 'Step Docker' {
     }
 
     Context 'Rollback' {
-        It 'removes the package again' {
+        It 'removes the package this run installed' {
             Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-TestCommandResult -ExitCode 0 }
+            $context.State.DockerInstalledByRun = $true
 
             & $step.Rollback $context
 
             Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -Times 1 -Exactly -ParameterFilter { $Command -match "apt-get remove -y -q 'docker\.io'" }
+        }
+
+        It 'leaves Docker that was there before alone, with every container on it, and logs that (#249)' {
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-TestCommandResult -ExitCode 0 }
+            $context.State.DockerInstalledByRun = $false
+            $context.RunContext = & $module { param($Root) Initialize-NexusRunContext -LogRoot $Root } $TestDrive
+
+            & $step.Rollback $context
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -Times 0 -Exactly
+            (Get-Content -Path (Join-Path -Path $context.RunContext.LogDirectory -ChildPath 'node-web01.log')) -join "`n" |
+                Should -Match 'Docker was installed before this run: it is left as it is'
         }
     }
 }
