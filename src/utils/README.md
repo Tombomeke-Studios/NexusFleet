@@ -1,0 +1,55 @@
+# src/utils — shared helpers
+
+Small internal functions the rest of the module builds on. None is exported.
+
+| File | What it does |
+|---|---|
+| **Configuration** | |
+| `Get-NexusUserFolder.ps1` | The folder of your user account for settings, secrets and logs (`%APPDATA%\NexusFleet`, `~/.config/nexusfleet`, or `NEXUSFLEET_HOME`; K19) |
+| `Get-NexusConfig.ps1` | Reads `config/nexusinfra.psd1`, your `config.psd1` in the user folder and `nexusinfra.local.psd1` (or `NEXUSFLEET_CONFIG`), checks every value against a rule, and reports every problem at once |
+| `Save-NexusUserConfig.ps1`, `ConvertTo-NexusPsd1.ps1` | Writes settings (e.g. the remembered panel address) into `config.psd1` of the user folder, keeping the rest; a small `.psd1` writer |
+| `Merge-NexusHashtable.ps1` | Puts your local config over the default (a deep merge). Warns about unknown keys, which are usually a typo |
+| **Runs and logging** | |
+| `Initialize-NexusRunContext.ps1` | Starts a run: a RunId, its log folder (`Log.Directory`), removing old runs (`Log.KeepRuns`), and the secrets to hide |
+| `Add-NexusLogSecret.ps1` | Adds a secret that only appears during the run (a link token) to the run context, under a lock: the hosts share it |
+| `Write-NexusLog.ps1` | One line per event, one file per host plus `run.log`. Secrets become `***`, longest first. A write that fails gives a warning, never an error |
+| **The connection and secrets** | |
+| `Get-NexusSession.ps1` | The connection of `Connect-NexusInfra`, or the error `NexusFleet.NotConnected` |
+| `Get-NexusSecretStore.ps1` | Where secrets are kept on this machine (`Secrets.Store`): a DPAPI file on Windows, SecretManagement on Linux and macOS (K20) |
+| `Get-NexusStoredToken.ps1`, `Save-NexusStoredToken.ps1` | The only two functions that read and store secrets, in a file or with SecretManagement, with clear errors when something is missing |
+| `Assert-NexusBrokerUrl.ps1` | Checks the broker URL before any host is touched (scheme, user, password, no `<` `>`), without ever showing it |
+| `ConvertFrom-NexusJumpHost.ps1` | Splits a jump host `[user@]host[:port]` (IPv6 in brackets) into user, address and port; `$null` when it is not one (K25) |
+| **Asking the user** | |
+| `Read-NexusAnswer.ps1` | The only caller of `Read-Host`: one question, with a default, hidden for a secret, or one of a few choices (`-Choice`, word or first letter; asks again otherwise) — the seam the tests mock |
+| `Get-NexusUrlPassword.ps1` | The password inside the broker URL, so the log can hide it on its own too |
+| **Hosts** | |
+| `Save-NexusUserInventory.ps1` | Records hosts that `Add-NexusNode` installed in `inventory.json` of the user folder (K21) |
+| `ConvertTo-NexusHostList.ps1` | Checks host entries and makes `NexusFleet.Host` objects, with every problem named (jump hosts included); shared by `Import-NexusInventory` and `Add-NexusNode` |
+| `Get-NexusPublicUrl.ps1` | The panel address nodes are told: the session's `PublicUrl` (NexusInfra's public address when connected on localhost), else `BaseUrl` (K25) |
+| `Read-NexusLocalFile.ps1` | Reads a file on this computer, on Linux/macOS with `sudo -n cat` when only root may read it (NexusInfra's `.env` on the control plane, K25) |
+| `Test-NexusLoopbackHost.ps1` | Whether an address is this computer's own (localhost, 127.x, ::1): never valid for the broker or the agent link a node gets (K25) |
+| **Talking to hosts** | |
+| `Get-NexusSshParameter.ps1` | The ssh settings of one host (from the inventory and the config), as a splat for `Invoke-NexusHostCommand` |
+| `Get-NexusSshKey.ps1` | The key put on a fresh host (K24): the given key file and its public key, or NexusFleet's own key `ssh/nexusfleet_ed25519` in the user folder, made with `ssh-keygen` the first time |
+| `Get-NexusApiParameter.ps1` | The connection settings of the session, as a splat for `Invoke-NexusApi` |
+| `Get-NexusAgentLinkUrl.ps1` | The WebSocket URL an outbound agent dials: `Agent.Link.Url`, or the panel address as `ws(s)://` plus `Agent.Link.Path` |
+| `ConvertTo-NexusBrokerUrl.ps1` | Builds the broker URL from user, password, host and port, encoded, as a SecureString; shared by `Set-NexusAgentSecret` and `Start-NexusFleetSetup` |
+| `Get-NexusNodeName.ps1` | The default node name for an address (`node-20-31-4-5`); shared by `Add-NexusNode` and `Start-NexusFleetSetup` |
+| `Write-NexusSetupMessage.ps1` | The guided setup's one way to show text to a person (information stream); mocked in tests |
+| `Test-NexusSetupRequirement.ps1` | PowerShell 7.6+ and an ssh client, each with a `Fix:` for this OS |
+| `Test-NexusInteractive.ps1` | Can someone answer a question here? A user session and input not redirected, in any terminal (also VS Code's). `Add-NexusNode` only asks for a password when it can |
+| `Test-NexusInputRedirected.ps1` | Does the input come from a pipe or a file? A seam around `[Console]::IsInputRedirected` for `Read-NexusAnswer` and `Test-NexusInteractive` |
+| `Read-NexusInputLine.ps1` | One line of redirected input, not shown: how `Read-NexusAnswer` reads a secret from a pipe or file (#226) |
+| `Test-NexusSecretStorage.ps1` | Can a secret be stored right now (file store, or SecretManagement with a vault)? The wizard only offers to store then |
+| `Read-NexusSetupField.ps1` | Asks one host field until it passes the inventory's rules (`ConvertTo-NexusHostList`) |
+| `Read-NexusSetupHost.ps1` | Asks one host for the guided setup and checks it against the hosts entered before |
+| `ConvertTo-NexusShellArgument.ps1` | Single-quotes a value for bash, so no value can break out of a remote command |
+| `ConvertFrom-NexusFactLine.ps1` | Reads the `key=value` lines a host prints into a hashtable |
+| **The per-host loop** | |
+| `ConvertFrom-NexusEnvFile.ps1` | The text of a `.env` file as a hashtable: comments and `export` skipped, one pair of quotes taken off |
+| `Get-NexusControlPlaneSecret.ps1` | The agent's values from NexusInfra's own `.env` (K23), on this computer or on the control plane over ssh; each failure with a `Fix:` |
+| `Get-NexusAgentSecret.ps1` | Where a run's agent secrets come from: parameters, else stored by `Set-NexusAgentSecret`, else the `.env` |
+| `Invoke-NexusHostLoop.ps1` | Runs a per-host function for every host, one after the other or in parallel. In parallel, the module is loaded in each runspace. It shows a progress bar, and every host gets a result, also when its work fails |
+
+Tests: [`tests/utils/`](../../tests/utils/README.md). The design of the loop and of the logging:
+[docs/architecture.md](../../docs/architecture.md).

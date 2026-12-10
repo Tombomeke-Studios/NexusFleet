@@ -1,0 +1,204 @@
+TOPIC
+    about_NexusFleet
+
+SHORT DESCRIPTION
+    NexusFleet turns Linux hosts into NexusInfra nodes and manages them as a fleet.
+
+LONG DESCRIPTION
+    NexusInfra is a self-hosted server panel. A machine becomes a NexusInfra
+    node when the NexusInfra node agent runs on it: the agent sends heartbeats
+    to NexusInfra's message broker, and NexusInfra places servers on it. Doing
+    that by hand means installing Docker, starting the agent container with
+    the right variables and options, registering the node and checking that
+    it becomes healthy. NexusFleet does it for many hosts at once, repeatably:
+    it checks before every step whether the step is still needed, undoes what
+    it changed when a step fails, and gives one result object per host.
+
+THE GUIDED WAY
+    One command that asks everything, one question at a time, checks each
+    answer, explains every failed check and installs after you saw the plan:
+
+           Start-NexusFleetSetup
+
+    It only calls the cmdlets below. For scripts, use those with parameters.
+
+THE SHORT WAY
+    For one or a few machines, three commands, without writing a file:
+
+           Connect-NexusInfra -BaseUrl https://panel.example.com
+           Set-NexusAgentSecret
+           Add-NexusNode -Address 20.31.4.5 -User azureuser -KeyFile ~/.ssh/azure.pem
+
+    Connect-NexusInfra asks for the token itself and remembers the panel;
+    Set-NexusAgentSecret asks for the agent's secrets once. Later sessions
+    only need Connect-NexusInfra. The hosts added are recorded, so
+    Import-NexusInventory (without -Path) returns them.
+
+    A freshly installed Ubuntu (SSH on, a user who needs a password for ssh
+    or sudo) is prepared first: Add-NexusNode asks, asks for that user's
+    password once, puts NexusFleet's key on it and sets up sudo without a
+    password. The password is never stored.
+
+           Add-NexusNode -Address 192.168.0.50 -User tom
+
+    Many machines at once: their addresses one per line of a text file,
+    or an inventory file (only address and user are needed per host):
+
+           Get-Content ./machines.txt | Add-NexusNode -User tom -ThrottleLimit 20
+           Add-NexusNode -Path ./classroom.json
+
+    Machines with only a private address (another datacenter, an Azure VM
+    without a public IP) are reached through a jump host, no VPN needed:
+
+           Add-NexusNode -Address 10.1.0.4 -User azureuser -JumpHost bastion.example.com -Reach outbound
+
+    NexusFleet also runs on the NexusInfra server itself: connect with the
+    panel's public address there, not localhost (docs/deployment.md).
+
+THE WORKFLOW
+    1. Connect to the panel (once per session; the first time with -BaseUrl,
+       it asks for the token and remembers both):
+
+           Connect-NexusInfra -BaseUrl https://panel.example.com
+
+       Store the agent's two secrets once; it asks for each part and builds
+       the broker URL itself:
+
+           Set-NexusAgentSecret
+
+    2. Read the inventory, the list of hosts (a JSON file):
+
+           $hosts = Import-NexusInventory -Path ./config/inventory.json
+
+    3. Check the hosts; this changes nothing:
+
+           $hosts | Test-NexusHost
+
+    4. Look at the plan, then install:
+
+           $hosts | Install-NexusNode -WhatIf
+           $hosts | Install-NexusNode
+
+       A second run changes nothing: every host reports Changed = False.
+
+    5. See how the fleet is doing, and export it:
+
+           $hosts | Get-NexusFleetStatus | Format-Table Name, Ok, Health, Problem
+           $hosts | Get-NexusFleetStatus | Export-NexusFleetStatus -Path ./status.csv
+
+       Without input, Get-NexusFleetStatus, Test-NexusHost and
+       Sync-NexusFleet use the hosts Add-NexusNode recorded:
+
+           Get-NexusFleetStatus
+
+    6. Manage the fleet: stop the servers of a node, then remove the node:
+
+           Get-NexusServer -Node node-home01 -Status running |
+               Invoke-NexusFleetAction -Action stop
+           $hosts | Where-Object Name -EQ 'node-home01' | Remove-NexusNode
+
+    7. Later, check whether the nodes are still as the inventory wants them,
+       and repair what drifted:
+
+           $hosts | Sync-NexusFleet -WhatIf
+           $hosts | Sync-NexusFleet
+
+    8. Upgrade the agents to the image in the config, one node at a time,
+       each in maintenance; the run stops at the first node that fails:
+
+           $hosts | Update-NexusNode -WhatIf
+           $hosts | Update-NexusNode
+
+THE CMDLETS
+    Connect-NexusFleet       Connects to the platform of the config (-Platform).
+    Connect-NexusInfra       Short form: Connect-NexusFleet -Platform NexusInfra.
+    Import-NexusInventory    Reads and checks the inventory of hosts.
+    Test-NexusHost           Checks in parallel whether hosts are ready.
+    Install-NexusNode        Turns hosts into healthy nodes, with rollback.
+    Get-NexusFleetStatus     Status per node, from NexusInfra and the host.
+    Export-NexusFleetStatus  Writes that status to JSON or CSV.
+    Get-NexusServer          Lists the servers NexusInfra runs.
+    Invoke-NexusFleetAction  Starts, stops or restarts a group of servers.
+    Remove-NexusNode         Deregisters nodes and removes their agents.
+    Sync-NexusFleet          Finds drift from the inventory and repairs it.
+    Set-NexusAgentSecret     Stores the agent's broker URL and internal token.
+    Add-NexusNode            Turns machines into nodes by address, no file.
+    Start-NexusFleetSetup    The guided setup: asks, checks, explains, installs.
+    Update-NexusNode         Upgrades the agents node by node (rolling).
+
+    Get-Help <cmdlet> -Full shows every parameter, the output and examples.
+
+WHAT A HOST NEEDS
+    Ubuntu (tested on 24.04), reachable over SSH with a key, a user that may
+    use sudo without a password, at least 2 GB free on /, and internet access
+    for apt and ghcr.io. The broker must be reachable from the host, and the
+    orchestrator must reach the host's agent on port 9100 (the inventory's
+    agentUrl). Test-NexusHost checks all of this except the last.
+
+CONFIGURATION
+    Every NexusInfra-specific value (panel address, agent image, port, the
+    names of the environment variables, time-outs) is in
+    config/nexusinfra.psd1 in the module folder. Your own values go in
+    config.psd1 in your NexusFleet user folder (%APPDATA%\NexusFleet on
+    Windows, ~/.config/nexusfleet on Linux and macOS), with only the keys you
+    change, e.g.:
+
+        @{ Api = @{ BaseUrl = 'https://panel.example.com' }; Broker = @{ Host = '10.0.0.2' } }
+
+    In a clone of the repository, config/nexusinfra.local.psd1 (or the file
+    NEXUSFLEET_CONFIG names) goes on top of that.
+
+    Every value is checked when a cmdlet starts; all problems are reported at
+    once.
+
+SECRETS
+    Three secrets are involved: the API token, the broker URL (it contains the
+    broker's password) and NexusInfra's INTERNAL_API_TOKEN. NexusFleet keeps
+    them as SecureStrings. On Windows it stores them in your user folder,
+    encrypted for your Windows account (DPAPI, no extra password); on Linux
+    and macOS with SecretManagement (Secrets.Store in the config):
+
+        Set-NexusAgentSecret
+
+    The broker URL is checked before any host is touched.
+
+    They reach a host over the stdin of ssh, never on a command line, and are
+    written there to /etc/nexusinfra/agent.env (mode 600). Logs never contain
+    them. The API token is only sent over plain http:// to this machine,
+    unless Api.AllowUnencryptedHttp is set.
+
+LOGS
+    Every run gets a RunId and a folder logs/<RunId>/ in your NexusFleet
+    user folder (Log.Directory in the config):
+    one file per host and run.log for the run, one line per event:
+
+        2026-11-04T07:35:00.123Z INFO run=20261104T073500Z-1a2b3c host=node-web01 step=Docker applied
+
+    A dry run (-WhatIf) is logged too.
+
+TROUBLESHOOTING
+    Test-NexusHost names the first failed check per host and why. A failed
+    installation names the step and the reason in Step and Error, and
+    $result.Steps shows every step. The host's log has the details. The user
+    guide (docs/troubleshooting.md) lists the common problems and fixes.
+
+SEE ALSO
+    Connect-NexusFleet
+    Connect-NexusInfra
+    Import-NexusInventory
+    Test-NexusHost
+    Install-NexusNode
+    Get-NexusFleetStatus
+    Export-NexusFleetStatus
+    Get-NexusServer
+    Invoke-NexusFleetAction
+    Remove-NexusNode
+    Sync-NexusFleet
+    Set-NexusAgentSecret
+    Add-NexusNode
+    Start-NexusFleetSetup
+    Update-NexusNode
+    https://github.com/Tombomeke-Studios/NexusFleet/blob/dev/docs/user-guide.md
+
+KEYWORDS
+    NexusInfra, node, fleet, agent, inventory, preflight

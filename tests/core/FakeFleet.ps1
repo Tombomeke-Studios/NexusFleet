@@ -1,0 +1,240 @@
+# Shared by the install tests (not a test file itself): a fake fleet that answers like real hosts and a real panel.
+# The mocks of Invoke-NexusHostCommand and Invoke-NexusApi call these functions, which read and change a plain
+# hashtable ($Fake), so a test can run the real steps through the real step runner, run them twice, make one step
+# fail, and then look at what "happened" on the host and in NexusInfra. Nothing here reaches a network.
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '',
+    Justification = 'Test data: fake secrets, never real ones.')]
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', '',
+    Justification = 'Test data: the fake login password of a fake host.')]
+param()
+
+function Get-FakeFleet {
+    # Hosts by address: Docker installed? agent container running? FailAt makes one kind of change fail there.
+    # Nodes by id, as NexusInfra stores them. Changes lists every changing call, in order.
+    @{
+        Hosts        = @{}
+        Nodes        = @{}
+        Heartbeating = @{}
+        NeverHealthy = $false
+        Unreachable  = [System.Collections.Generic.List[string]]::new()
+        # Nodes that host a running server: NexusInfra refuses to delete them (409).
+        Busy         = [System.Collections.Generic.List[string]]::new()
+        FailAt       = $null
+        Changes      = [System.Collections.Generic.List[string]]::new()
+    }
+}
+
+function Add-FakeHost {
+    # -Readiness: a fresh host (K24). NeedsKey refuses every login without the password; NeedsSudo lets the key in, but
+    # sudo -n fails. The bootstrap (a command with visudo) with the right -Password makes it ready.
+    param([hashtable]$Fake, [string]$Address, [switch]$Docker, [switch]$Agent, [string]$NodeId,
+        [ValidateSet('', 'NeedsKey', 'NeedsSudo')][string]$Readiness = '', [string]$Password = 'fake-login')
+    $Fake.Hosts[$Address] = @{ Docker = [bool]$Docker; Agent = [bool]$Agent; NodeId = $NodeId; Readiness = $Readiness; Password = $Password }
+    if ($Agent) { $Fake.Heartbeating[$NodeId] = $true }
+}
+
+function Get-FakeHostInfo {
+    # -Outbound: reach outbound, the agent connects to the control plane over the agent link (docs/agent-link.md).
+    param([string]$Name, [string]$Address, [switch]$Outbound)
+    [pscustomobject]@{
+        PSTypeName = 'NexusFleet.Host'; Name = $Name; Address = $Address; Port = 22; User = 'fleet'
+        Location = 'home'; Role = $null; KeyFile = $null
+        Reach    = if ($Outbound) { 'outbound' } else { 'direct' }
+        AgentUrl = if ($Outbound) { $null } else { "http://${Address}:9100" }
+    }
+}
+
+function Get-FakeSession {
+    [pscustomobject]@{
+        PSTypeName = 'NexusFleet.Session'; BaseUrl = 'http://localhost:9400'
+        Token = (ConvertTo-SecureString -String 'nxi_fake' -AsPlainText -Force)
+        User = 'admin@example.com'; PlatformRole = 'owner'; TimeoutSeconds = 5; RetryCount = 0; AllowUnencryptedHttp = $false
+        Features = @('agent-link'); ConnectedAt = [datetime]::UtcNow
+    }
+}
+
+function Get-FakeSecretSet {
+    @{
+        RabbitMqUrl      = ConvertTo-SecureString -String 'amqp://fleet:Br0ker-pass@broker:5672' -AsPlainText -Force
+        InternalApiToken = ConvertTo-SecureString -String 'internal-T0ken' -AsPlainText -Force
+    }
+}
+
+function Get-FakeCommandResult {
+    param([string]$HostName, [int]$ExitCode = 0, [string[]]$StdOut = @(), [string]$StdErr = '')
+    [pscustomobject]@{
+        PSTypeName = 'NexusFleet.CommandResult'; HostName = $HostName; ExitCode = $ExitCode; StdOut = $StdOut -join "`n"
+        StdErr = $StdErr; Succeeded = $ExitCode -eq 0; TransportFailed = $ExitCode -eq 255
+    }
+}
+
+function Invoke-FakeHostCommand {
+    param([hashtable]$Fake, [string]$HostName, [string]$Command, [securestring]$Password)
+    $state = $Fake.Hosts[$HostName]
+    if (-not $state) {
+        return Get-FakeCommandResult -HostName $HostName -ExitCode 255 -StdErr 'Connection timed out'
+    }
+    $passwordOk = $Password -and [System.Net.NetworkCredential]::new('', $Password).Password -eq $state.Password
+    if ($Password -and -not $passwordOk) {
+        return Get-FakeCommandResult -HostName $HostName -ExitCode 255 -StdErr "fleet@${HostName}: Permission denied (publickey,password)."
+    }
+    if ($state.Readiness -eq 'NeedsKey' -and -not $passwordOk) {
+        return Get-FakeCommandResult -HostName $HostName -ExitCode 255 -StdErr "fleet@${HostName}: Permission denied (publickey,password)."
+    }
+    $fail = { param($Kind) $Fake.FailAt -eq $Kind -or $Fake.FailAt -eq "$Kind@$HostName" }
+
+    switch -Regex ($Command) {
+        'visudo' {
+            $Fake.Changes.Add("$HostName prepare")
+            $state.Readiness = ''
+            return Get-FakeCommandResult -HostName $HostName -StdOut 'key=added', 'sudo=configured'
+        }
+        '^sudo -n true$' {
+            return Get-FakeCommandResult -HostName $HostName -ExitCode $(if ($state.Readiness -eq 'NeedsSudo') { 1 } else { 0 })
+        }
+        'apt-get .*install' {
+            $Fake.Changes.Add("$HostName install docker")
+            if (& $fail 'Docker') { return Get-FakeCommandResult -HostName $HostName -ExitCode 100 -StdErr 'E: Unable to locate package docker.io' }
+            $state.Docker = $true
+            return Get-FakeCommandResult -HostName $HostName
+        }
+        'apt-get remove' {
+            $Fake.Changes.Add("$HostName remove docker")
+            $state.Docker = $false
+            return Get-FakeCommandResult -HostName $HostName
+        }
+        # After the install script above, which also contains this test: the step's checks.
+        'command -v docker' {
+            return Get-FakeCommandResult -HostName $HostName -ExitCode $(if ($state.Docker) { 0 } else { 1 })
+        }
+        'docker run' {
+            # An agent that runs now is stopped and kept as <name>-previous before the new one starts (#243).
+            if ($state.Agent) {
+                $Fake.Changes.Add("$HostName keep previous agent")
+                $state.Previous = @{ NodeId = $state.NodeId; LinkUrl = $state.LinkUrl }
+                $state.Agent = $false
+                if ($state.NodeId) { $Fake.Heartbeating.Remove($state.NodeId) }
+            }
+            $Fake.Changes.Add("$HostName start agent")
+            if (& $fail 'AgentContainer') { return Get-FakeCommandResult -HostName $HostName -ExitCode 125 -StdErr 'docker: port is already allocated.' }
+            $state.Agent = $true
+            $state.NodeId = [regex]::Match($Command, "'NODE_ID' '([^']+)'").Groups[1].Value
+            $state.LinkUrl = [regex]::Match($Command, "'AGENT_LINK_URL' '([^']+)'").Groups[1].Value
+            # An outbound agent opens its link once it has a token minted for its node.
+            $node = $Fake.Nodes[$state.NodeId]
+            if ($state.LinkUrl -and $node -and $node.linkToken) { $node.linked = $true }
+            # Like a real agent, the first heartbeat arrives a moment later: the next GET /nodes still says offline.
+            if (-not $Fake.NeverHealthy) { $Fake.Heartbeating[$state.NodeId] = 'soon' }
+            return Get-FakeCommandResult -HostName $HostName
+        }
+        'docker start' {
+            # The rollback of AgentContainer: the new container goes, the one kept as <name>-previous comes back.
+            $Fake.Changes.Add("$HostName remove agent")
+            if ($state.Agent -and $state.NodeId) { $Fake.Heartbeating.Remove($state.NodeId) }
+            $state.Agent = $false
+            if (-not $state.Previous) {
+                if ($state.NodeId -and $Fake.Nodes[$state.NodeId]) { $Fake.Nodes[$state.NodeId].linked = $false }
+                return Get-FakeCommandResult -HostName $HostName
+            }
+            $Fake.Changes.Add("$HostName restore previous agent")
+            $state.Agent = $true
+            $state.NodeId = $state.Previous.NodeId
+            $state.LinkUrl = $state.Previous.LinkUrl
+            $state.Previous = $null
+            if (-not $Fake.NeverHealthy) { $Fake.Heartbeating[$state.NodeId] = 'soon' }
+            return Get-FakeCommandResult -HostName $HostName -StdOut 'restored=yes'
+        }
+        '^sudo -n docker rm -f \S*-previous' {
+            # Complete of AgentContainer: the new agent is healthy, the kept one goes.
+            if ($state.Previous) { $Fake.Changes.Add("$HostName remove previous agent") }
+            $state.Previous = $null
+            return Get-FakeCommandResult -HostName $HostName
+        }
+        'docker inspect' {
+            if (-not $state.Agent) { return Get-FakeCommandResult -HostName $HostName -StdOut 'exists=no' }
+            # A direct agent publishes its port and knows its AGENT_URL; an outbound agent has only its link URL.
+            $reach = if ($state.LinkUrl) { @("env=AGENT_LINK_URL=$($state.LinkUrl)") } else { @('port=9100->9100/tcp', "env=AGENT_URL=http://${HostName}:9100") }
+            return Get-FakeCommandResult -HostName $HostName -StdOut (@(
+                    'exists=yes', 'image=ghcr.io/tombomeke-studios/nexusinfra/node-agent:community', 'running=true', 'restart=unless-stopped',
+                    'mount=/var/run/docker.sock:/var/run/docker.sock', 'mount=nexusinfra-backups:/var/lib/nexusinfra/backups',
+                    'host=host.docker.internal:host-gateway', "env=NODE_ID=$($state.NodeId)") + $reach)
+        }
+        'docker rm -f' {
+            $Fake.Changes.Add("$HostName remove agent")
+            if (& $fail 'RemoveAgent') { return Get-FakeCommandResult -HostName $HostName -ExitCode 1 -StdErr 'Error response from daemon: removal in progress' }
+            $state.Agent = $false
+            if ($state.NodeId) { $Fake.Heartbeating.Remove($state.NodeId) }
+            if ($state.NodeId -and $Fake.Nodes[$state.NodeId]) { $Fake.Nodes[$state.NodeId].linked = $false }
+            return Get-FakeCommandResult -HostName $HostName
+        }
+    }
+    throw "the fake host does not know this command: $Command"
+}
+
+function Invoke-FakeApi {
+    param([hashtable]$Fake, [string]$Method, [string]$Path, [object]$Body)
+    switch ($Method) {
+        'GET' {
+            # GET /nodes/<id>/disk: NexusInfra asks the agent itself. Unreachable lists agents it cannot call.
+            if ($Path -match '^/nodes/([^/]+)/disk$') {
+                $id = $Matches[1]
+                $outboundWithoutLink = $Fake.Nodes[$id].connection -eq 'outbound' -and -not $Fake.Nodes[$id].linked
+                if (-not $Fake.Heartbeating[$id] -or $Fake.Unreachable -contains $id -or $outboundWithoutLink) {
+                    throw [System.InvalidOperationException]::new('NexusInfra API GET /nodes/x/disk failed 502. NexusInfra says: fetch failed')
+                }
+                return [pscustomobject]@{ measuredAt = '2026-11-04T10:00:00Z'; deployments = @() }
+            }
+            return @($Fake.Nodes.Values | ForEach-Object {
+                    $node = $_.Clone()
+                    # The API never shows a link token, only whether the link is up.
+                    $node.Remove('linkToken')
+                    $beat = $Fake.Heartbeating[$node.id]
+                    $node.health = if ($beat -eq $true) { 'healthy' } else { 'offline' }
+                    if ($beat -eq 'soon') { $Fake.Heartbeating[$node.id] = $true }
+                    [pscustomobject]$node
+                })
+        }
+        'POST' {
+            # POST /nodes/<id>/link-token: a new link token for that node; the old one (and its link) stop working.
+            if ($Path -match '^/nodes/([^/]+)/link-token$') {
+                $id = $Matches[1]
+                $Fake.Changes.Add("POST /nodes/$id/link-token")
+                $Fake.Nodes[$id].linkToken = "link-$id-$($Fake.Changes.Count)"
+                $Fake.Nodes[$id].linked = $false
+                return [pscustomobject]@{ token = $Fake.Nodes[$id].linkToken }
+            }
+            $Fake.Changes.Add("POST /nodes $($Body.id)")
+            if ($Fake.FailAt -eq 'RegisterNode' -or $Fake.FailAt -eq "RegisterNode@$($Body.id)") {
+                throw [System.InvalidOperationException]::new('NexusInfra answered 403 Forbidden.')
+            }
+            $connection = if ($Body.connection) { $Body.connection } else { 'direct' }
+            $Fake.Nodes[$Body.id] = @{ id = $Body.id; name = $Body.name; location = $Body.location; agentUrl = $Body.agentUrl; connection = $connection; linked = $false }
+            return [pscustomobject]$Fake.Nodes[$Body.id]
+        }
+        'DELETE' {
+            $id = $Path -replace '^/nodes/', ''
+            $Fake.Changes.Add("DELETE /nodes/$id")
+            if ($Fake.Busy -contains $id) {
+                $refused = [System.InvalidOperationException]::new('NexusInfra says: node still hosts a running deployment')
+                throw [System.Management.Automation.ErrorRecord]::new($refused, 'NexusApi.Conflict', 'ResourceExists', $null)
+            }
+            $Fake.Nodes.Remove($id)
+            # Like the real panel: the next heartbeat of an agent that still runs creates the node again, bare.
+            if ($Fake.Heartbeating[$id]) {
+                $Fake.Nodes[$id] = @{ id = $id; name = $id; location = $null; agentUrl = $null; connection = 'direct'; linked = $false }
+            }
+            return
+        }
+    }
+    throw "the fake panel does not know: $Method $Path"
+}
+
+# A preflight that passes, without ssh (the preflight itself is tested in Invoke-NexusHostPreflight.Tests.ps1).
+function Get-FakePreflight {
+    param([pscustomobject]$HostInfo, [string]$FailStep)
+    [pscustomobject]@{
+        PSTypeName = 'NexusFleet.PreflightResult'; Host = $HostInfo.Name; Address = $HostInfo.Address
+        Success = -not $FailStep; Step = $(if ($FailStep) { $FailStep }); Error = $(if ($FailStep) { "$FailStep failed" })
+        Checks = @([pscustomobject]@{ Name = 'Reachable'; Status = 'Pass'; Detail = 'answers' })
+    }
+}
