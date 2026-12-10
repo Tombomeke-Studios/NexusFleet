@@ -6,8 +6,10 @@ Register-NexusStep -Connector 'NexusInfra' -Name 'RegisterNode' -Order 20 -Descr
     param($Context)
     $hostInfo = $Context.HostInfo
     $node = @(Invoke-NexusStepApi -Context $Context -Method GET -Path '/nodes') | Where-Object id -EQ $hostInfo.Name
-    # Remembered for Rollback: only a record this run created may be deleted.
+    # Remembered for Rollback: only a record this run created may be deleted, and one it changed gets its old
+    # labels back (#244).
     $Context.State.NodeExisted = [bool]$node
+    $Context.State.PreviousRecord = $node
     # What differs between the inventory and the record in NexusInfra, in words (also the plan's Detail).
     $differs = @(
         if (-not $node) { 'the node is not registered' }
@@ -47,5 +49,17 @@ Register-NexusStep -Connector 'NexusInfra' -Name 'RegisterNode' -Order 20 -Descr
     param($Context)
     if (-not $Context.State.NodeExisted) {
         $null = Invoke-NexusStepApi -Context $Context -Method DELETE -Path "/nodes/$($Context.HostInfo.Name)"
+        return
+    }
+    # The record was there before: POST /nodes again with what it said then. NexusInfra 0.4.0 reports no connection,
+    # which is direct.
+    $old = $Context.State.PreviousRecord
+    if ($old) {
+        $connection = if ($old.connection) { $old.connection } else { 'direct' }
+        $body = @{ id = $old.id; name = $old.name; location = $old.location; connection = $connection }
+        if ($connection -ne 'outbound') {
+            $body.agentUrl = $old.agentUrl
+        }
+        $null = Invoke-NexusStepApi -Context $Context -Method POST -Path '/nodes' -Body $body
     }
 }
