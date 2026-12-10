@@ -1,7 +1,7 @@
 @{
     # The script file that holds the module's code (the loader).
     RootModule           = 'NexusFleet.psm1'
-    ModuleVersion        = '0.1.0'
+    ModuleVersion        = '1.0.0'
     GUID                 = '384b398f-7c0f-423b-b83b-f9bcdf95dec8'
     Author               = 'Tom Dekoning'
     CompanyName          = 'Tombomeke Studios'
@@ -40,8 +40,10 @@
 
     PrivateData          = @{
         PSData = @{
-            Tags       = @('NexusInfra', 'Fleet', 'Docker', 'SSH', 'Automation', 'Linux')
-            ProjectUri = 'https://github.com/Tombomeke-Studios/NexusFleet'
+            Tags         = @('NexusInfra', 'Fleet', 'Docker', 'SSH', 'Automation', 'Linux')
+            ProjectUri   = 'https://github.com/Tombomeke-Studios/NexusFleet'
+            # Shown by the PowerShell Gallery and Get-Module; the full notes are the GitHub release of the same tag.
+            ReleaseNotes = '1.0.0: the MVP (Connect, Import, Test, Install, Status) and the extras bulk actions, removal, drift detection and rolling maintenance. https://github.com/Tombomeke-Studios/NexusFleet/releases'
         }
     }
 }
