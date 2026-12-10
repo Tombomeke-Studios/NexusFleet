@@ -408,7 +408,10 @@ Each step reports one of these outcomes:
 - `NotRun`: the step was not reached because an earlier step failed.
 
 When a step fails, the steps this run applied are rolled back in reverse order, and `Rollback` says `Done` per step.
-Anything that was there before the run is left alone.
+Anything that was there before the run is left alone, or put back as it was: an agent that ran before (replaced with
+`-Force`, by `Update-NexusNode` or by `Sync-NexusFleet`) runs again, and a node record gets its old labels back. Until
+the new agent is healthy the old one waits, stopped, as `nexusinfra-node-agent-previous`; it is removed when the
+installation succeeds.
 
 Run it again: every host reports `Changed = False`. After changing the broker password or the `INTERNAL_API_TOKEN`,
 run it with `-Force` to recreate the agents with the new secrets.

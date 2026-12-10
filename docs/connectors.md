@@ -101,7 +101,7 @@ Why these fields and not just `Raw`: K17 in [ontwerpkeuzes.md](ontwerpkeuzes.md)
 
 ## The steps of a connector
 
-The same contract as every step ([architecture.md](architecture.md), "Step"): `Test`, `Apply`, `Rollback`, an
+The same contract as every step ([architecture.md](architecture.md), "Step"): `Test`, `Apply`, `Rollback`, `Complete`, an
 `Order`, and `State.Detail` for what differs. A connector's steps get the same step context and talk to the platform
 through the connector's operations or the API helper, and to the host through `Invoke-NexusStepCommand`.
 

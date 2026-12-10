@@ -111,3 +111,66 @@ Describe 'Install-NexusNode against the node lab' -Tag 'Integration' {
         $failed.Changed | Should -BeFalse
     }
 }
+
+# Rollback for real (#243): an agent that runs is replaced (-Force), the new container cannot start (a host mapping
+# docker refuses, after the old agent was stopped and kept), and the rollback must start the old agent again.
+Describe 'Install-NexusNode -Force rolls back to the agent that ran before, on the node lab' -Tag 'Integration' {
+    BeforeAll {
+        if (-not $labAvailable) {
+            return
+        }
+        $target = $labHosts[0]
+        $ssh = @{ HostName = $target.Address; Port = $target.Port; UserName = $target.User; KeyFile = $target.KeyFile; KnownHostsFile = $config.Ssh.KnownHostsFile }
+        $look = {
+            & $module { param($Ssh) Invoke-NexusHostCommand @Ssh -Command (
+                    "sudo -n docker inspect --format '{{.Id}} {{.State.Running}}' nexusinfra-node-agent 2>/dev/null; " +
+                    'echo previous=$(sudo -n docker inspect nexusinfra-node-agent-previous >/dev/null 2>&1 && echo yes || echo no); ' +
+                    'echo envprevious=$(sudo -n test -f /etc/nexusinfra/agent.env.previous && echo yes || echo no)') } $ssh
+        }
+
+        Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { $config }
+        $null = Connect-NexusInfra -Token $token
+        $null = $target | Install-NexusNode -ThrottleLimit 1 -RabbitMqUrl $rabbitMqUrl -InternalApiToken $internalToken
+        $before = (& $look).StdOut
+
+        $broken = $config.Clone()
+        $broken.Agent = $config.Agent.Clone()
+        $broken.Agent.HostGateway = 'not-a-host-mapping'
+        Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { $broken }
+        $failed = @($target | Install-NexusNode -Force -Confirm:$false -ThrottleLimit 1 -RabbitMqUrl $rabbitMqUrl -InternalApiToken $internalToken)
+        $afterRollback = (& $look).StdOut
+
+        Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { $config }
+        $repaired = @($target | Install-NexusNode -Force -Confirm:$false -ThrottleLimit 1 -RabbitMqUrl $rabbitMqUrl -InternalApiToken $internalToken)
+        $afterSuccess = (& $look).StdOut
+        $nodesAtEnd = & $getNodes
+    }
+
+    BeforeEach {
+        if (-not $labAvailable) {
+            Set-ItResult -Skipped -Because 'the node lab is not running (./lab/node-lab/Start-NodeLab.ps1)'
+        }
+    }
+
+    It 'fails at AgentContainer and rolls it back' {
+        $failed[0].Success | Should -BeFalse
+        $failed[0].Step | Should -Be 'AgentContainer'
+        ($failed[0].Steps | Where-Object Step -EQ 'AgentContainer').Rollback | Should -Be 'Done'
+    }
+
+    It 'starts the very agent that ran before (same container), and leaves no backup behind' {
+        $id = ($before -split "`n")[0] -replace ' .*$'
+        ($afterRollback -split "`n")[0] | Should -Be "$id true"
+        $afterRollback | Should -Match 'previous=no'
+        $afterRollback | Should -Match 'envprevious=no'
+    }
+
+    It 'replaces the agent with -Force when nothing fails, and removes the old one afterwards' {
+        $repaired[0].Success | Should -BeTrue -Because $repaired[0].Error
+        $id = ($before -split "`n")[0] -replace ' .*$'
+        ($afterSuccess -split "`n")[0] | Should -Not -BeLike "$id *"
+        $afterSuccess | Should -Match 'previous=no'
+        $afterSuccess | Should -Match 'envprevious=no'
+        ($nodesAtEnd | Where-Object id -EQ $target.Name).health | Should -Be 'healthy'
+    }
+}

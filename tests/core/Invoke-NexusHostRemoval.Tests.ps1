@@ -67,6 +67,14 @@ Describe 'Invoke-NexusHostRemoval' {
             }
         }
 
+        It 'also removes an agent an interrupted installation kept, and its env file (#243)' {
+            $null = & $remove
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -Times 1 -Exactly -ParameterFilter {
+                $Command -match "docker rm -f 'nexusinfra-node-agent-previous'" -and $Command -match "rm -f '/etc/nexusinfra/agent.env.previous'"
+            }
+        }
+
         It 'changes nothing on a second run' {
             $null = & $remove
             $fake.Changes.Clear()

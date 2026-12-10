@@ -77,6 +77,37 @@ Steps    : a AlreadyDone · b Applied (Rollback Done) · c Failed (Rollback Done
 
 Met `-RunContext` schrijft de runner elke uitkomst ook naar het logbestand van die host (`Write-NexusLog`).
 
+### Terugzetten wat er was, en opruimen na succes (#243, #244, K26)
+
+Een rollback die alleen weghaalt, is niet genoeg als de run iets **verving**. Neem `Install-NexusNode -Force` op een
+node die al werkt: de oude agent moest weg om de nieuwe te starten. Faalde daarna een controle, dan haalde de rollback
+ook de nieuwe weg, en had de node géén agent meer. Daarom:
+
+1. `Apply` van `AgentContainer` stopt de oude agent en hernoemt hem, in plaats van hem te verwijderen:
+
+   ```bash
+   sudo -n docker stop $name
+   sudo -n docker rename $name $previous      # nexusinfra-node-agent-previous
+   ```
+
+   Het env-bestand gaat eerst naar `agent.env.previous`.
+2. Faalt een latere stap, dan zet `Rollback` dat terug: de nieuwe container weg, de oude terug onder zijn naam,
+   zijn env-bestand terug, `docker start`.
+3. Lukt alles, dan ruimt een vierde, optionele fase van het stapcontract op: `Complete`. De runner roept die pas aan
+   als **elke** stap van de host gelukt is, en alleen voor stappen die deze run toepaste:
+
+   ```powershell
+   if ($failedIndex -lt 0 -and -not $PlanOnly) {
+       ... & $complete.Value $Context
+   }
+   ```
+
+   Faalt het opruimen, dan is de host toch in orde; dat wordt een waarschuwing in het log, niets meer.
+
+`RegisterNode` onthoudt in zijn `Test` het record zoals het was (`State.PreviousRecord`); zijn `Rollback` stuurt die
+oude naam, locatie en agentUrl terug met `POST /nodes`. Een outbound-agent waarvan de link werkt, houdt zijn eigen
+link-token (op de host gelezen), want een nieuw token zou de link van de oude agent verbreken.
+
 ## 4. Waarom zo
 
 - **Test vóór Apply maakt het idempotent.** Het voorstel vraagt dat "een tweede uitvoering niets wijzigt" (Klaar
@@ -86,6 +117,10 @@ Met `-RunContext` schrijft de runner elke uitkomst ook naar het logbestand van d
   mislukte agent-stap Docker niet verwijderen: andere software kan het gebruiken.
 - **Achteruit terugdraaien.** De agent-container hangt af van Docker. Eerst de container weg, dan Docker; andersom
   kan niet.
+- **Hernoemen in plaats van naast elkaar laten draaien.** Twee agents voor één node kunnen niet allebei poort 9100
+  publiceren, en zouden allebei heartbeats sturen. Daarom staat de oude even gestopt opzij.
+- **Opruimen pas na de laatste stap (`Complete`).** De laatste stap (`AgentReachable`) is de echte controle. Wie de
+  oude agent al na `AgentContainer` zou weggooien, heeft niets meer om terug te zetten als die controle faalt.
 - **Doorgaan als één rollback faalt.** Anders blijft er nog meer half-geïnstalleerd achter. De fout wordt wel
   gemeld, zodat de beheerder weet wat hij moet nakijken.
 - **Zelfregistratie in plaats van een lijst in de code.** Een stap toevoegen, vervangen of weglaten is een bestand
@@ -158,3 +193,5 @@ Register-NexusStep -Name 'Firewall' -Order 20 -Test { $true } -Apply { }    # Or
 3. Waarom draait de runner ook de mislukte stap zelf terug, maar alleen als zijn Apply al begonnen was?
 4. Waarom gebruikt de runner `-PlanOnly` en niet `ShouldProcess`, en welke beperking heeft de dry run daardoor?
 5. Wat moet je doen om een nieuwe installatiestap toe te voegen, en welke bestanden raak je daarvoor níet aan?
+6. Waarom verwijdert `AgentContainer` de oude agent niet meteen, en wanneer verdwijnt `nexusinfra-node-agent-previous`?
+7. Waarom maakt NexusFleet geen nieuw link-token voor een outbound-agent waarvan de link werkt?

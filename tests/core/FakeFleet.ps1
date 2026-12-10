@@ -106,16 +106,14 @@ function Invoke-FakeHostCommand {
             $state.Docker = $false
             return Get-FakeCommandResult -HostName $HostName
         }
-        'docker inspect' {
-            if (-not $state.Agent) { return Get-FakeCommandResult -HostName $HostName -StdOut 'exists=no' }
-            # A direct agent publishes its port and knows its AGENT_URL; an outbound agent has only its link URL.
-            $reach = if ($state.LinkUrl) { @("env=AGENT_LINK_URL=$($state.LinkUrl)") } else { @('port=9100->9100/tcp', "env=AGENT_URL=http://${HostName}:9100") }
-            return Get-FakeCommandResult -HostName $HostName -StdOut (@(
-                    'exists=yes', 'image=ghcr.io/tombomeke-studios/nexusinfra/node-agent:community', 'running=true', 'restart=unless-stopped',
-                    'mount=/var/run/docker.sock:/var/run/docker.sock', 'mount=nexusinfra-backups:/var/lib/nexusinfra/backups',
-                    'host=host.docker.internal:host-gateway', "env=NODE_ID=$($state.NodeId)") + $reach)
-        }
         'docker run' {
+            # An agent that runs now is stopped and kept as <name>-previous before the new one starts (#243).
+            if ($state.Agent) {
+                $Fake.Changes.Add("$HostName keep previous agent")
+                $state.Previous = @{ NodeId = $state.NodeId; LinkUrl = $state.LinkUrl }
+                $state.Agent = $false
+                if ($state.NodeId) { $Fake.Heartbeating.Remove($state.NodeId) }
+            }
             $Fake.Changes.Add("$HostName start agent")
             if (& $fail 'AgentContainer') { return Get-FakeCommandResult -HostName $HostName -ExitCode 125 -StdErr 'docker: port is already allocated.' }
             $state.Agent = $true
@@ -127,6 +125,38 @@ function Invoke-FakeHostCommand {
             # Like a real agent, the first heartbeat arrives a moment later: the next GET /nodes still says offline.
             if (-not $Fake.NeverHealthy) { $Fake.Heartbeating[$state.NodeId] = 'soon' }
             return Get-FakeCommandResult -HostName $HostName
+        }
+        'docker start' {
+            # The rollback of AgentContainer: the new container goes, the one kept as <name>-previous comes back.
+            $Fake.Changes.Add("$HostName remove agent")
+            if ($state.Agent -and $state.NodeId) { $Fake.Heartbeating.Remove($state.NodeId) }
+            $state.Agent = $false
+            if (-not $state.Previous) {
+                if ($state.NodeId -and $Fake.Nodes[$state.NodeId]) { $Fake.Nodes[$state.NodeId].linked = $false }
+                return Get-FakeCommandResult -HostName $HostName
+            }
+            $Fake.Changes.Add("$HostName restore previous agent")
+            $state.Agent = $true
+            $state.NodeId = $state.Previous.NodeId
+            $state.LinkUrl = $state.Previous.LinkUrl
+            $state.Previous = $null
+            if (-not $Fake.NeverHealthy) { $Fake.Heartbeating[$state.NodeId] = 'soon' }
+            return Get-FakeCommandResult -HostName $HostName -StdOut 'restored=yes'
+        }
+        '^sudo -n docker rm -f \S*-previous' {
+            # Complete of AgentContainer: the new agent is healthy, the kept one goes.
+            if ($state.Previous) { $Fake.Changes.Add("$HostName remove previous agent") }
+            $state.Previous = $null
+            return Get-FakeCommandResult -HostName $HostName
+        }
+        'docker inspect' {
+            if (-not $state.Agent) { return Get-FakeCommandResult -HostName $HostName -StdOut 'exists=no' }
+            # A direct agent publishes its port and knows its AGENT_URL; an outbound agent has only its link URL.
+            $reach = if ($state.LinkUrl) { @("env=AGENT_LINK_URL=$($state.LinkUrl)") } else { @('port=9100->9100/tcp', "env=AGENT_URL=http://${HostName}:9100") }
+            return Get-FakeCommandResult -HostName $HostName -StdOut (@(
+                    'exists=yes', 'image=ghcr.io/tombomeke-studios/nexusinfra/node-agent:community', 'running=true', 'restart=unless-stopped',
+                    'mount=/var/run/docker.sock:/var/run/docker.sock', 'mount=nexusinfra-backups:/var/lib/nexusinfra/backups',
+                    'host=host.docker.internal:host-gateway', "env=NODE_ID=$($state.NodeId)") + $reach)
         }
         'docker rm -f' {
             $Fake.Changes.Add("$HostName remove agent")
