@@ -583,6 +583,20 @@ event, with secrets replaced by `***`:
 
 A dry run is logged too. Add `-Verbose` to see the lines while the cmdlet runs.
 
+**One command, one folder.** Every cmdlet logs its run, also the ones that only read (`Get-NexusServer`,
+`Export-NexusFleetStatus`). A command that calls other cmdlets keeps everything in its own folder:
+`Add-NexusNode` (preparing machines, the installation, what it recorded), `Update-NexusNode` (every node's
+maintenance and reinstallation), `Sync-NexusFleet` (the comparison and the repair) and `Start-NexusFleetSetup` (what
+it showed on the screen, never your answers, and every check and installation). So the newest folder in `logs/` is
+always the whole story of the last command:
+
+```powershell
+$last = Get-ChildItem (Join-Path $env:APPDATA 'NexusFleet/logs') -Directory | Sort-Object Name | Select-Object -Last 1
+Get-Content (Join-Path $last.FullName 'run.log')
+```
+
+Each cmdlet's help says what it logs (`Get-Help Add-NexusNode -Full`, under NOTES).
+
 ## Results are objects
 
 Every cmdlet returns objects, not text. Filter, sort, group and export them like any PowerShell output (their default

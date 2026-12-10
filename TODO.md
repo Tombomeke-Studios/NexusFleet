@@ -77,7 +77,7 @@ Tom, 2026-12-10: rollbacks, help pages and logging must be perfect. Found in an 
 - [x] Make the help of every function parse, and test it for all of them (#242)
 - [x] Restore the previous agent when an installation is rolled back (#243)
 - [x] Restore the node record's labels when an installation is rolled back (#244)
-- [ ] Give every cmdlet run one log, also when one cmdlet calls another (#245)
+- [x] Give every cmdlet run one log, also when one cmdlet calls another (#245)
 
 ## Phase 4f — Usability after the first lab-VM demo
 
