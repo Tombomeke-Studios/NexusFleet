@@ -61,7 +61,9 @@ function Import-NexusInventory {
     .NOTES
     Error ids: NexusFleet.InventoryNotFound (no such file; without -Path: no host added yet) and NexusFleet.InventoryInvalid (broken JSON, or every
     problem found, in one message). The format is described in docs/inventory.md; config/inventory.example.json is
-    an example. Keep your own inventory in config/inventory.json: that file is git-ignored.
+    an example. Without -Path the inventory in your NexusFleet user folder is read (inventory.json, where
+    Add-NexusNode records the machines it added).
+    Logs: logs/<RunId>/run.log in your NexusFleet user folder, one line with the file and the number of hosts.
 
     .LINK
     https://github.com/Tombomeke-Studios/NexusFleet/blob/dev/docs/inventory.md

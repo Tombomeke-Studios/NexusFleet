@@ -77,7 +77,9 @@ function Connect-NexusInfra {
     Error ids: NexusFleet.PlatformMismatch (the config's Platform is not NexusInfra), NexusFleet.NotPlatformAdmin (the account is not admin or owner), NexusFleet.TokenMissingAdminScope,
     NexusFleet.TokenEmpty (nothing typed when asked for the token), NexusFleet.TokenNotSaved (-Save could not store
     it), and the NexusApi.* errors of the API client (Unauthorized for a wrong or expired token, Unreachable when the
-    panel does not answer). Storing the token needs SecretManagement and a registered vault (see the user guide).
+    panel does not answer). Storing the token (Secrets.Store, K20): on Windows a file only your Windows account can
+    decrypt; on Linux and macOS SecretManagement and a registered vault (see the user guide).
+    Logs: logs/<RunId>/run.log in your NexusFleet user folder, one line with the panel address and the account (never the token).
 
     .LINK
     https://github.com/Tombomeke-Studios/NexusFleet/blob/dev/docs/user-guide.md#connect-nexusinfra

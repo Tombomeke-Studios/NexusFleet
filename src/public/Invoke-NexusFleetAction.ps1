@@ -50,7 +50,7 @@ function Invoke-NexusFleetAction {
 
     .NOTES
     Needs Connect-NexusInfra first (error NexusFleet.NotConnected otherwise), with a token that has the scope write.
-    Logs: logs/<RunId>/run.log.
+    Logs: logs/<RunId>/run.log in your NexusFleet user folder.
     The servers come from the platform's connector (docs/connectors.md); a platform without servers stops with
     NexusFleet.OperationNotSupported.
 

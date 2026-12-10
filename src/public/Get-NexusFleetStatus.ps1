@@ -63,7 +63,8 @@ function Get-NexusFleetStatus {
     .NOTES
     Needs Connect-NexusInfra first (error NexusFleet.NotConnected otherwise); reading nodes needs no extra scope.
     Looking at hosts needs what Test-NexusHost needs (SSH with a key, sudo without a password for docker inspect).
-    Each run is logged in logs/<RunId>/.
+    Logs: logs/<RunId>/run.log in your NexusFleet user folder: how many nodes are ok, and a warning when the platform
+    could not be read.
 
     .LINK
     https://github.com/Tombomeke-Studios/NexusFleet/blob/dev/docs/user-guide.md#get-nexusfleetstatus
