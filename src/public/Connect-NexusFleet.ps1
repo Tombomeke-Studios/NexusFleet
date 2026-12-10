@@ -89,6 +89,7 @@ function Connect-NexusFleet {
     platform's check (NexusInfra: NexusFleet.NotPlatformAdmin, NexusFleet.TokenMissingAdminScope), and the NexusApi.*
     errors of the API client (Unauthorized for a wrong or expired token, Unreachable when the API does not answer).
     Connect-NexusInfra is the short form for NexusInfra.
+    Logs: logs/<RunId>/run.log in your NexusFleet user folder, one line with the panel address and the account (never the token).
 
     .LINK
     https://github.com/Tombomeke-Studios/NexusFleet/blob/dev/docs/user-guide.md#connect-nexusfleet
@@ -212,6 +213,9 @@ function Connect-NexusFleet {
         ConnectedAt          = [datetime]::UtcNow
     }
     Write-NexusLog -Context $run -Message "Connected to $BaseUrl as $($account.User) ($($account.Role))"
+    if ($publicUrl -ne $BaseUrl) {
+        Write-NexusLog -Context $run -Message "Nodes are told the panel's public address $publicUrl"
+    }
 
     $saved = $false
     if (($Save -or $tokenAsked) -and $PSCmdlet.ShouldProcess($config.Api.SecretName, 'Store the API token')) {

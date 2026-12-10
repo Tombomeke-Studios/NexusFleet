@@ -42,7 +42,8 @@ function Export-NexusFleetStatus {
 
     .NOTES
     Error id NexusFleet.UnknownExportFormat when the format cannot be told from the extension and -Format is not
-    given. The file holds no secrets: a status has none.
+    given. The file holds no secrets: a status has none. Logs: logs/<RunId>/run.log in your NexusFleet user folder,
+    a line with the file and the number of nodes (a dry run too).
 
     .LINK
     https://github.com/Tombomeke-Studios/NexusFleet/blob/dev/docs/user-guide.md#export-nexusfleetstatus
@@ -101,7 +102,10 @@ function Export-NexusFleetStatus {
         }
 
         $fullPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
+        $config = Get-NexusConfig
+        $run = Initialize-NexusRunContext -LogRoot $config.Log.Directory -KeepRuns $config.Log.KeepRuns
         if (-not $PSCmdlet.ShouldProcess($fullPath, "Write the status of $($statuses.Count) node(s) as $Format")) {
+            Write-NexusLog -Context $run -Message "Export of $($statuses.Count) node(s) to $fullPath as $Format (plan only)"
             return
         }
         $folder = Split-Path -Path $fullPath -Parent
@@ -116,6 +120,7 @@ function Export-NexusFleetStatus {
         else {
             @($rows) | Export-Csv -Path $fullPath -NoTypeInformation -Encoding utf8
         }
+        Write-NexusLog -Context $run -Message "Exported $($statuses.Count) node(s) to $fullPath as $Format"
         Get-Item -Path $fullPath
     }
 }

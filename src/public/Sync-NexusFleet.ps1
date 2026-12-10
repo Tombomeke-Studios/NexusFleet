@@ -64,7 +64,7 @@ function Sync-NexusFleet {
     Needs Connect-NexusInfra first (error NexusFleet.NotConnected otherwise), with a token that has the scopes write
     and admin. A changed agent secret is not drift Sync-NexusFleet can see: the secrets are never read back from a
     host. Use Install-NexusNode -Force after changing one.
-    Logs: logs/<RunId>/ for the comparison, and a second run folder for the repair by Install-NexusNode.
+    Logs: logs/<RunId>/ in the user folder, one run folder for the comparison and the repair by Install-NexusNode.
 
     .LINK
     https://github.com/Tombomeke-Studios/NexusFleet/blob/dev/docs/user-guide.md#sync-nexusfleet
@@ -125,59 +125,66 @@ function Sync-NexusFleet {
         }
         $run = Initialize-NexusRunContext -LogRoot $config.Log.Directory -KeepRuns $config.Log.KeepRuns -Secret ([System.Net.NetworkCredential]::new('', $session.Token).Password)
         Write-NexusLog -Context $run -Message "Sync: compare $($hosts.Count) host(s) with the inventory, $ThrottleLimit at a time"
-
-        # 1. Compare: the dry run of the installation for every host. Nothing is changed and no secrets are needed.
-        $loop = @{
-            InputObject     = @($hosts | ForEach-Object { @{ HostInfo = $_; PlanOnly = $true } })
-            FunctionName    = 'Invoke-NexusHostInstall'
-            Parameter       = @{ Config = $config; Session = $session; RunContext = $run }
-            FailureFunction = 'ConvertTo-NexusInstallFailure'
-            ThrottleLimit   = $ThrottleLimit
-            Activity        = 'NexusFleet sync: compare'
-        }
-        $steps = @(Get-NexusStep -Connector $config.Platform)
-        $results = @(Invoke-NexusHostLoop @loop | ForEach-Object { ConvertTo-NexusSyncResult -Plan $_ -Step $steps })
-
-        # 2. Nodes the platform knows that the inventory does not (the connector's GetNodes). A failure here is a
-        #    warning: the hosts still count.
-        $unmanaged = @()
+        # One run for the whole command (#245): Install-NexusNode, called below, logs into this run too.
+        $callerRun = $script:NexusActiveRun
+        $script:NexusActiveRun = $run
         try {
-            $nodes = @(Invoke-NexusPlatformOperation -Name 'GetNodes' -Config $config -Context @{ Session = $session })
-            $unmanaged = @($nodes | Where-Object { $_.Name -notin $hosts.Name } | ForEach-Object { ConvertTo-NexusSyncResult -Unmanaged $_.Name -Platform $config.Platform })
-        }
-        catch {
-            Write-Warning "$($config.Platform) could not be asked for the nodes, so unmanaged nodes are not reported: $($_.Exception.Message)"
-        }
+            # 1. Compare: the dry run of the installation for every host. Nothing is changed and no secrets are needed.
+            $loop = @{
+                InputObject     = @($hosts | ForEach-Object { @{ HostInfo = $_; PlanOnly = $true } })
+                FunctionName    = 'Invoke-NexusHostInstall'
+                Parameter       = @{ Config = $config; Session = $session; RunContext = $run }
+                FailureFunction = 'ConvertTo-NexusInstallFailure'
+                ThrottleLimit   = $ThrottleLimit
+                Activity        = 'NexusFleet sync: compare'
+            }
+            $steps = @(Get-NexusStep -Connector $config.Platform)
+            $results = @(Invoke-NexusHostLoop @loop | ForEach-Object { ConvertTo-NexusSyncResult -Plan $_ -Step $steps })
 
-        # 3. Repair: asked per host, with its differences. ShouldProcess is $false under -WhatIf.
-        $repair = @(
-            foreach ($result in $results | Where-Object Repairable) {
-                if ($PSCmdlet.ShouldProcess($result.Host, "Repair: $($result.Differences -join '; ')")) {
-                    $hosts | Where-Object Name -EQ $result.Host
+            # 2. Nodes the platform knows that the inventory does not (the connector's GetNodes). A failure here is a
+            #    warning: the hosts still count.
+            $unmanaged = @()
+            try {
+                $nodes = @(Invoke-NexusPlatformOperation -Name 'GetNodes' -Config $config -Context @{ Session = $session })
+                $unmanaged = @($nodes | Where-Object { $_.Name -notin $hosts.Name } | ForEach-Object { ConvertTo-NexusSyncResult -Unmanaged $_.Name -Platform $config.Platform })
+            }
+            catch {
+                Write-Warning "$($config.Platform) could not be asked for the nodes, so unmanaged nodes are not reported: $($_.Exception.Message)"
+            }
+
+            # 3. Repair: asked per host, with its differences. ShouldProcess is $false under -WhatIf.
+            $repair = @(
+                foreach ($result in $results | Where-Object Repairable) {
+                    if ($PSCmdlet.ShouldProcess($result.Host, "Repair: $($result.Differences -join '; ')")) {
+                        $hosts | Where-Object Name -EQ $result.Host
+                    }
+                }
+            )
+            if ($repair.Count -gt 0) {
+                Write-NexusLog -Context $run -Message "Sync: repair $($repair.Count) host(s) with Install-NexusNode"
+                # Install-NexusNode applies only the steps that are not in order. Asked already, so it must not ask again.
+                $install = @{ ThrottleLimit = $ThrottleLimit; Confirm = $false }
+                if ($RabbitMqUrl) { $install.RabbitMqUrl = $RabbitMqUrl }
+                if ($InternalApiToken) { $install.InternalApiToken = $InternalApiToken }
+                $installed = @($repair | Install-NexusNode @install)
+
+                foreach ($outcome in $installed) {
+                    $result = $results | Where-Object Host -EQ $outcome.Host
+                    $result.Repaired = $outcome.Success
+                    $result.Success = $outcome.Success
+                    $result.Error = $outcome.Error
                 }
             }
-        )
-        if ($repair.Count -gt 0) {
-            Write-NexusLog -Context $run -Message "Sync: repair $($repair.Count) host(s) with Install-NexusNode"
-            # Install-NexusNode applies only the steps that are not in order. Asked already, so it must not ask again.
-            $install = @{ ThrottleLimit = $ThrottleLimit; Confirm = $false }
-            if ($RabbitMqUrl) { $install.RabbitMqUrl = $RabbitMqUrl }
-            if ($InternalApiToken) { $install.InternalApiToken = $InternalApiToken }
-            $installed = @($repair | Install-NexusNode @install)
 
-            foreach ($outcome in $installed) {
-                $result = $results | Where-Object Host -EQ $outcome.Host
-                $result.Repaired = $outcome.Success
-                $result.Success = $outcome.Success
-                $result.Error = $outcome.Error
+            $drifted = @($results | Where-Object { -not $_.InSync }).Count
+            $repaired = @($results | Where-Object Repaired).Count
+            Write-NexusLog -Context $run -Message "Sync done: $drifted of $($hosts.Count) host(s) not in sync, $repaired repaired, $($unmanaged.Count) unmanaged node(s)"
+            foreach ($result in $results + $unmanaged) {
+                $result
             }
         }
-
-        $drifted = @($results | Where-Object { -not $_.InSync }).Count
-        $repaired = @($results | Where-Object Repaired).Count
-        Write-NexusLog -Context $run -Message "Sync done: $drifted of $($hosts.Count) host(s) not in sync, $repaired repaired, $($unmanaged.Count) unmanaged node(s)"
-        foreach ($result in $results + $unmanaged) {
-            $result
+        finally {
+            $script:NexusActiveRun = $callerRun
         }
     }
 }
