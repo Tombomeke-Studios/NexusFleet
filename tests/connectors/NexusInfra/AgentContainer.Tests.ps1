@@ -240,5 +240,42 @@ Describe 'Step AgentContainer' {
                 $Command -notmatch 'volume'
             }
         }
+
+        It 'renames the kept agent back, returns its env file and starts it (#243)' {
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-TestCommandResult }
+
+            & $step.Rollback $context
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -Times 1 -Exactly -ParameterFilter {
+                $Command -match "docker rename 'nexusinfra-node-agent-previous' 'nexusinfra-node-agent'" -and
+                $Command -match "mv -f '/etc/nexusinfra/agent.env.previous' '/etc/nexusinfra/agent.env'" -and
+                $Command -match "docker start 'nexusinfra-node-agent'"
+            }
+        }
+    }
+
+    Context 'Apply keeps what ran before, Complete removes it (#243)' {
+        It 'stops and renames a running agent instead of removing it, after copying its env file' {
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-TestCommandResult }
+
+            & $step.Apply $context
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -Times 1 -Exactly -ParameterFilter {
+                $Command -match "cp -p '/etc/nexusinfra/agent.env' '/etc/nexusinfra/agent.env.previous'" -and
+                $Command -match "docker stop 'nexusinfra-node-agent'" -and
+                $Command -match "docker rename 'nexusinfra-node-agent' 'nexusinfra-node-agent-previous'" -and
+                $Command -notmatch "docker rm -f 'nexusinfra-node-agent' "
+            }
+        }
+
+        It 'Complete removes the kept agent and its env file' {
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-TestCommandResult }
+
+            & $step.Complete $context
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -Times 1 -Exactly -ParameterFilter {
+                $Command -match "docker rm -f 'nexusinfra-node-agent-previous'" -and $Command -match "rm -f '/etc/nexusinfra/agent.env.previous'"
+            }
+        }
     }
 }

@@ -24,6 +24,15 @@ Describe 'Register-NexusStep and Get-NexusStep' {
         $step.Test | Should -BeOfType [scriptblock]
     }
 
+    It 'keeps Complete, and gives a step without it an empty one (nothing to tidy)' {
+        Register-NexusStep -Name 'Agent' -Order 30 -Test { $true } -Apply { } -Complete { 'tidy' }
+        Register-NexusStep -Name 'Verify' -Order 40 -Test { $true } -Apply { }
+
+        $steps = Get-NexusStep
+        (& $steps[0].Complete) | Should -Be 'tidy'
+        $steps[1].Complete | Should -BeOfType [scriptblock]
+    }
+
     It 'gives a step without Rollback an empty one (nothing to undo)' {
         Register-NexusStep -Name 'Verify' -Order 40 -Test { $true } -Apply { }
 

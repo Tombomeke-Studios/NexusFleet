@@ -82,11 +82,15 @@ function Invoke-NexusHostRemoval {
         $ssh = Get-NexusSshParameter -HostInfo $HostInfo -Config $Config
         $container = ConvertTo-NexusShellArgument -Value $Config.Agent.ContainerName
         $envFile = ConvertTo-NexusShellArgument -Value $Config.Agent.EnvFile
+        # What an installation keeps until it succeeded (#243); an interrupted one may have left it behind.
+        $previous = ConvertTo-NexusShellArgument -Value "$($Config.Agent.ContainerName)-previous"
+        $envPrevious = ConvertTo-NexusShellArgument -Value "$($Config.Agent.EnvFile).previous"
 
         # 1. What is on the host? Printed as key=value lines; nothing is changed.
         $result.Step = 'Host'
         $look = "if sudo -n docker inspect $container >/dev/null 2>&1; then echo exists=yes; else echo exists=no; fi; " +
-        "if sudo -n test -e $envFile; then echo envfile=yes; else echo envfile=no; fi"
+        "if sudo -n test -e $envFile; then echo envfile=yes; else echo envfile=no; fi; " +
+        "if sudo -n docker inspect $previous >/dev/null 2>&1 || sudo -n test -e $envPrevious; then echo previous=yes; else echo previous=no; fi"
         $answer = Invoke-NexusHostCommand @ssh -Command $look
         $reachable = -not $answer.TransportFailed
         if (-not $reachable -and -not $IgnoreUnreachableHost) {
@@ -94,7 +98,7 @@ function Invoke-NexusHostRemoval {
         }
         $facts = ConvertFrom-NexusFactLine -Text $answer.StdOut
         $containerThere = $facts.exists -eq 'yes'
-        $agentThere = $containerThere -or $facts.envfile -eq 'yes'
+        $agentThere = $containerThere -or $facts.envfile -eq 'yes' -or $facts.previous -eq 'yes'
         if ($reachable) {
             $result.Agent = if ($agentThere) { 'Present' } else { 'Absent' }
         }
@@ -133,6 +137,7 @@ function Invoke-NexusHostRemoval {
                 if ($containerThere) {
                     $remove = "sudo -n docker rm -f $container >/dev/null && $remove"
                 }
+                $remove += " && { sudo -n docker rm -f $previous >/dev/null 2>&1 || true; sudo -n rm -f $envPrevious; }"
                 $removed = Invoke-NexusHostCommand @ssh -Command $remove
                 if (-not $removed.Succeeded) {
                     throw "could not remove the agent from $name (exit $($removed.ExitCode)): $($removed.StdErr)"

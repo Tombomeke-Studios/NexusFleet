@@ -9,7 +9,8 @@ function Invoke-NexusStepSequence {
       2. Otherwise Apply (Applied), or with -PlanOnly only note that it would be applied (WouldApply).
     When a Test or Apply fails, the run stops there. The failed step and every step this run applied are
     rolled back, in reverse order. Steps that were already in order are left alone: NexusFleet does not
-    undo what it did not do. Steps after the failure are NotRun.
+    undo what it did not do. Steps after the failure are NotRun. When every step succeeded, each step this run
+    applied may tidy up (its Complete): a failure there is logged as a warning and changes nothing else.
 
     -PlanOnly is the dry run: only Test runs. It is a switch and not ShouldProcess, because this function
     also runs inside ForEach-Object -Parallel, where ShouldProcess is not available; the public cmdlet
@@ -139,6 +140,23 @@ function Invoke-NexusStepSequence {
                 $rollbackError = "Rollback of step '$($ordered[$i].Name)' failed: $($_.Exception.Message)"
                 $outcomes[$i].Error = (@($outcomes[$i].Error, $rollbackError) | Where-Object { $_ }) -join '; '
                 & $log $RunContext $ordered[$i].Name $rollbackError 'Error'
+            }
+        }
+    }
+
+    # Every step succeeded: let the steps this run applied tidy up (e.g. remove the backup a Rollback would have
+    # needed). A failure here only leaves something behind, the host is in order: it is logged, nothing else.
+    if ($failedIndex -lt 0 -and -not $PlanOnly) {
+        for ($i = 0; $i -lt $ordered.Count; $i++) {
+            $complete = $ordered[$i].PSObject.Properties['Complete']
+            if ($outcomes[$i].Outcome -ne 'Applied' -or -not $complete -or -not $complete.Value) {
+                continue
+            }
+            try {
+                $null = & $complete.Value $Context
+            }
+            catch {
+                & $log $RunContext $ordered[$i].Name "tidying up after the installation failed (left behind, removed on the next run): $($_.Exception.Message)" 'Warning'
             }
         }
     }

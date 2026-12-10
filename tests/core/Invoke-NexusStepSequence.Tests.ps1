@@ -11,7 +11,7 @@ BeforeAll {
 
     # A fake step. $Done says whether its Test reports "already in order"; every call is written to $calls.
     function Get-FakeStep {
-        param([string]$Name, [int]$Order, [bool]$Done = $false, [switch]$ApplyFails, [switch]$RollbackFails)
+        param([string]$Name, [int]$Order, [bool]$Done = $false, [switch]$ApplyFails, [switch]$RollbackFails, [switch]$CompleteFails)
         $calls = $script:calls
         [pscustomobject]@{
             PSTypeName = 'NexusFleet.Step'
@@ -20,6 +20,7 @@ BeforeAll {
             Test       = { param($Context) $calls.Add("test:$Name"); $Done }.GetNewClosure()
             Apply      = { param($Context) $calls.Add("apply:$Name"); if ($ApplyFails) { throw "apply of $Name broke" } }.GetNewClosure()
             Rollback   = { param($Context) $calls.Add("rollback:$Name"); if ($RollbackFails) { throw "rollback of $Name broke" } }.GetNewClosure()
+            Complete   = { param($Context) $calls.Add("complete:$Name"); if ($CompleteFails) { throw "complete of $Name broke" } }.GetNewClosure()
         }
     }
 }
@@ -50,7 +51,7 @@ Describe 'Invoke-NexusStepSequence' {
         $result.Success | Should -BeTrue
         $result.Steps.Step | Should -Be @('a', 'b', 'c')
         $result.Steps.Outcome | Should -Be @('AlreadyDone', 'Applied', 'Applied')
-        $script:calls -join ' ' | Should -Be 'test:a test:b apply:b test:c apply:c'
+        $script:calls -join ' ' | Should -Be 'test:a test:b apply:b test:c apply:c complete:b complete:c'
     }
 
     It 'returns only the result object, even when a step writes output' {
@@ -113,6 +114,50 @@ Describe 'Invoke-NexusStepSequence' {
         $result.Steps[1].Outcome | Should -Be 'Failed'
         $result.Steps[1].Rollback | Should -Be 'Failed'
         $result.Steps[1].Error | Should -BeLike "Apply of step 'b' failed*; Rollback of step 'b' failed*rollback of b broke*"
+    }
+
+    Context 'Complete: tidying up after a host succeeded' {
+        It 'runs Complete of every step this run applied, in Order, after the last step' {
+            $steps = (Get-FakeStep -Name 'a' -Order 10), (Get-FakeStep -Name 'b' -Order 20 -Done $true), (Get-FakeStep -Name 'c' -Order 30)
+
+            $null = Invoke-NexusStepSequence -HostName 'web01' -Step $steps -Context @{}
+
+            $script:calls | Should -Be @('test:a', 'apply:a', 'test:b', 'test:c', 'apply:c', 'complete:a', 'complete:c')
+        }
+
+        It 'never runs Complete when a step failed: the backup is what the rollback needed' {
+            $steps = (Get-FakeStep -Name 'a' -Order 10), (Get-FakeStep -Name 'b' -Order 20 -ApplyFails)
+
+            $null = Invoke-NexusStepSequence -HostName 'web01' -Step $steps -Context @{}
+
+            $script:calls | Should -Not -Contain 'complete:a'
+        }
+
+        It 'never runs Complete in a dry run' {
+            $null = Invoke-NexusStepSequence -HostName 'web01' -Step (Get-FakeStep -Name 'a' -Order 10) -Context @{} -PlanOnly
+
+            $script:calls | Should -Not -Contain 'complete:a'
+        }
+
+        It 'keeps the host successful when Complete fails, and logs a warning' {
+            $run = Initialize-NexusRunContext -LogRoot (Join-Path -Path $TestDrive -ChildPath 'complete')
+
+            $result = Invoke-NexusStepSequence -HostName 'web01' -Step (Get-FakeStep -Name 'a' -Order 10 -CompleteFails) -Context @{} -RunContext $run
+
+            $result.Success | Should -BeTrue
+            $result.Steps[0].Outcome | Should -Be 'Applied'
+            Get-Content -Path (Join-Path -Path $run.LogDirectory -ChildPath 'web01.log') -Raw |
+                Should -Match 'WARNING.*step=a tidying up after the installation failed.*complete of a broke'
+        }
+
+        It 'accepts a step without Complete (a step object made before the field existed)' {
+            $plain = [pscustomobject]@{
+                PSTypeName = 'NexusFleet.Step'; Name = 'old'; Order = 10
+                Test = { param($Context) $false }; Apply = { param($Context) }; Rollback = { param($Context) }
+            }
+
+            (Invoke-NexusStepSequence -HostName 'web01' -Step $plain -Context @{}).Success | Should -BeTrue
+        }
     }
 
     It 'treats a Test that throws as a failure and rolls back what was applied' {

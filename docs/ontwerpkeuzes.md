@@ -740,3 +740,34 @@ productie-VM heeft vaak geen publiek IP of geen SSH open naar internet: hoe komt
 - Getest: unit-tests, een LocalSsh-test met de echte ssh op Linux, Windows en macOS (ProxyCommand met een pad met een
   spatie), en een Integration-test door de E1-labcontainer als zijn eigen jump host. Een echte jump host in Azure is
   niet getest.
+
+### K26 — Een rollback zet terug wat er was, niet alleen weg wat erbij kwam (#243, #244, Tom, 2026-12-10)
+
+**Vraag.** Tom (2026-12-10): rollbacks moeten perfect zijn. Een audit vond twee gaten:
+- `AgentContainer` verving een draaiende agent (`-Force`, `Update-NexusNode`, een herstel door `Sync-NexusFleet`) door
+  hem te verwijderen. Faalde een latere stap, dan haalde de rollback ook de nieuwe weg: de node had **geen** agent meer.
+  Bij een outbound-host was bovendien een nieuw link-token gemaakt, dat de link van de oude agent verbrak.
+- `RegisterNode` verwijderde alleen een record dat de run zelf maakte. Een bestaand record waarvan de run naam, locatie
+  of agentUrl veranderde, hield na een rollback de nieuwe waarden.
+
+**Gekozen.**
+- `Apply` van `AgentContainer` stopt de oude agent en hernoemt hem naar `<naam>-previous`, en kopieert zijn env-bestand
+  naar `.previous`. `Rollback` verwijdert de nieuwe container, hernoemt de oude terug, zet zijn env-bestand terug en
+  start hem. Pas als **alle** stappen van de host gelukt zijn, verwijdert een nieuwe, optionele fase van het stapcontract,
+  `Complete`, de bewaarde agent.
+- Een outbound-agent waarvan de link werkt, houdt zijn eigen link-token: het wordt op de host uit de draaiende container
+  gelezen en verlaat de host nooit. Alleen een node zonder werkende link krijgt een nieuw token.
+- `RegisterNode` onthoudt in zijn `Test` het record zoals het was, en `Rollback` stuurt die waarden terug met `POST /nodes`.
+- `Remove-NexusNode` ruimt ook een `<naam>-previous` op die een onderbroken run achterliet.
+
+**Verworpen.**
+- *De oude agent pas verwijderen na de controle, zonder hernoemen*: twee containers kunnen niet tegelijk poort 9100
+  publiceren, en twee agents voor één node sturen allebei heartbeats.
+- *Bij een rollback de oude agent opnieuw aanmaken uit de config*: dan komt niet de agent terug die er was (een ander
+  image, andere geheimen), maar een nieuwe.
+- *Altijd een nieuw link-token*: dan kan een rollback van een outbound-host de oude agent nooit terugbrengen.
+
+**Gevolg.**
+- Tijdens een installatie staat de oude agent even gestopt op de host; dat was al zo (hij werd verwijderd).
+- Getest met de nep-fleet, met de echte scripts tegen een nagebootste `docker` en `sudo`, en in de integratietest op het
+  node-lab: een vervanging die faalt start dezelfde container weer, een vervanging die lukt laat niets achter.

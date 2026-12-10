@@ -35,19 +35,21 @@ One responsibility per folder in `src/`. All functions below are internal (not e
 
 ### Step
 
-A step is registered with `Register-NexusStep -Name -Order -Description -Test -Apply -Rollback`; each file in
-`src/steps/` registers one step when the module loads (the loader loads `core` before `steps`). Names and
-`Order` values are unique. All three script blocks receive one argument, the step context:
+A step is registered with `Register-NexusStep -Name -Order -Description -Test -Apply -Rollback -Complete`; each file
+in `src/steps/` registers one step when the module loads (the loader loads `core` before `steps`). Names and
+`Order` values are unique. All four script blocks receive one argument, the step context:
 
 | Block | Contract |
 |---|---|
 | `Test` | Returns `$true` when the host is already in the desired state, else `$false` (anything else is an error) |
 | `Apply` | Brings the host into that state; throws on failure. Output is discarded |
-| `Rollback` | Undoes `Apply`; must be safe after a half-finished `Apply`. Default: nothing |
+| `Rollback` | Undoes `Apply`: puts back what was there before, not only removes what it added; must be safe after a half-finished `Apply`. Default: nothing |
+| `Complete` | Runs once every step of the host succeeded, only for a step this run applied: removes what `Apply` kept for a `Rollback`. A failure is logged as a warning and changes nothing else. Default: nothing |
 
 `Invoke-NexusStepSequence` runs the steps for one host in `Order`: `Test`, then `Apply` when needed. On a failure
 it stops, and rolls back the failed step (if its `Apply` started) and every step it applied in this run, in
-reverse order; steps that were already in order are left alone. `-PlanOnly` (the dry run) runs only `Test`.
+reverse order; steps that were already in order are left alone. When every step succeeded, each applied step's
+`Complete` runs. `-PlanOnly` (the dry run) runs only `Test`.
 Result: one `NexusFleet.StepRunResult` with `Host`, `Success`, `PlanOnly`, `Step`, `Error` and per step
 `Step`, `Outcome` (`AlreadyDone`, `Applied`, `WouldApply`, `Failed`, `NotRun`), `Rollback` (`Done`, `Failed`)
 and `Error`.
@@ -240,7 +242,18 @@ with a doubling delay. Errors get ids: `NexusApi.Unauthorized` (401),
 ## Results, errors and rollback
 
 One result object per host: `NexusFleet.StepRunResult` (see Step above). Rollback runs in reverse order and only
-for what the run itself changed. The per-host engines never throw, and the host loop (below) catches anything that
+for what the run itself changed, and it restores what was there before (#243, #244, K26):
+
+| Step | `Apply` keeps | `Rollback` | `Complete` |
+|---|---|---|---|
+| `Docker` | — | removes Docker only when this run installed it | — |
+| `RegisterNode` | the record as it was (`State.PreviousRecord`) | deletes a record this run created; gives a record it changed its old name, location, connection and agentUrl back | — |
+| `AgentContainer` | the running agent, stopped, as `<name>-previous`, and its env file as `.previous` | removes the new container; renames the old one back, puts its env file back and starts it; without one, removes the new env file | removes `<name>-previous` and `.previous` |
+| `VerifyHealthy`, `AgentReachable` | — | nothing (they change nothing) | — |
+
+For an outbound host whose agent link is up, `AgentContainer` keeps the agent's own link token (read on the host
+from the running container) instead of minting a new one: a new token would cut the old agent's link, and the
+rollback could not bring it back. `Remove-NexusNode` also removes a `<name>-previous` that an interrupted run left. The per-host engines never throw, and the host loop (below) catches anything that
 still escapes, so one failing host never stops the others.
 
 ## Parallelism

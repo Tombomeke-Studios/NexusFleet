@@ -129,13 +129,36 @@ Describe 'Step RegisterNode' {
             Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusApi -Times 1 -Exactly -ParameterFilter { $Method -eq 'DELETE' -and $Path -eq '/nodes/node-web01' }
         }
 
-        It 'leaves a node alone that existed before this run' {
+        It 'never deletes a node that existed before this run' {
             Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith { }
             $context.State.NodeExisted = $true
 
             & $step.Rollback $context
 
-            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusApi -Times 0 -Exactly
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusApi -Times 0 -Exactly -ParameterFilter { $Method -eq 'DELETE' }
+        }
+
+        It 'gives a node that existed before its old labels back (#244)' {
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith { @([pscustomobject]@{ id = 'node-web01'; name = 'Web 01'; location = 'attic'; agentUrl = 'http://10.0.0.4:9100' }) }
+            $null = & $step.Test $context
+
+            & $step.Rollback $context
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusApi -Times 1 -Exactly -ParameterFilter {
+                $Method -eq 'POST' -and $Path -eq '/nodes' -and $Body.id -eq 'node-web01' -and $Body.name -eq 'Web 01' -and
+                $Body.location -eq 'attic' -and $Body.agentUrl -eq 'http://10.0.0.4:9100' -and $Body.connection -eq 'direct'
+            }
+        }
+
+        It 'gives an outbound node its old labels back without an agentUrl' {
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith { @([pscustomobject]@{ id = 'node-web01'; name = 'node-web01'; location = 'attic'; connection = 'outbound' }) }
+            $null = & $step.Test $context
+
+            & $step.Rollback $context
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusApi -Times 1 -Exactly -ParameterFilter {
+                $Method -eq 'POST' -and $Body.connection -eq 'outbound' -and -not $Body.ContainsKey('agentUrl')
+            }
         }
     }
 }

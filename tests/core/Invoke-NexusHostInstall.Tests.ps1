@@ -91,6 +91,37 @@ Describe 'Invoke-NexusHostInstall' {
             $fake.Changes | Should -BeNullOrEmpty
         }
 
+        It 'keeps the token of an agent whose link is up, so a rollback could bring that agent back (#243)' {
+            $null = & $installOutbound
+            $fake.Changes.Clear()
+
+            $forced = & $module {
+                param($HostInfo, $Config, $Session, $Secrets)
+                Invoke-NexusHostInstall -HostInfo $HostInfo -Config $Config -Session $Session -Secrets $Secrets -Force
+            } $outboundHost $config $tlsSession (Get-FakeSecretSet)
+
+            $forced.Success | Should -BeTrue
+            $fake.Changes | Should -Not -Contain 'POST /nodes/node-laptop/link-token'
+            # The token is read on the host from the running container: an empty third line, never the token itself.
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -ParameterFilter {
+                $Command -like '*docker run*' -and $Secret.Count -eq 3 -and
+                [System.Net.NetworkCredential]::new('', $Secret[2]).Password -eq '' -and $Command -like "*sed -n `"s/^AGENT_LINK_TOKEN=//p`"*"
+            }
+        }
+
+        It 'mints a new token when the link of the agent is down' {
+            $null = & $installOutbound
+            $fake.Nodes['node-laptop'].linked = $false
+            $fake.Changes.Clear()
+
+            $null = & $module {
+                param($HostInfo, $Config, $Session, $Secrets)
+                Invoke-NexusHostInstall -HostInfo $HostInfo -Config $Config -Session $Session -Secrets $Secrets -Force
+            } $outboundHost $config $tlsSession (Get-FakeSecretSet)
+
+            $fake.Changes | Should -Contain 'POST /nodes/node-laptop/link-token'
+        }
+
         It 'gives the preflight and the steps the link URL of the connection' {
             $null = & $installOutbound
 
@@ -131,7 +162,48 @@ Describe 'Invoke-NexusHostInstall' {
             $forced.Success | Should -BeTrue
             $forced.Changed | Should -BeTrue
             $forced.Steps.Outcome | Should -Be @('AlreadyDone', 'AlreadyDone', 'Applied', 'Applied', 'AlreadyDone')
-            $fake.Changes | Should -Be @('10.0.0.5 start agent')
+            # The running agent is kept until the new one is healthy, then removed (#243).
+            $fake.Changes | Should -Be @('10.0.0.5 keep previous agent', '10.0.0.5 start agent', '10.0.0.5 remove previous agent')
+        }
+
+        It 'brings the agent that ran before back when a later step fails (#243)' {
+            $fake.Hosts['10.0.0.5'].Docker = $true
+            $null = & $install
+            $fake.Changes.Clear()
+            $fake.Unreachable.Add('node-web01')
+
+            $result = & $install -Force
+
+            $result.Success | Should -BeFalse
+            $result.Step | Should -Be 'AgentReachable'
+            ($result.Steps | Where-Object Step -EQ 'AgentContainer').Rollback | Should -Be 'Done'
+            $fake.Changes | Should -Contain '10.0.0.5 restore previous agent'
+            $fake.Changes | Should -Not -Contain '10.0.0.5 remove previous agent'
+            $fake.Hosts['10.0.0.5'].Agent | Should -BeTrue
+            $fake.Hosts['10.0.0.5'].Previous | Should -BeNullOrEmpty
+        }
+
+        It 'brings the agent back when the new container does not even start (#243)' {
+            $fake.Hosts['10.0.0.5'].Docker = $true
+            $null = & $install
+            $fake.Changes.Clear()
+            $fake.FailAt = 'AgentContainer'
+
+            $result = & $install -Force
+
+            $result.Step | Should -Be 'AgentContainer'
+            $fake.Changes | Should -Contain '10.0.0.5 restore previous agent'
+            $fake.Hosts['10.0.0.5'].Agent | Should -BeTrue
+        }
+
+        It 'removes the agent and its env file on a host that had none before, as before' {
+            $fake.Unreachable.Add('node-web01')
+
+            $result = & $install
+
+            $result.Success | Should -BeFalse
+            $fake.Hosts['10.0.0.5'].Agent | Should -BeFalse
+            $fake.Changes | Should -Not -Contain '10.0.0.5 restore previous agent'
         }
 
         It 'only does what is missing: Docker present, node and agent not' {
@@ -237,6 +309,8 @@ Describe 'Invoke-NexusHostInstall' {
             $fake.Changes | Should -Not -Contain '10.0.0.5 remove docker'
             $fake.Changes | Should -Not -Contain 'DELETE /nodes/node-web01'
             $fake.Nodes.ContainsKey('node-web01') | Should -BeTrue
+            # RegisterNode changed its name; the rollback gives the old one back (#244).
+            $fake.Nodes['node-web01'].name | Should -Be 'old name'
         }
     }
 
