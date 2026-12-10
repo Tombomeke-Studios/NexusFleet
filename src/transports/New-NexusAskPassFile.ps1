@@ -9,8 +9,8 @@ function New-NexusAskPassFile {
     (Invoke-NexusSshClient -AskPass), so the password is typed once in PowerShell and is never put on a command line.
 
     The program holds no password itself: it prints the environment variable NEXUSFLEET_SSH_PASSWORD, which
-    Invoke-NexusSshClient sets only while ssh runs. On Linux and macOS it is a sh script with mode 700; on Windows a
-    .cmd file that starts this PowerShell to print the variable (cmd itself would mangle characters such as & and %).
+    Invoke-NexusSshClient sets only while ssh runs. On Linux and macOS it is a sh script with mode 700; on Windows
+    a .cmd file that starts this PowerShell to print the variable (cmd itself would mangle characters such as & and %).
     The file gets a random name in the temporary folder; the caller removes it.
 
     .PARAMETER Folder

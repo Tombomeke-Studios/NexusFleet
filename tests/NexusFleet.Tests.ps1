@@ -5,6 +5,10 @@ param()
 BeforeDiscovery {
     # The exported cmdlets, known while Pester discovers the tests (for the help test below).
     $exportedFunctions = @((Import-PowerShellDataFile -Path (Join-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -ChildPath 'NexusFleet.psd1')).FunctionsToExport)
+    # Every function in src/, the internal ones too: their help is what a reader of the code has (#242).
+    $sourceRoot = Join-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -ChildPath 'src'
+    $allFunctions = @(Get-ChildItem -Path $sourceRoot -Filter '*.ps1' -Recurse | Select-String -Pattern '^function ([\w-]+)' |
+            ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
 }
 
 BeforeAll {
@@ -218,6 +222,33 @@ Describe 'Help of every exported cmdlet' {
             $links = @($help.relatedLinks.navigationLink)
             @($links | Where-Object { $_.uri -match '^https://github\.com/Tombomeke-Studios/NexusFleet' }).Count | Should -BeGreaterThan 0 -Because 'one link goes to the online documentation'
             @($links | Where-Object { $_.linkText -match '^about_NexusFleet$|-Nexus' }).Count | Should -BeGreaterThan 0 -Because 'the related cmdlets or about_NexusFleet are linked'
+        }
+    }
+}
+
+Describe 'Help of every function, internal ones included (#242)' {
+    BeforeAll {
+        $script:module = Import-Module -Name $script:manifestPath -Force -PassThru
+    }
+
+    AfterAll {
+        Remove-Module -Name NexusFleet -Force -ErrorAction SilentlyContinue
+    }
+
+    # A help line that starts with a dot and a word (".env of ...") is read as an unknown help keyword, and then
+    # PowerShell drops the whole help block without a word. Get-Help then shows only the syntax.
+    It '<_> has help that parses: a written synopsis and a description for every parameter' -ForEach $allFunctions {
+        $name = $_
+        $help, $parameters = & $script:module {
+            param($Name)
+            (Get-Help -Name $Name -Full), (Get-Command -Name $Name).Parameters.Keys
+        } $name
+
+        $help.Synopsis | Should -Not -Match "^\s*$name " -Because 'without parsed help the synopsis is only the syntax'
+        $common = [System.Management.Automation.PSCmdlet]::CommonParameters + [System.Management.Automation.PSCmdlet]::OptionalCommonParameters
+        foreach ($parameter in $parameters | Where-Object { $_ -notin $common }) {
+            $parameterHelp = $help.parameters.parameter | Where-Object { $_.name -eq $parameter }
+            ($parameterHelp.description.Text -join '') | Should -Not -BeNullOrEmpty -Because "parameter -$parameter needs a .PARAMETER description"
         }
     }
 }

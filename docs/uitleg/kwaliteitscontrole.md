@@ -110,6 +110,13 @@ alleen parameters gebruiken die bestaan, en een uitleg hebben. Daarbij `.INPUTS`
 naar de verwante cmdlets en de online documentatie, en dat `about_NexusFleet` meegeleverd wordt. De eerste keer vond
 die test in alle zes cmdlets ontbrekende delen, en een voorbeeld dat de cmdlet niet eens gebruikte.
 
+Sinds #242 kijkt een tweede test naar **elke** functie uit `src/`, ook de interne: is de help gelezen (een eigen
+synopsis, niet alleen de syntaxis) en heeft elke parameter een beschrijving? Aanleiding: bij twee interne functies
+begon een helpregel met `.env` en `.cmd`. PowerShell leest een regel die met een punt en een woord begint als een
+help-sleutelwoord (`.SYNOPSIS`, `.PARAMETER`, ...). Een onbekend sleutelwoord maakt het hele helpblok ongeldig, en
+`Get-Help` toont dan zonder foutmelding alleen de syntaxis. Een interne functie wordt via de module opgevraagd:
+`& $module { Get-Help ... }`, want buiten de module bestaat ze niet.
+
 ### Tests over de tests
 
 `tests/Quality.Tests.ps1` vindt gaten die anders een mens moet zien:
@@ -323,3 +330,4 @@ Of op GitHub: tabblad **Actions** van de repository.
 10. Waarom ziet een mock-body geen `$script:`-variabelen van het testbestand, en waarom is de teller een hashtable?
 11. Hoe vindt `tests/Quality.Tests.ps1` een config-sleutel waarvoor geen controleregel bestaat?
 12. Waarom is "de cmdlet heeft help" niet genoeg, en wat controleert de helptest nog meer?
+13. Waarom kon de help van een interne functie verdwijnen zonder dat een test het merkte, en hoe merkt de test het nu?
