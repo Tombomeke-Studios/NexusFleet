@@ -69,7 +69,7 @@ Results go in `docs/ontwerpkeuzes.md`; scripts in `lab/`. These decide choices t
 - [x] **[Tom]** Decide on a NexusInfra release with the agent link: release it as 0.4.1 (#111)
 - [ ] **[Tom]** Demo on 3–5 lab VMs; measure the automated time against the E0 baseline
 - [ ] **[Tom]** Check the three "Klaar als" criteria (CLAUDE.md section 9) on the real VMs
-- [ ] Merge `dev → main`, tag `v1.0.0`
+- [ ] Merge `dev → main`, tag `v1.0.0` (#251)
 
 ## Phase 4g — Rollback, help and logging without gaps
 
