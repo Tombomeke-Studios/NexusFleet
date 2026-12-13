@@ -37,3 +37,7 @@
 | `Get-NexusPublicUrl.Tests.ps1` | The session's public address, else the address connected to |
 | `Read-NexusLocalFile.Tests.ps1` | A readable file without sudo; a root-only file with `sudo -n cat`; nothing without sudo |
 | `Test-NexusLoopbackHost.Tests.ps1` | localhost, 127.x and ::1 are this computer; other names and addresses are not |
+| `Resolve-NexusServerList.Tests.ps1` | Servers from the pipeline as they are, an empty pipeline as none, else the platform's servers with the filters |
+| `Get-NexusExpiredBackup.Tests.ps1` | `KeepLast`, `KeepDays`, both, no policy, and the newest backup always kept |
+| `Format-NexusRetention.Tests.ps1` | A policy in words |
+| `ConvertTo-NexusUtcTime.Tests.ps1` | ISO-8601 text, a local `[datetime]`, nothing |

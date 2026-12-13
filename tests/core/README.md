@@ -15,6 +15,7 @@
 | `Invoke-NexusHostRemoval.Tests.ps1` | A removal against the fake fleet: the order (deregister, agent, deregister again after a last heartbeat), a second run, a node NexusInfra refuses, an unreachable host, the dry run |
 | `Get-NexusHostStatus.Tests.ps1` | The facts one host reports about itself, an unreachable host, and odd answers |
 | `ConvertTo-NexusNodeStatus.Tests.ps1` | Merging the platform's view (a `NexusFleet.PlatformNode`) and the host's view: `Ok` and a `Problem` in plain words, with the platform's name and the connector's own problems |
+| `Get-NexusServerRetention.Tests.ps1` | One server's retention against the fake backup platform: in order with or without a configured policy, a different policy, backups left beyond its own, a server that cannot be read |
 | `ConvertTo-Nexus*Failure.Tests.ps1` | The failure results that keep "one result per host" true |
 
 ## The fake fleet
