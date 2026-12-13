@@ -278,20 +278,25 @@ function Add-NexusNode {
         # Stop before any host is asked or prepared when the install could not run anyway (#224): it needs the connection,
         # and (unless this is a dry run) the agent's secrets. Found once here, they are handed to Install-NexusNode.
         $session = Get-NexusSession
+        # The platform's agent secrets (K28), with the same names as Install-NexusNode's parameters, so they are handed
+        # on as they are: NexusInfra's RabbitMqUrl and InternalApiToken, Portainer's AgentSecret.
+        $agentSecrets = @{}
         if (-not $WhatIfPreference) {
-            $found = Get-NexusAgentSecret -Config $config -RabbitMqUrl $RabbitMqUrl -InternalApiToken $InternalApiToken
-            $RabbitMqUrl = $found.RabbitMqUrl
-            $InternalApiToken = $found.InternalApiToken
+            $given = @{}
+            if ($RabbitMqUrl) { $given.RabbitMqUrl = $RabbitMqUrl }
+            if ($InternalApiToken) { $given.InternalApiToken = $InternalApiToken }
+            # Without warnings here: Install-NexusNode checks the same secrets again and warns there, once.
+            $agentSecrets = Invoke-NexusPlatformOperation -Name 'GetSecrets' -Config $config -Context @{ Given = $given } -WarningAction SilentlyContinue
         }
 
         # One run for the whole command (#245): preparing machines here and the installation by Install-NexusNode write
         # into one log folder. While Install-NexusNode runs, $script:NexusActiveRun is this run, so it logs there too.
         # Every secret this command knows is redacted from it, the passwords included.
-        $plain = foreach ($secure in $session.Token, $RabbitMqUrl, $InternalApiToken, $Password, $SudoPassword) {
+        $plain = foreach ($secure in @($session.Token, $Password, $SudoPassword) + @($agentSecrets.Values)) {
             if ($secure) { [System.Net.NetworkCredential]::new('', $secure).Password }
         }
-        if ($RabbitMqUrl) {
-            $plain = @($plain) + @(Get-NexusUrlPassword -Url ([System.Net.NetworkCredential]::new('', $RabbitMqUrl).Password))
+        if ($agentSecrets.RabbitMqUrl) {
+            $plain = @($plain) + @(Get-NexusUrlPassword -Url ([System.Net.NetworkCredential]::new('', $agentSecrets.RabbitMqUrl).Password))
         }
         $run = Initialize-NexusRunContext -LogRoot $config.Log.Directory -KeepRuns $config.Log.KeepRuns -Secret $plain
         Write-NexusLog -Context $run -Message "Add-NexusNode: $(@($list.Hosts).Count) host(s): $(@($list.Hosts).Name -join ', ')"
@@ -355,11 +360,8 @@ function Add-NexusNode {
             # Exactly Install-NexusNode, with only the parameters that were given. -WhatIf and -Confirm reach it by themselves
             # ($WhatIfPreference and $ConfirmPreference are inherited).
             $install = @{}
-            if ($RabbitMqUrl) {
-                $install.RabbitMqUrl = $RabbitMqUrl
-            }
-            if ($InternalApiToken) {
-                $install.InternalApiToken = $InternalApiToken
+            foreach ($key in $agentSecrets.Keys) {
+                $install[$key] = $agentSecrets[$key]
             }
             if ($PSBoundParameters.ContainsKey('ThrottleLimit')) {
                 $install.ThrottleLimit = $ThrottleLimit

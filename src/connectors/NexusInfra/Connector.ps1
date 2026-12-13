@@ -182,6 +182,18 @@ Register-NexusConnector -Name 'NexusInfra' -Description 'NexusInfra: self-hosted
         }
     }
 
+    # The agent's two secrets for Install-NexusNode (K28): the broker URL (RABBITMQ_URL) and INTERNAL_API_TOKEN.
+    # $Context.Given holds what was passed as parameters; the rest is stored (Set-NexusAgentSecret) or read from
+    # NexusInfra's .env (K23), both through Get-NexusAgentSecret. A broker URL with a typo would only fail at the very
+    # end, when the node never becomes healthy: it is checked now, before any host is touched.
+    GetSecrets         = {
+        param([hashtable]$Context)
+        $config = $Context.Config
+        $found = Get-NexusAgentSecret -Config $config -RabbitMqUrl $Context.Given.RabbitMqUrl -InternalApiToken $Context.Given.InternalApiToken
+        Assert-NexusBrokerUrl -Url $found.RabbitMqUrl -ExpectedHost $config.Broker.Host
+        @{ RabbitMqUrl = $found.RabbitMqUrl; InternalApiToken = $found.InternalApiToken }
+    }
+
     # The preflight checks only NexusInfra needs, for Test-NexusHost: each has a Name, a shell Test that succeeds when
     # all is well (the engine runs it on the host), the Pass and Fail details, and the Fix for a failure.
     #   Broker     the agent sends its heartbeats to the broker, so the host must reach it (config Broker)
