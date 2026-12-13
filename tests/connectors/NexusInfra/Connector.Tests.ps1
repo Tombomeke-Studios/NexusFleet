@@ -34,7 +34,7 @@ Describe 'The NexusInfra connector' {
     It 'is registered with its config sections' {
         $connector = & $module { Get-NexusConnector -Name 'NexusInfra' }
 
-        $connector.ConfigSection | Should -Be @('Api', 'Agent', 'Broker', 'Health', 'Servers')
+        $connector.ConfigSection | Should -Be @('Api', 'Agent', 'Broker', 'Health', 'Servers', 'Backup')
     }
 
     It 'is the platform of the default config' {
@@ -149,5 +149,102 @@ Describe 'The NexusInfra operation RemoveNode' {
         Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith { throw 'NexusInfra answered 403 Forbidden.' }
 
         { & $operation -Name 'RemoveNode' -Context @{ Session = $session; Id = 'node-web01' } } | Should -Throw -ExpectedMessage 'NexusInfra answered 403 Forbidden.'
+    }
+}
+
+Describe 'The NexusInfra operation GetBackups' {
+    It 'asks GET /deployments/<id>/backups and gives each backup with a UTC CreatedAt' {
+        Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith {
+            @(
+                [pscustomobject]@{ id = 'bk-2'; name = 'backup-2'; path = '/data'; ref = 'bk_2'; sizeBytes = 2048; createdAt = '2026-12-02T10:00:00.000Z'; offsite = 'stored' }
+                [pscustomobject]@{ id = 'bk-1'; name = 'backup-1'; path = '/data'; ref = 'bk_1'; sizeBytes = 1024; createdAt = '2026-12-01T10:00:00.000Z'; offsite = $null }
+            )
+        }
+
+        $backups = @(& $operation -Name 'GetBackups' -Context @{ Session = $session; ServerId = 'srv-1' })
+
+        Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusApi -Times 1 -Exactly -ParameterFilter { $Method -eq 'GET' -and $Path -eq '/deployments/srv-1/backups' }
+        $backups | Should -HaveCount 2
+        $backups[0].Id | Should -Be 'bk-2'
+        $backups[0].Name | Should -Be 'backup-2'
+        $backups[0].Path | Should -Be '/data'
+        $backups[0].SizeBytes | Should -Be 2048
+        $backups[0].CreatedAt | Should -Be ([datetime]::new(2026, 12, 2, 10, 0, 0, [System.DateTimeKind]::Utc))
+        $backups[0].Offsite | Should -Be 'stored'
+        $backups[1].Offsite | Should -BeNullOrEmpty
+    }
+
+    It 'escapes the server id in the path' {
+        Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith { @() }
+
+        $null = & $operation -Name 'GetBackups' -Context @{ Session = $session; ServerId = 'a/b' }
+
+        Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusApi -Times 1 -Exactly -ParameterFilter { $Path -eq '/deployments/a%2Fb/backups' }
+    }
+}
+
+Describe 'The NexusInfra operation InvokeBackup' {
+    It 'asks POST /deployments/<id>/backups with Backup.TimeoutSeconds and gives the new backup' {
+        Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith {
+            [pscustomobject]@{ id = 'bk-3'; name = 'backup-3'; path = '/data'; sizeBytes = 4096; createdAt = '2026-12-03T10:00:00.000Z'; offsite = 'failed'; expired = 2 }
+        }
+
+        $backup = & $operation -Name 'InvokeBackup' -Context @{ Session = $session; ServerId = 'srv-1' }
+
+        Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusApi -Times 1 -Exactly -ParameterFilter {
+            $Method -eq 'POST' -and $Path -eq '/deployments/srv-1/backups' -and $TimeoutSeconds -eq 300
+        }
+        $backup.Id | Should -Be 'bk-3'
+        $backup.Name | Should -Be 'backup-3'
+        $backup.SizeBytes | Should -Be 4096
+        $backup.Offsite | Should -Be 'failed'
+        $backup.Expired | Should -Be 2
+    }
+
+    It 'passes on NexusInfra''s refusal as it is (a server that is not running: 409)' {
+        Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith {
+            $refused = [System.InvalidOperationException]::new('NexusInfra API POST failed 409. NexusInfra says: deployment is not running')
+            throw [System.Management.Automation.ErrorRecord]::new($refused, 'NexusApi.Conflict', 'ResourceExists', $null)
+        }
+
+        { & $operation -Name 'InvokeBackup' -Context @{ Session = $session; ServerId = 'srv-1' } } | Should -Throw -ErrorId 'NexusApi.Conflict*'
+    }
+}
+
+Describe 'The NexusInfra operation GetBackupRetention' {
+    It 'reads backupRetention of GET /deployments/<id>, with 0 for no limit' -ForEach @(
+        @{ Retention = [pscustomobject]@{ keepLast = 7; keepDays = 30 }; KeepLast = 7; KeepDays = 30 }
+        @{ Retention = [pscustomobject]@{ keepLast = 3 }; KeepLast = 3; KeepDays = 0 }
+        @{ Retention = [pscustomobject]@{}; KeepLast = 0; KeepDays = 0 }
+        @{ Retention = $null; KeepLast = 0; KeepDays = 0 }
+    ) {
+        $answer = [pscustomobject]@{ id = 'srv-1'; name = 'web'; backupRetention = $Retention }
+        Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith { $answer }
+
+        $policy = & $operation -Name 'GetBackupRetention' -Context @{ Session = $session; ServerId = 'srv-1' }
+
+        Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusApi -Times 1 -Exactly -ParameterFilter { $Method -eq 'GET' -and $Path -eq '/deployments/srv-1' }
+        $policy.KeepLast | Should -Be $KeepLast
+        $policy.KeepDays | Should -Be $KeepDays
+    }
+}
+
+Describe 'The NexusInfra operation SetBackupRetention' {
+    It 'sends PUT /deployments/<id>/backups/retention, 0 as null, and gives how many backups NexusInfra removed' {
+        $sent = @{}
+        Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith {
+            $sent.Body = $Body
+            [pscustomobject]@{ backupRetention = [pscustomobject]@{ keepLast = 7 }; expired = 4 }
+        }
+
+        $answer = & $operation -Name 'SetBackupRetention' -Context @{ Session = $session; ServerId = 'srv-1'; KeepLast = 7; KeepDays = 0 }
+
+        Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusApi -Times 1 -Exactly -ParameterFilter { $Method -eq 'PUT' -and $Path -eq '/deployments/srv-1/backups/retention' }
+        $sent.Body.keepLast | Should -Be 7
+        $sent.Body.ContainsKey('keepDays') | Should -BeTrue
+        $sent.Body.keepDays | Should -BeNullOrEmpty
+        $answer.KeepLast | Should -Be 7
+        $answer.KeepDays | Should -Be 0
+        $answer.Expired | Should -Be 4
     }
 }

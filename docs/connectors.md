@@ -15,7 +15,8 @@ connector, not by changing the engine.
 (`Register-NexusStep -Connector`, `Get-NexusStep -Connector`), the config key `Platform`, and the platform operations
 `Connect`, `GetNodes`, `RemoveNode`, `GetServers` and `InvokeServerAction` (`Register-NexusConnector -Operation`,
 `Invoke-NexusPlatformOperation`), which `Connect-NexusFleet`, status, drift, removal and the server cmdlets use.
-and `GetHostChecks` (the preflight). Every operation of the contract exists now.
+and `GetHostChecks` (the preflight), and the backup operations `GetBackups`, `InvokeBackup`, `GetBackupRetention` and
+`SetBackupRetention` (the backup cmdlets, K30–K32). Every operation of the contract exists now.
 
 A folder `src/connectors/<Name>/` with:
 
@@ -40,6 +41,10 @@ operation's own values. An operation talks to the platform's API; it never uses 
 | `RemoveNode` | `Session`, `Config`, `Id` | `Removed`; throws `NexusFleet.NodeInUse` when the platform refuses (for example: servers still run on it) | `Remove-NexusNode` |
 | `GetServers` | `Session`, `Config`, the filters `Node`, `Status`, `Name` (each may be empty) | `NexusFleet.Server` objects (`Id`, `Name`, `Status`, `Node`, `Type`) | `Get-NexusServer` |
 | `InvokeServerAction` | `Session`, `Config`, `Action` (`start`, `stop`, `restart`, `kill`), `Ids` | one answer per id: `Id`, `Name`, `Success`, `Status`, `Error`; never throws for one server or one failed request | `Invoke-NexusFleetAction`, which makes the `NexusFleet.ActionResult`s and handles `-WhatIf` |
+| `GetBackups` | `Session`, `Config`, `ServerId` | the server's backups: `Id`, `Name`, `Path`, `SizeBytes`, `CreatedAt` (UTC), `Offsite` | `Get-NexusBackup`, the retention check |
+| `InvokeBackup` | `Session`, `Config`, `ServerId` | the new backup (as above) plus `Expired`, how many old backups the platform's retention removed; throws when the platform refuses | `Backup-NexusFleet` |
+| `GetBackupRetention` | `Session`, `Config`, `ServerId` | the server's policy: `KeepLast`, `KeepDays` (`0` = no limit) | the retention check |
+| `SetBackupRetention` | `Session`, `Config`, `ServerId`, `KeepLast`, `KeepDays` | `KeepLast`, `KeepDays`, `Expired` (how many backups the platform removed when it applied the policy) | `Set-NexusBackupRetention` |
 | `GetHostChecks` | `Config`, `HostInfo`, `LinkUrl`, `LinkUnsupported` | extra preflight checks, each with `Name`, `Test` (a shell condition that succeeds when all is well, or `$null` for a check that fails without asking the host), `Pass` and `Fail` (the details), and `Fix` (the sentence that says what to do) | `Test-NexusHost`, `Install-NexusNode` (the preflight) |
 
 An operation the platform does not have is left out. The engine runs an operation with
@@ -132,5 +137,5 @@ can only register an environment whose agent already answers.
 
 | Name | Platform | Status |
 |---|---|---|
-| `NexusInfra` | [NexusInfra](https://github.com/Tombomeke-Studios/NexusInfra) | `src/connectors/NexusInfra/`: registered, with its four steps and the operations `GetNodes` (`GET /nodes`) `RemoveNode` (`DELETE /nodes/<id>`, `409` = `NexusFleet.NodeInUse`), `Connect` (`GET /me`, `GET /users`, `GET /config`), `GetHostChecks` (Broker, AgentLink), `GetServers` (`GET /deployments`) and `InvokeServerAction` (`POST /deployments/bulk`); its steps `RegisterNode`, `VerifyHealthy` and `AgentReachable` call its API directly, which is fine inside a connector; the other operations follow |
+| `NexusInfra` | [NexusInfra](https://github.com/Tombomeke-Studios/NexusInfra) | `src/connectors/NexusInfra/`: registered, with its four steps and the operations `GetNodes` (`GET /nodes`) `RemoveNode` (`DELETE /nodes/<id>`, `409` = `NexusFleet.NodeInUse`), `Connect` (`GET /me`, `GET /users`, `GET /config`), `GetHostChecks` (Broker, AgentLink), `GetServers` (`GET /deployments`) and `InvokeServerAction` (`POST /deployments/bulk`), and for backups `GetBackups`, `InvokeBackup`, `GetBackupRetention` and `SetBackupRetention` (K30, K31); its steps `RegisterNode`, `VerifyHealthy` and `AgentReachable` call its API directly, which is fine inside a connector; the other operations follow |
 | `Portainer` | [Portainer CE](https://www.portainer.io/) | planned, as the proof that the contract fits a second platform |
