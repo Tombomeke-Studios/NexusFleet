@@ -9,7 +9,8 @@ function Get-NexusHostStatus {
       uptime      seconds since the host started
       diskfreemb  free MB on /
       docker      the Docker version, empty when Docker is missing
-      agent       state|started|restarts|image of the agent container (Agent.ContainerName), empty when missing
+      agent       state|started|restarts|image of the agent container (ContainerName in the platform's agent
+                  section, Get-NexusAgentConfig; Agent for NexusInfra), empty when missing
     A host that cannot be reached gets Reachable = $false and the reason in Error; any unexpected error is reported
     the same way, so one bad host never stops the others.
 
@@ -17,7 +18,8 @@ function Get-NexusHostStatus {
     A NexusFleet.Host from Import-NexusInventory.
 
     .PARAMETER Config
-    The NexusFleet config (Get-NexusConfig): Ssh and Agent.ContainerName are used.
+    The NexusFleet config (Get-NexusConfig): Ssh and the ContainerName of the platform's agent section are used. A
+    config without Platform uses Agent.
 
     .PARAMETER RunContext
     Optional run context: the outcome is then logged in the host's log.
@@ -68,7 +70,12 @@ echo "diskfreemb=$(df -Pm / | awk 'NR==2 {print $4}')"
 if command -v docker >/dev/null 2>&1; then echo "docker=$(docker --version 2>/dev/null)"; else echo "docker="; fi
 if a=$(sudo -n docker inspect --format '{{.State.Status}}|{{.State.StartedAt}}|{{.RestartCount}}|{{.Config.Image}}' {Name} 2>/dev/null); then echo "agent=$a"; else echo "agent="; fi
 '@
-        $script = $script.Replace('{Name}', (ConvertTo-NexusShellArgument -Value $Config.Agent.ContainerName))
+        # The agent container of the configured platform (K27).
+        $agent = $Config.Agent
+        if ($Config.Platform) {
+            $agent = Get-NexusAgentConfig -Config $Config
+        }
+        $script = $script.Replace('{Name}', (ConvertTo-NexusShellArgument -Value $agent.ContainerName))
         $answer = Invoke-NexusHostCommand @ssh -Command $script
 
         # Exit 255 is ssh itself failing (host down, key refused): then nothing is known about the host. Any other

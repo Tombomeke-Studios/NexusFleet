@@ -17,6 +17,7 @@ The run writes `TestResults/report-<suite>.md`, with every failure, its reason a
 |---|---|
 | `NexusFleet.Tests.ps1` | The module as a whole: the manifest, the loader, the exports, and the **help test**. Every cmdlet needs a real description, every parameter, two explained examples that parse, inputs, outputs, notes, links and the about topic |
 | `Quality.Tests.ps1` | **Tests about the tests.** Every config value has a validation rule, every error id is asserted somewhere, every link in the docs works, and every cmdlet passes the log settings |
+| `NoPrompt.Tests.ps1` | **Callable by other tools** (#181): the only `Read-Host` is in `Read-NexusAnswer` (checked in the syntax tree of every file), and every exported cmdlet, called with all its parameters and `-Confirm:$false`, asks nothing, even with a person at the keyboard. A new cmdlet must be added to its table. `Start-NexusFleetSetup` is the one exception: interactive by design |
 | [`core/`](core/README.md) | The step runner, the per-host engines, the contracts |
 | [`steps/`](steps/README.md) | Each shared installation step |
 | [`connectors/NexusInfra/`](connectors/NexusInfra/README.md) | The NexusInfra connector and its installation steps |

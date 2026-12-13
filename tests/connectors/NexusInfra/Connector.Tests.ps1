@@ -1,5 +1,7 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '',
     Justification = 'Pester: variables set in BeforeAll are used in It blocks; the analyzer does not look across script blocks.')]
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '',
+    Justification = 'Test data: a fake broker URL, never a real secret.')]
 param()
 
 BeforeAll {
@@ -149,5 +151,36 @@ Describe 'The NexusInfra operation RemoveNode' {
         Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith { throw 'NexusInfra answered 403 Forbidden.' }
 
         { & $operation -Name 'RemoveNode' -Context @{ Session = $session; Id = 'node-web01' } } | Should -Throw -ExpectedMessage 'NexusInfra answered 403 Forbidden.'
+    }
+}
+
+Describe 'The NexusInfra operation GetSecrets (K28)' {
+    BeforeAll {
+        $given = Get-FakeSecretSet
+    }
+
+    It 'gives the two agent secrets that were passed, without asking where they are stored' {
+        Mock -ModuleName NexusFleet -CommandName Get-NexusStoredToken -MockWith { throw 'not asked' }
+
+        $secrets = & $operation -Name 'GetSecrets' -Context @{ Given = @{ RabbitMqUrl = $given.RabbitMqUrl; InternalApiToken = $given.InternalApiToken } }
+
+        $secrets.Keys | Sort-Object | Should -Be @('InternalApiToken', 'RabbitMqUrl')
+        [System.Net.NetworkCredential]::new('', $secrets.RabbitMqUrl).Password | Should -Be 'amqp://fleet:Br0ker-pass@broker:5672'
+        Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusStoredToken -Times 0 -Exactly
+    }
+
+    It 'finds what was not passed the way Get-NexusAgentSecret does (stored, then the .env)' {
+        Mock -ModuleName NexusFleet -CommandName Get-NexusAgentSecret -MockWith { @{ RabbitMqUrl = $given.RabbitMqUrl; InternalApiToken = $given.InternalApiToken } }
+
+        $null = & $operation -Name 'GetSecrets' -Context @{ Given = @{} }
+
+        Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusAgentSecret -Times 1 -Exactly
+    }
+
+    It 'refuses a broken broker URL before any host is touched' {
+        $broken = ConvertTo-SecureString -String 'amqp://fleet:<password>@broker:5672' -AsPlainText -Force
+
+        { & $operation -Name 'GetSecrets' -Context @{ Given = @{ RabbitMqUrl = $broken; InternalApiToken = $given.InternalApiToken } } } |
+            Should -Throw -ErrorId 'NexusFleet.BrokerUrlInvalid*'
     }
 }

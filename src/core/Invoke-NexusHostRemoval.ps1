@@ -80,11 +80,16 @@ function Invoke-NexusHostRemoval {
 
     try {
         $ssh = Get-NexusSshParameter -HostInfo $HostInfo -Config $Config
-        $container = ConvertTo-NexusShellArgument -Value $Config.Agent.ContainerName
-        $envFile = ConvertTo-NexusShellArgument -Value $Config.Agent.EnvFile
+        # The agent container of the configured platform (K27): Agent for NexusInfra, PortainerAgent for Portainer.
+        $agent = $Config.Agent
+        if ($Config.Platform) {
+            $agent = Get-NexusAgentConfig -Config $Config
+        }
+        $container = ConvertTo-NexusShellArgument -Value $agent.ContainerName
+        $envFile = ConvertTo-NexusShellArgument -Value $agent.EnvFile
         # What an installation keeps until it succeeded (#243); an interrupted one may have left it behind.
-        $previous = ConvertTo-NexusShellArgument -Value "$($Config.Agent.ContainerName)-previous"
-        $envPrevious = ConvertTo-NexusShellArgument -Value "$($Config.Agent.EnvFile).previous"
+        $previous = ConvertTo-NexusShellArgument -Value "$($agent.ContainerName)-previous"
+        $envPrevious = ConvertTo-NexusShellArgument -Value "$($agent.EnvFile).previous"
 
         # 1. What is on the host? Printed as key=value lines; nothing is changed.
         $result.Step = 'Host'

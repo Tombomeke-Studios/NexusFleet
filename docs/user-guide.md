@@ -209,6 +209,13 @@ With all three parameters it asks nothing (for scripts):
 Set-NexusAgentSecret -BrokerUser nexusinfra -BrokerPassword $brokerPassword -InternalApiToken $internalToken
 ```
 
+For Portainer (`Platform = 'Portainer'`) the agent has one secret instead, the `AGENT_SECRET` of the Portainer server;
+it asks nothing:
+
+```powershell
+Set-NexusAgentSecret -AgentSecret (Read-Host -AsSecureString -Prompt 'AGENT_SECRET of the Portainer server')
+```
+
 Where the secrets go depends on `Secrets.Store` ([configuration.md](configuration.md#secrets-where-secrets-are-kept)):
 by default SecretManagement (a vault); with `File` on Windows a file in your user folder that only your Windows account
 can decrypt.
@@ -229,6 +236,34 @@ platform. `-Platform` must be the platform the config chooses (the key `Platform
 uses that platform's connector: another one stops with `NexusFleet.PlatformMismatch`. Without `-Platform`, the
 config's platform is used. It asks for the token, remembers the address and takes `-AllowUnencryptedHttp` exactly
 like `Connect-NexusInfra` above.
+
+### Portainer
+
+NexusFleet can also turn hosts into **agent environments of Portainer CE** ([connectors.md](connectors.md#portainer)).
+Set the platform and the Portainer address (with `/api`) in your user folder's `config.psd1`
+([configuration.md](configuration.md#portainer-and-portaineragent-only-for-platform-portainer)):
+
+```powershell
+@{
+    Platform = 'Portainer'
+    Api      = @{ BaseUrl = 'https://portainer.example.com:9443/api'; SecretName = 'NexusFleet-PortainerApiKey' }
+}
+```
+
+Then the same cmdlets work for Portainer:
+
+```powershell
+Connect-NexusFleet -Platform Portainer -Save                  # the API key of a Portainer administrator (My account > Access tokens)
+Set-NexusAgentSecret -AgentSecret (Read-Host -AsSecureString)  # the AGENT_SECRET the Portainer server runs with
+Import-NexusInventory | Install-NexusNode -WhatIf              # the plan: Docker, PortainerAgent, RegisterEnvironment, VerifyEnvironmentUp
+Import-NexusInventory | Install-NexusNode
+Get-NexusFleetStatus                                           # healthy = Portainer reports the environment up
+Get-NexusServer -Node node-web01                               # the containers of that environment
+```
+
+The Portainer server must run with that same `AGENT_SECRET` (`-e AGENT_SECRET=...`), and reach every host on port 9001.
+`Update-NexusNode` is NexusInfra's alone (`NexusFleet.MaintenanceUnsupported`), and a host with `reach: outbound` fails
+the preflight (Portainer's Edge agent is not supported).
 
 ## Many machines at once
 
@@ -371,6 +406,9 @@ node-vps01    False Reachable cannot reach 203.0.113.10:2222 over ssh: ... Conne
 `($hosts | Test-NexusHost)[0].Checks` shows every check of a host. Fix what fails, then check again.
 
 ## Install-NexusNode
+
+For Portainer the agent's one secret is the `AGENT_SECRET`: `-AgentSecret`, else the one
+[`Set-NexusAgentSecret -AgentSecret`](#set-nexusagentsecret) stored ([Portainer](#portainer)).
 
 The agent needs two secrets, built from three values in NexusInfra's `.env`. Install-NexusNode finds them itself, in
 this order: the parameters `-RabbitMqUrl` and `-InternalApiToken`; else what [`Set-NexusAgentSecret`](#set-nexusagentsecret)
