@@ -109,12 +109,16 @@ THE WORKFLOW
            $hosts | Update-NexusNode -WhatIf
            $hosts | Update-NexusNode
 
-    9. Back up the running servers across the fleet. NexusInfra makes the
-       backups itself; NexusFleet starts them across the fleet:
+    9. Back up the running servers across the fleet, and check that every
+       server keeps its backups as the config says (Backup.KeepLast,
+       Backup.KeepDays). NexusInfra makes and removes the backups itself;
+       NexusFleet starts them and sets the policy:
 
            Backup-NexusFleet -WhatIf
            Backup-NexusFleet
            Get-NexusBackup -Node node-home01
+           Test-NexusBackupRetention
+           Set-NexusBackupRetention -WhatIf
 
 THE CMDLETS
     Connect-NexusFleet       Connects to the platform of the config (-Platform).
@@ -134,6 +138,8 @@ THE CMDLETS
     Update-NexusNode         Upgrades the agents node by node (rolling).
     Get-NexusBackup          Lists the backups of every server.
     Backup-NexusFleet        Backs up servers across the fleet now.
+    Test-NexusBackupRetention  Checks every server's backup retention policy.
+    Set-NexusBackupRetention   Sets that policy; NexusInfra removes the rest.
 
     Get-Help <cmdlet> -Full shows every parameter, the output and examples.
 
@@ -209,7 +215,9 @@ SEE ALSO
     Update-NexusNode
     Get-NexusBackup
     Backup-NexusFleet
+    Test-NexusBackupRetention
+    Set-NexusBackupRetention
     https://github.com/Tombomeke-Studios/NexusFleet/blob/dev/docs/user-guide.md
 
 KEYWORDS
-    NexusInfra, node, fleet, agent, inventory, preflight, backup
+    NexusInfra, node, fleet, agent, inventory, preflight, backup, retention
