@@ -54,8 +54,13 @@ Elke andere verbinding wordt meteen dichtgedaan.
    }
    ```
 
-   De Test vraagt Docker nu ook op welk adres de poort gepubliceerd is (`{{.HostIp}}`), en verwacht
-   `127.0.0.1:9100->9100/tcp`. Klopt `AGENT_URL` of de poort niet meer, dan maakt de stap de agent opnieuw.
+   De Test vraagt Docker nu ook op welk adres de poort gepubliceerd is, met `docker port` (regels als
+   `9100/tcp -> 127.0.0.1:9100`). Met de proxy aan moeten alle regels `127.0.0.1` noemen; met de proxy uit mag dat
+   juist niet. Klopt `AGENT_URL` of de poort niet meer, dan maakt de stap de agent opnieuw.
+
+   Eerst stond dit in de `docker inspect --format`-template als `{{.HostIp}}`. In het lab faalde daardoor de hele
+   template (in Docker's eigen types heet het veld `HostIP`, alleen in de JSON `HostIp`), en zag de Test geen enkele
+   instelling meer: elke tweede run maakte de agent opnieuw. `docker port` hangt niet af van zo'n veldnaam.
 
 4. **AgentProxy (35).** De Test vraagt de host in één ssh-oproep: bestaat de container, draait hij, welk image, welk
    herstartbeleid, welk netwerk, met welke Caddyfile werd hij gestart (een label), en wat is de SHA-256 van de

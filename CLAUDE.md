@@ -332,6 +332,9 @@ never committed.
   with a trailing `
 `. Pipe bytes instead: `[Text.Encoding]::UTF8.GetBytes($secret) | ssh ...` (PowerShell 7.4+,
   see `docs/ontwerpkeuzes.md` E1 and K4).
+- **`docker inspect --format` runs on Docker's Go types, not on the JSON**: a field whose Go name differs from its JSON
+  key (`HostIp` in JSON, `HostIP` in Go, and other types in newer Docker) breaks the **whole** template, so every fact
+  of it is lost. The address a port is published on comes from `docker port` (AgentContainer, K33).
 - Use `StrictHostKeyChecking=accept-new` (never `no`): new hosts are trusted, a changed host key is refused.
 - In the lab, address containers as `127.0.0.1`: `localhost` tries IPv6 first and costs ~2 s per connection.
 - Target hosts: fresh Ubuntu VMs with a key-authorised user that may `sudo`.
