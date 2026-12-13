@@ -109,4 +109,38 @@ Describe 'Set-NexusAgentSecret' {
         $log | Should -Match 'Agent secrets for broker 10\.0\.0\.2:5672 as user nexusinfra stored \(File\)'
         $log | Should -Not -Match 'p@ss|p%40ss|internal-T0ken'
     }
+
+    Context 'Portainer: -AgentSecret (K28)' {
+        It 'stores the AGENT_SECRET under Portainer.AgentSecretName without asking anything' {
+            $agentSecret = ConvertTo-SecureString -String 'portainer-Agent-S3cret' -AsPlainText -Force
+
+            $result = Set-NexusAgentSecret -AgentSecret $agentSecret
+
+            $stored.Keys | Should -Be @('NexusFleet-PortainerAgentSecret')
+            ConvertFrom-TestSecret $stored['NexusFleet-PortainerAgentSecret'] | Should -Be 'portainer-Agent-S3cret'
+            $result.Saved | Should -BeTrue
+            $result.BrokerHost | Should -BeNullOrEmpty
+            Should -Invoke -ModuleName NexusFleet -CommandName Read-NexusAnswer -Times 0 -Exactly
+        }
+
+        It 'refuses an empty AGENT_SECRET' {
+            { Set-NexusAgentSecret -AgentSecret ([securestring]::new()) } | Should -Throw -ErrorId 'NexusFleet.AgentSecretEmpty*'
+        }
+
+        It 'stores nothing with -WhatIf, and never shows the secret in its log' {
+            $agentSecret = ConvertTo-SecureString -String 'portainer-Agent-S3cret' -AsPlainText -Force
+
+            $result = Set-NexusAgentSecret -AgentSecret $agentSecret -WhatIf
+
+            $result.Saved | Should -BeFalse
+            Should -Invoke -ModuleName NexusFleet -CommandName Save-NexusStoredToken -Times 0 -Exactly
+            Get-Content -Path (Join-Path -Path $runContext.LogDirectory -ChildPath 'run.log') -Raw | Should -Not -Match 'portainer-Agent-S3cret'
+        }
+
+        It 'cannot be combined with the NexusInfra parameters' {
+            $agentSecret = ConvertTo-SecureString -String 'portainer-Agent-S3cret' -AsPlainText -Force
+
+            { Set-NexusAgentSecret -AgentSecret $agentSecret -BrokerUser 'nexusinfra' } | Should -Throw -ErrorId 'AmbiguousParameterSet*'
+        }
+    }
 }
