@@ -150,6 +150,19 @@ function Get-NexusConfig {
         @{ Key = 'Log.KeepRuns'; Expect = 'a whole number 0-10000 (0 keeps every run)'; Test = { param($v) $v -is [int] -and $v -ge 0 -and $v -le 10000 } }
         @{ Key = 'Servers.PageSize'; Expect = 'a whole number 1-200 (NexusInfra gives at most 200 per page)'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 200 } }
         @{ Key = 'Secrets.Store'; Expect = "'Auto', 'File' or 'SecretManagement'"; Test = { param($v) $v -is [string] -and $v -in 'Auto', 'File', 'SecretManagement' } }
+        @{ Key = 'Portainer.ApiKeyHeader'; Expect = 'an HTTP header name'; Test = { param($v) $v -is [string] -and $v -match '^[A-Za-z][A-Za-z0-9-]*$' } }
+        @{ Key = 'Portainer.GroupId'; Expect = 'a whole number 1 or more (a Portainer environment group)'; Test = { param($v) $v -is [int] -and $v -ge 1 } }
+        @{ Key = 'Portainer.AgentSecretName'; Expect = 'a secret name (letters, digits, . _ -)'; Test = { param($v) $v -is [string] -and $v -match '^[A-Za-z0-9._-]+$' } }
+        @{ Key = 'Portainer.VerifyTimeoutSeconds'; Expect = 'a whole number 1-3600'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 3600 } }
+        @{ Key = 'Portainer.PollIntervalSeconds'; Expect = 'a whole number 1-60'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 60 } }
+        @{ Key = 'PortainerAgent.Image'; Expect = 'an image name'; Test = { param($v) $v -is [string] -and $v -match '^\S+$' } }
+        @{ Key = 'PortainerAgent.ContainerName'; Expect = 'a Docker container name'; Test = { param($v) $v -is [string] -and $v -match '^[a-zA-Z0-9][a-zA-Z0-9_.-]+$' } }
+        @{ Key = 'PortainerAgent.Port'; Expect = 'a port number 1-65535'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 65535 } }
+        @{ Key = 'PortainerAgent.RestartPolicy'; Expect = "'always' or 'unless-stopped' (other policies leave the environment down after a reboot)"; Test = { param($v) $v -in 'always', 'unless-stopped' } }
+        @{ Key = 'PortainerAgent.DockerSocket'; Expect = 'an absolute Linux path'; Test = { param($v) $v -is [string] -and $v -match '^/\S*$' } }
+        @{ Key = 'PortainerAgent.VolumesPath'; Expect = 'an absolute Linux path'; Test = { param($v) $v -is [string] -and $v -match '^/\S*$' } }
+        @{ Key = 'PortainerAgent.EnvFile'; Expect = 'an absolute Linux path to a file'; Test = { param($v) $v -is [string] -and $v -match '^(/[A-Za-z0-9._-]+)+$' } }
+        @{ Key = 'PortainerAgent.SecretEnvName'; Expect = 'an environment variable name'; Test = { param($v) $v -is [string] -and $v -match '^[A-Z_][A-Z0-9_]*$' } }
         @{ Key = 'Servers.BulkMaxIds'; Expect = 'a whole number 1-100 (NexusInfra refuses more than 100)'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 100 } }
     )
 

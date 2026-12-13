@@ -18,7 +18,10 @@ Register-NexusStep -Connector 'NexusInfra' -Name 'AgentContainer' -Order 30 -Des
     $outbound = $hostInfo.Reach -eq 'outbound'
     $name = ConvertTo-NexusShellArgument -Value $agent.ContainerName
 
-    # Prints key=value lines about the container. Of the environment only NODE_ID, AGENT_URL and AGENT_LINK_URL:
+    # Prints key=value lines about the container. Where a port is published (all addresses, or 127.0.0.1 only for the
+    # agent proxy, K33) comes from 'docker port' ("9100/tcp -> 127.0.0.1:9100"): the address field of the inspect
+    # template has another name in Docker's types than in its JSON, and a template error loses every line.
+    # Of the environment only NODE_ID, AGENT_URL and AGENT_LINK_URL:
     # the secrets (RABBITMQ_URL, INTERNAL_API_TOKEN, AGENT_LINK_TOKEN) never leave the host.
     $script = @'
 c={Name}
@@ -27,10 +30,11 @@ echo "exists=yes"
 sudo -n docker inspect --format 'image={{.Config.Image}}
 running={{.State.Running}}
 restart={{.HostConfig.RestartPolicy.Name}}
-{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}port={{if .HostIp}}{{.HostIp}}:{{end}}{{.HostPort}}->{{$p}}
+{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}port={{.HostPort}}->{{$p}}
 {{end}}{{end}}{{range .Mounts}}mount={{if .Name}}{{.Name}}{{else}}{{.Source}}{{end}}:{{.Destination}}
 {{end}}{{range .HostConfig.ExtraHosts}}host={{.}}
 {{end}}' "$c"
+sudo -n docker port "$c" | sed 's/^/published=/'
 sudo -n docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$c" | grep -E '^({NodeIdName}|{AgentUrlName}|{LinkUrlName})=' | sed 's/^/env=/'
 '@
     $script = $script.Replace('{Name}', $name).Replace('{NodeIdName}', $agent.EnvNames.NodeId).
@@ -62,14 +66,18 @@ sudo -n docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$c"
         $linkEnv = "$($agent.EnvNames.LinkUrl)=$($Context.LinkUrl)"
         $wanted[$linkEnv] = $facts.env -contains $linkEnv
     }
-    elseif ($agent.Proxy.Enabled) {
-        # Only the proxy on this host reaches the agent (K33); Docker-published ports would bypass ufw.
-        $wanted["port $($agent.Port) is published on 127.0.0.1 only"] = $facts.port -contains "127.0.0.1:$($agent.Port)->$($agent.Port)/tcp"
-        $urlEnv = "$($agent.EnvNames.AgentUrl)=$($hostInfo.AgentUrl)"
-        $wanted[$urlEnv] = $facts.env -contains $urlEnv
-    }
     else {
+        # Published on 127.0.0.1 only: every line of 'docker port' names that address.
+        $onLoopback = "$($agent.Port)/tcp -> 127.0.0.1:$($agent.Port)"
+        $loopbackOnly = @($facts.published).Count -gt 0 -and @($facts.published | Where-Object { $_ -ne $onLoopback }).Count -eq 0
         $wanted["port $($agent.Port) is published"] = $facts.port -contains "$($agent.Port)->$($agent.Port)/tcp"
+        if ($agent.Proxy.Enabled) {
+            # Only the proxy on this host reaches the agent (K33); Docker-published ports would bypass ufw.
+            $wanted["port $($agent.Port) is published on 127.0.0.1 only"] = $loopbackOnly
+        }
+        else {
+            $wanted["port $($agent.Port) is published on every address"] = -not $loopbackOnly
+        }
         $urlEnv = "$($agent.EnvNames.AgentUrl)=$($hostInfo.AgentUrl)"
         $wanted[$urlEnv] = $facts.env -contains $urlEnv
     }

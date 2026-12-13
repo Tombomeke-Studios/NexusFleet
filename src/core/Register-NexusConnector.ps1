@@ -3,7 +3,7 @@
 $script:NexusConnectorRegistry = @{}
 
 # The operations a connector can have (docs/connectors.md, "The platform operations").
-$script:NexusPlatformOperationNames = @('Connect', 'GetNodes', 'RemoveNode', 'GetServers', 'InvokeServerAction', 'GetHostChecks')
+$script:NexusPlatformOperationNames = @('Connect', 'GetNodes', 'RemoveNode', 'GetServers', 'InvokeServerAction', 'GetHostChecks', 'GetSecrets')
 
 function Register-NexusConnector {
     <#
@@ -27,6 +27,11 @@ function Register-NexusConnector {
     The top-level config sections that hold this platform's values (e.g. Api, Agent), so it is clear which values
     belong to which platform.
 
+    .PARAMETER AgentSection
+    The config section that describes the platform's agent container, with at least ContainerName and EnvFile. The
+    engine reads it where it looks at the agent without the platform's steps: the status and the removal of a host.
+    Default: Agent (NexusInfra's).
+
     .PARAMETER Operation
     The platform operations (docs/connectors.md): a hashtable of script blocks, keyed by the operation's name
     (GetNodes, RemoveNode, ...). Each script block gets one hashtable with the session, the config and the
@@ -49,6 +54,9 @@ function Register-NexusConnector {
 
         [string[]]$ConfigSection = @(),
 
+        [ValidatePattern('^[A-Za-z][A-Za-z0-9]*$')]
+        [string]$AgentSection = 'Agent',
+
         [hashtable]$Operation = @{}
     )
 
@@ -68,6 +76,7 @@ function Register-NexusConnector {
         Name          = $Name
         Description   = $Description
         ConfigSection = @($ConfigSection)
+        AgentSection  = $AgentSection
         Operation     = $Operation
     }
 }

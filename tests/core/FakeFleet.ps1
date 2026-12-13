@@ -198,8 +198,8 @@ function Invoke-FakeHostCommand {
             if (-not $state.Agent) { return Get-FakeCommandResult -HostName $HostName -StdOut 'exists=no', $proxyThere }
             # A direct agent publishes its port and knows its AGENT_URL; an outbound agent has only its link URL.
             $reach = if ($state.LinkUrl) { @("env=AGENT_LINK_URL=$($state.LinkUrl)") }
-            elseif ($state.Publish -like '127.0.0.1:*') { @('port=127.0.0.1:9100->9100/tcp', "env=AGENT_URL=$($state.AgentUrl)") }
-            else { @('port=9100->9100/tcp', "env=AGENT_URL=http://${HostName}:9100") }
+            elseif ($state.Publish -like '127.0.0.1:*') { @('port=9100->9100/tcp', 'published=9100/tcp -> 127.0.0.1:9100', "env=AGENT_URL=$($state.AgentUrl)") }
+            else { @('port=9100->9100/tcp', 'published=9100/tcp -> 0.0.0.0:9100', 'published=9100/tcp -> [::]:9100', "env=AGENT_URL=http://${HostName}:9100") }
             return Get-FakeCommandResult -HostName $HostName -StdOut (@(
                     'exists=yes', 'image=ghcr.io/tombomeke-studios/nexusinfra/node-agent:community', 'running=true', 'restart=unless-stopped',
                     'mount=/var/run/docker.sock:/var/run/docker.sock', 'mount=nexusinfra-backups:/var/lib/nexusinfra/backups',

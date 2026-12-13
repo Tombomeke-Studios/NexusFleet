@@ -82,6 +82,17 @@ return $response
 Een lijst in een variabele die je teruggeeft, stuurt PowerShell item per item door, zoals elk commando doet. De
 mocks in de unit-tests gaven al losse items terug; alleen de `LocalHttp`-test met een echte HTTP-server laat het zien.
 
+### Een ander platform (K27)
+
+Sinds de Portainer-connector heeft `Invoke-NexusApi` drie optionele parameters. Voor NexusInfra verandert niets.
+- `-TokenHeader 'X-API-Key'`: het token gaat in die header in plaats van als bearer-token (Portainer wil het zo).
+  `Invoke-RestMethod` kent een SecureString alleen voor `-Authentication Bearer`, dus voor een header wordt de tekst
+  alleen voor dit ene verzoek uitgepakt. De weigering van `http://` naar een andere machine geldt net zo.
+- `-Form @{ ... }`: een multipart-formulier in plaats van JSON (`POST /endpoints` van Portainer). Niet samen met `-Body`.
+- `-Platform 'Portainer'`: de naam in de foutmelding ("Portainer API POST /endpoints failed 409 ... Portainer says:
+  ..."). Een foutantwoord `{ message, details }` wordt gelezen zoals NexusInfra's `{ error }`, en een `304` wordt
+  `NexusApi.NotModified`.
+
 ## 4. Waarom zo
 
 - **Eén functie voor alle API-oproepen.** Verandert NexusInfra iets aan de API of de authenticatie, dan pas je

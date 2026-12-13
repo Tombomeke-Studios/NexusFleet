@@ -24,6 +24,9 @@ function Set-NexusAgentSecret {
     SecretManagement.
     They never appear in the output or in a log. -WhatIf checks everything and stores nothing.
 
+    For Platform Portainer (docs/connectors.md) the agent has one secret instead: the AGENT_SECRET that the Portainer
+    server and every Portainer agent share. Store it with -AgentSecret; it is kept under Portainer.AgentSecretName.
+
     .PARAMETER BrokerUser
     The broker user (RABBITMQ_USER in the control plane's .env). Asked when not given, with 'nexusinfra' as default.
 
@@ -32,6 +35,10 @@ function Set-NexusAgentSecret {
 
     .PARAMETER InternalApiToken
     NexusInfra's INTERNAL_API_TOKEN (in the control plane's .env), as a SecureString. Asked (hidden) when not given.
+
+    .PARAMETER AgentSecret
+    Only for Platform Portainer: the AGENT_SECRET of the Portainer server, as a SecureString. Nothing else is asked or
+    stored. Not together with the three NexusInfra parameters.
 
     .EXAMPLE
     Set-NexusAgentSecret
@@ -48,13 +55,18 @@ function Set-NexusAgentSecret {
 
     Asks the three values and checks the broker URL, but stores nothing.
 
+    .EXAMPLE
+    Set-NexusAgentSecret -AgentSecret (Read-Host -AsSecureString -Prompt 'AGENT_SECRET of the Portainer server')
+
+    For Platform Portainer: stores the AGENT_SECRET that Install-NexusNode gives every Portainer agent.
+
     .INPUTS
     None. Set-NexusAgentSecret does not take pipeline input.
 
     .OUTPUTS
     NexusFleet.AgentSecret
     BrokerHost, BrokerPort, BrokerUser, Store (File or SecretManagement), Saved (false with -WhatIf), RunId. Never a
-    secret.
+    secret. With -AgentSecret the three broker properties are empty.
 
     .NOTES
     Error ids: NexusFleet.AgentSecretEmpty (nothing typed for a secret), NexusFleet.BrokerUrlInvalid,
@@ -75,18 +87,51 @@ function Set-NexusAgentSecret {
     .LINK
     Connect-NexusInfra
     #>
-    [CmdletBinding(SupportsShouldProcess)]
+    [CmdletBinding(SupportsShouldProcess, DefaultParameterSetName = 'NexusInfra')]
     [OutputType([pscustomobject])]
     param(
+        [Parameter(ParameterSetName = 'NexusInfra')]
         [ValidatePattern('^[^\s<>]+$')]
         [string]$BrokerUser,
 
+        [Parameter(ParameterSetName = 'NexusInfra')]
         [securestring]$BrokerPassword,
 
-        [securestring]$InternalApiToken
+        [Parameter(ParameterSetName = 'NexusInfra')]
+        [securestring]$InternalApiToken,
+
+        [Parameter(Mandatory, ParameterSetName = 'Portainer')]
+        [securestring]$AgentSecret
     )
 
     $config = Get-NexusConfig
+
+    # Portainer (K28): one secret, given, so nothing is asked.
+    if ($PSCmdlet.ParameterSetName -eq 'Portainer') {
+        if ($AgentSecret.Length -eq 0) {
+            $PSCmdlet.ThrowTerminatingError([System.Management.Automation.ErrorRecord]::new(
+                    [System.ArgumentException]::new('The AGENT_SECRET is empty; nothing was stored.'),
+                    'NexusFleet.AgentSecretEmpty', 'InvalidArgument', 'AGENT_SECRET'))
+        }
+        $store = Get-NexusSecretStore -Store $config.Secrets.Store
+        $run = Initialize-NexusRunContext -LogRoot $config.Log.Directory -KeepRuns $config.Log.KeepRuns -Secret ([System.Net.NetworkCredential]::new('', $AgentSecret).Password)
+        $name = $config.Portainer.AgentSecretName
+        $saved = $false
+        if ($PSCmdlet.ShouldProcess($name, "Store the Portainer AGENT_SECRET ($store)")) {
+            Save-NexusStoredToken -SecretName $name -Token $AgentSecret -Label 'AGENT_SECRET'
+            $saved = $true
+        }
+        Write-NexusLog -Context $run -Message ('Portainer AGENT_SECRET ' + $(if ($saved) { "stored as $name ($store)" } else { 'checked, not stored (-WhatIf)' }))
+        return [pscustomobject]@{
+            PSTypeName = 'NexusFleet.AgentSecret'
+            BrokerHost = $null
+            BrokerPort = $null
+            BrokerUser = $null
+            Store      = $store
+            Saved      = $saved
+            RunId      = $run.RunId
+        }
+    }
     $brokerHost = $config.Broker.Host
     $brokerPort = $config.Broker.Port
 

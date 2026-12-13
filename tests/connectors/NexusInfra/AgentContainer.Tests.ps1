@@ -16,6 +16,8 @@ BeforeAll {
             running = 'running=true'
             restart = 'restart=unless-stopped'
             port    = 'port=9100->9100/tcp'
+            all4    = 'published=9100/tcp -> 0.0.0.0:9100'
+            all6    = 'published=9100/tcp -> [::]:9100'
             socket  = 'mount=/var/run/docker.sock:/var/run/docker.sock'
             backups = 'mount=nexusinfra-backups:/var/lib/nexusinfra/backups'
             gateway = 'host=host.docker.internal:host-gateway'
@@ -148,16 +150,25 @@ Describe 'Step AgentContainer' {
         }
     }
 
+    It 'is not in order with the proxy off when the agent is published on 127.0.0.1 only (the proxy was turned off)' {
+        Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith {
+            Get-InspectResult -Replace @{ all4 = 'published=9100/tcp -> 127.0.0.1:9100' } -Drop 'all6'
+        }
+
+        & $step.Test $context | Should -BeFalse
+        $context.State.Detail | Should -Match 'published on every address'
+    }
+
     Context 'with the agent proxy on (K33)' {
         BeforeEach {
             $context.Config.Agent.Proxy.Enabled = $true
             $context.Config.Agent.Proxy.AllowFrom = @('10.0.0.2')
             $context.HostInfo.AgentUrl = 'http://10.0.0.5:9101'
-            $proxied = @{ port = 'port=127.0.0.1:9100->9100/tcp'; url = 'env=AGENT_URL=http://10.0.0.5:9101' }
+            $proxied = @{ all4 = 'published=9100/tcp -> 127.0.0.1:9100'; url = 'env=AGENT_URL=http://10.0.0.5:9101' }
         }
 
         It 'is in order when the agent is published on 127.0.0.1 only' {
-            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-InspectResult -Replace $proxied }
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-InspectResult -Replace $proxied -Drop 'all6' }
 
             & $step.Test $context | Should -BeTrue
         }
@@ -169,12 +180,14 @@ Describe 'Step AgentContainer' {
             $context.State.Detail | Should -Match 'port 9100 is published on 127.0.0.1 only'
         }
 
-        It 'asks the host for the address a port is published on' {
-            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-InspectResult -Replace $proxied }
+        It 'asks the host for the address a port is published on with docker port, not with an inspect template' {
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-InspectResult -Replace $proxied -Drop 'all6' }
 
             $null = & $step.Test $context
 
-            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -ParameterFilter { $Command -match '\{\{if \.HostIp\}\}\{\{\.HostIp\}\}:\{\{end\}\}' }
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -ParameterFilter {
+                $Command -match 'docker port "\$c"' -and $Command -notmatch 'HostIp|HostIP'
+            }
         }
 
         It 'publishes the port on 127.0.0.1 only, and tells the agent the proxy''s URL' {
