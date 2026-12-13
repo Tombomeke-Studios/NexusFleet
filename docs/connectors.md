@@ -215,7 +215,7 @@ system, which a node does not need.
 
 ### Not yet
 
-- **A lab for the integration test.** The plan: `lab/portainer-lab/` with a pinned Portainer CE container (image by
+- **A lab for the integration test** ([#270](https://github.com/Tombomeke-Studios/NexusFleet/issues/270)). The plan: `lab/portainer-lab/` with a pinned Portainer CE container (image by
   digest, `--http-enabled` on loopback, `AGENT_SECRET` set, the admin made with `POST /users/admin/init` and an API key
   with `POST /users/<id>/tokens`), one host of the node lab, and an Integration test that installs, runs a second time,
   and removes. It needs the digests from Docker Hub, which this sandbox cannot reach; it is wired into

@@ -181,9 +181,11 @@ Portainer connector, nothing changes for NexusInfra: existing tests and the CI d
 - [x] `Connect-NexusFleet -Platform` with `Connect-NexusInfra` as its short form; `GetServers` and `InvokeServerAction` for the server cmdlets (#178)
 - [ ] **[Tom]** Confirm K18 (`-Platform` must be the config's platform, `NexusFleet.PlatformMismatch`), a proposal in `docs/ontwerpkeuzes.md`
 - [x] The Broker and AgentLink preflight checks come from the NexusInfra connector (`GetHostChecks`) (#179)
-- [ ] Portainer connector: operations, steps (agent container, register environment, verify up), tests, a lab for the integration test (#180)
-- [ ] A test that no cmdlet prompts when every parameter is given, so other tools can call NexusFleet (#181)
-- [ ] `docs/connectors.md` complete with both connectors, and `docs/uitleg/connectoren.md` (#182)
+- [x] Portainer connector: operations, steps (agent container, register environment, verify up), tests with a fake Portainer (#180). Engine changes for it: `Invoke-NexusApi -TokenHeader/-Form/-Platform`, `Register-NexusConnector -AgentSection` + `Get-NexusAgentConfig`, the operation `GetSecrets`, `Install-NexusNode -AgentSecret`, `Set-NexusAgentSecret -AgentSecret`
+- [ ] A Portainer lab (Portainer CE by digest) and an integration test for the Portainer connector; into `integration.yml` once stable (#270). Not built yet: Docker Hub was unreachable where #180 was built
+- [ ] **[Tom]** Confirm K27 (one `Api` section for the chosen platform, the key in its own header), K28 (`GetSecrets`) and K29 (how Portainer maps onto the contract), proposals in `docs/ontwerpkeuzes.md`
+- [x] A test that no cmdlet prompts when every parameter is given, so other tools can call NexusFleet (#181)
+- [x] `docs/connectors.md` complete with both connectors, and `docs/uitleg/connectoren.md` (#182)
 
 ### `feature/secure-connection`
 - [ ] Extra steps: Caddy in front of the agent with an IP allowlist, agent bound to `127.0.0.1`
