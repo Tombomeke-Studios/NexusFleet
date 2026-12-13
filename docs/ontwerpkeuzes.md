@@ -927,9 +927,9 @@ niets, K11.)
 - **Docker vóór versie 28** liet een machine op hetzelfde netwerk soms bij een poort die op `127.0.0.1` gepubliceerd is
   (een pakket naar `127.0.0.1` met het MAC-adres van de host). Daarom de labtest van Tom (#263), met de Docker-versie van
   de VM's erbij.
-- Te testen met de nep-fleet (aan, nog eens, uit, rollback) en met een integratietest in het node-lab (#259): node-lab1
-  mag node-lab2 niet meer bereiken op 9100, de proxy moet zijn verbinding sluiten, en NexusInfra moet de node nog
-  besturen.
+- Getest met de nep-fleet (aan, een tweede keer, een andere allowlist, weer uit, rollback met de oude proxy terug) en
+  met een integratietest in het node-lab (#259): node-lab1 mag node-lab2 niet meer bereiken op 9100, de proxy moet zijn
+  verbinding sluiten, en NexusInfra moet de node nog besturen.
 
 ### K34 — TLS tussen de orchestrator en de agent-proxy (#262, voorstel van Claude Code, door Tom te bevestigen)
 

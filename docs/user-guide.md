@@ -435,6 +435,7 @@ Per host:
 | Docker | is Docker there and running? | installs `docker.io` and starts it |
 | RegisterNode | is the node in NexusInfra, with the same name, location and agentUrl? | `POST /nodes` |
 | AgentContainer | does the agent run with every setting, including the restart policy, the port and the backups volume? | writes the env file (secrets over stdin, mode 600) and (re)creates the container |
+| AgentProxy | with `Agent.Proxy.Enabled`: does Caddy run in front of the agent, with the current allowlist? Off: is there no proxy? | starts the proxy (the agent is published on `127.0.0.1` only, [security.md](security.md#the-agent-proxy)); off: removes a proxy that still runs |
 | VerifyHealthy | does NexusInfra report the node healthy? | waits until it does, or until `Health.VerifyTimeoutSeconds` |
 | AgentReachable | can NexusInfra call the agent (`GET /nodes/<id>/disk`)? | nothing to change: checks once more, and fails with what to look at |
 

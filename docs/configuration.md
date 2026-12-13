@@ -115,6 +115,12 @@ With `Platform = 'Portainer'` these keys describe the Portainer server: `BaseUrl
 | `Link.Path` | `/agent-link` | path starting with `/` | The gateway route of the agent link. |
 | `SecretNames.RabbitMqUrl` | `NexusFleet-RabbitMqUrl` | secret name | Where `Install-NexusNode` finds the broker URL with SecretManagement when `-RabbitMqUrl` is not given. |
 | `SecretNames.InternalApiToken` | `NexusFleet-InternalApiToken` | secret name | Likewise for `-InternalApiToken`. |
+| `Proxy.Enabled` | `$false` | `$true`/`$false` | The agent proxy ([security.md](security.md#the-agent-proxy), K33). On, a `reach: direct` host publishes the agent's port on `127.0.0.1` only, and Caddy in front of it lets only `Proxy.AllowFrom` through. A host's default agentUrl becomes `http://<address>:<Proxy.Port>`. Off again: the next install publishes the agent as before and removes the proxy. |
+| `Proxy.Image` | `caddy:2.10.2-alpine` | image name | The Caddy image of the proxy, pinned to a version. |
+| `Proxy.ContainerName` | `nexusfleet-agent-proxy` | container name | The proxy container on each host. |
+| `Proxy.Port` | `9101` | 1-65535, not `Agent.Port` | Where the proxy listens, on every address of the host (it runs on the host network, so `ufw` applies to it). |
+| `Proxy.AllowFrom` | `@()` | IP addresses or CIDR ranges | Who reaches the agent: the address the orchestrator connects from as the nodes see it (behind NAT: its public or gateway address), e.g. `@('192.168.1.10')` or `@('10.0.0.0/24')`. No host names. Required when `Proxy.Enabled` is `$true`; every other connection is closed at once. |
+| `Proxy.ConfigFile` | `/etc/nexusinfra/agent-proxy/Caddyfile` | absolute Linux path | The proxy's Caddyfile on each host, written by NexusFleet. |
 
 ### `Docker`: installing Docker on a host that has none
 

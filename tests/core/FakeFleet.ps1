@@ -84,6 +84,46 @@ function Invoke-FakeHostCommand {
     $fail = { param($Kind) $Fake.FailAt -eq $Kind -or $Fake.FailAt -eq "$Kind@$HostName" }
 
     switch -Regex ($Command) {
+        # The step AgentProxy (K33): its commands name the proxy container and never the agent's. Proxy holds the hash
+        # of the Caddyfile it runs with; ProxyPrevious the one kept until the installation succeeded.
+        '(?s)^(?!.*nexusinfra-node-agent).*nexusfleet-agent-proxy' {
+            if ($Command -match 'restored=yes') {
+                if ($state.Proxy) { $Fake.Changes.Add("$HostName remove proxy") }
+                $state.Proxy = $null
+                if ($state.ProxyPrevious) {
+                    $Fake.Changes.Add("$HostName restore previous proxy")
+                    $state.Proxy = $state.ProxyPrevious
+                    $state.ProxyPrevious = $null
+                    return Get-FakeCommandResult -HostName $HostName -StdOut 'restored=yes'
+                }
+                return Get-FakeCommandResult -HostName $HostName
+            }
+            if ($Command -match 'docker rename|docker run') {
+                if ($state.Proxy) {
+                    $Fake.Changes.Add("$HostName keep previous proxy")
+                    $state.ProxyPrevious = $state.Proxy
+                    $state.Proxy = $null
+                }
+                if ($Command -match 'docker run') {
+                    $Fake.Changes.Add("$HostName start proxy")
+                    if (& $fail 'AgentProxy') { return Get-FakeCommandResult -HostName $HostName -ExitCode 125 -StdErr 'docker: address already in use.' }
+                    $state.Proxy = @{
+                        Hash  = [regex]::Match($Command, "nexusfleet\.caddyfile=([0-9a-f]+)").Groups[1].Value
+                        Image = [regex]::Match($Command, "docker run .* '([^']+)' >/dev/null").Groups[1].Value
+                    }
+                }
+                return Get-FakeCommandResult -HostName $HostName
+            }
+            if ($Command -match 'sha256sum') {
+                if (-not $state.Proxy) { return Get-FakeCommandResult -HostName $HostName -StdOut 'exists=no' }
+                return Get-FakeCommandResult -HostName $HostName -StdOut 'exists=yes', "image=$($state.Proxy.Image)", 'running=true',
+                'restart=unless-stopped', 'network=host', "label=$($state.Proxy.Hash)", "file=$($state.Proxy.Hash)"
+            }
+            # Complete: the kept proxy goes.
+            if ($state.ProxyPrevious) { $Fake.Changes.Add("$HostName remove previous proxy") }
+            $state.ProxyPrevious = $null
+            return Get-FakeCommandResult -HostName $HostName
+        }
         'visudo' {
             $Fake.Changes.Add("$HostName prepare")
             $state.Readiness = ''
@@ -120,6 +160,9 @@ function Invoke-FakeHostCommand {
             $state.Agent = $true
             $state.NodeId = [regex]::Match($Command, "'NODE_ID' '([^']+)'").Groups[1].Value
             $state.LinkUrl = [regex]::Match($Command, "'AGENT_LINK_URL' '([^']+)'").Groups[1].Value
+            $state.AgentUrl = [regex]::Match($Command, "'AGENT_URL' '([^']+)'").Groups[1].Value
+            # -p 9100:9100 (every address) or -p 127.0.0.1:9100:9100 (only this host, behind the agent proxy).
+            $state.Publish = [regex]::Match($Command, '-p ([0-9]\S*)').Groups[1].Value
             # An outbound agent opens its link once it has a token minted for its node.
             $node = $Fake.Nodes[$state.NodeId]
             if ($state.LinkUrl -and $node -and $node.linkToken) { $node.linked = $true }
@@ -151,13 +194,16 @@ function Invoke-FakeHostCommand {
             return Get-FakeCommandResult -HostName $HostName
         }
         'docker inspect' {
-            if (-not $state.Agent) { return Get-FakeCommandResult -HostName $HostName -StdOut 'exists=no' }
+            $proxyThere = "proxy=$(if ($state.Proxy -or $state.ProxyPrevious) { 'yes' } else { 'no' })"
+            if (-not $state.Agent) { return Get-FakeCommandResult -HostName $HostName -StdOut 'exists=no', $proxyThere }
             # A direct agent publishes its port and knows its AGENT_URL; an outbound agent has only its link URL.
-            $reach = if ($state.LinkUrl) { @("env=AGENT_LINK_URL=$($state.LinkUrl)") } else { @('port=9100->9100/tcp', "env=AGENT_URL=http://${HostName}:9100") }
+            $reach = if ($state.LinkUrl) { @("env=AGENT_LINK_URL=$($state.LinkUrl)") }
+            elseif ($state.Publish -like '127.0.0.1:*') { @('port=9100->9100/tcp', 'published=9100/tcp -> 127.0.0.1:9100', "env=AGENT_URL=$($state.AgentUrl)") }
+            else { @('port=9100->9100/tcp', 'published=9100/tcp -> 0.0.0.0:9100', 'published=9100/tcp -> [::]:9100', "env=AGENT_URL=http://${HostName}:9100") }
             return Get-FakeCommandResult -HostName $HostName -StdOut (@(
                     'exists=yes', 'image=ghcr.io/tombomeke-studios/nexusinfra/node-agent:community', 'running=true', 'restart=unless-stopped',
                     'mount=/var/run/docker.sock:/var/run/docker.sock', 'mount=nexusinfra-backups:/var/lib/nexusinfra/backups',
-                    'host=host.docker.internal:host-gateway', "env=NODE_ID=$($state.NodeId)") + $reach)
+                    'host=host.docker.internal:host-gateway', "env=NODE_ID=$($state.NodeId)", $proxyThere) + $reach)
         }
         'docker rm -f' {
             $Fake.Changes.Add("$HostName remove agent")
@@ -165,6 +211,12 @@ function Invoke-FakeHostCommand {
             $state.Agent = $false
             if ($state.NodeId) { $Fake.Heartbeating.Remove($state.NodeId) }
             if ($state.NodeId -and $Fake.Nodes[$state.NodeId]) { $Fake.Nodes[$state.NodeId].linked = $false }
+            # Remove-NexusNode takes the agent proxy (K33) with the agent.
+            if ($Command -match 'nexusfleet-agent-proxy' -and ($state.Proxy -or $state.ProxyPrevious)) {
+                $Fake.Changes.Add("$HostName remove proxy")
+                $state.Proxy = $null
+                $state.ProxyPrevious = $null
+            }
             return Get-FakeCommandResult -HostName $HostName
         }
     }

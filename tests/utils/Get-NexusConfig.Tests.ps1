@@ -6,6 +6,7 @@ BeforeAll {
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Merge-NexusHashtable.ps1')
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Get-NexusUserFolder.ps1')
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Get-NexusConfig.ps1')
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Test-NexusAddressRange.ps1')
     $repoConfig = Join-Path -Path $PSScriptRoot -ChildPath '../../config/nexusinfra.psd1'
     # Your own user folder (and its config.psd1) must never change what these tests see.
     $savedUserFolder = $env:NEXUSFLEET_HOME
@@ -270,6 +271,47 @@ Describe 'Get-NexusConfig' {
         $path = Write-TestConfig -Find "SupportedOs   = @('ubuntu')" -Replace 'SupportedOs   = @()'
 
         { Get-NexusConfig -Path $path } | Should -Throw -ExpectedMessage '*Preflight.SupportedOs*'
+    }
+
+    Context 'the agent proxy (K33)' {
+        BeforeAll {
+            $localPath = Join-Path -Path $TestDrive -ChildPath 'proxy.local.psd1'
+        }
+
+        It 'is off by default, with an empty allowlist' {
+            $config = Get-NexusConfig -Path $repoConfig -LocalPath (Join-Path -Path $TestDrive -ChildPath 'none.psd1')
+
+            $config.Agent.Proxy.Enabled | Should -BeFalse
+            @($config.Agent.Proxy.AllowFrom).Count | Should -Be 0
+        }
+
+        It 'accepts it on with an allowlist of addresses and ranges, also a single text' {
+            Set-Content -Path $localPath -Value "@{ Agent = @{ Proxy = @{ Enabled = `$true; AllowFrom = @('10.0.0.2', '192.168.1.0/24') } } }"
+            (Get-NexusConfig -Path $repoConfig -LocalPath $localPath).Agent.Proxy.AllowFrom | Should -Be @('10.0.0.2', '192.168.1.0/24')
+
+            Set-Content -Path $localPath -Value "@{ Agent = @{ Proxy = @{ Enabled = `$true; AllowFrom = '10.0.0.2' } } }"
+            (Get-NexusConfig -Path $repoConfig -LocalPath $localPath).Agent.Proxy.AllowFrom | Should -Be '10.0.0.2'
+        }
+
+        It 'refuses it on without an allowlist: NexusFleet does not guess the orchestrator''s address' {
+            Set-Content -Path $localPath -Value "@{ Agent = @{ Proxy = @{ Enabled = `$true } } }"
+
+            { Get-NexusConfig -Path $repoConfig -LocalPath $localPath } | Should -Throw -ExpectedMessage '*Agent.Proxy.AllowFrom must name at least one address*'
+        }
+
+        It 'refuses <Entry> in the allowlist: every entry goes into the Caddyfile on the hosts' -ForEach @(
+            @{ Entry = 'orchestrator.example.com' }, @{ Entry = '10.0.0.2 10.0.0.3' }, @{ Entry = '10.0.0.0/40' }
+        ) {
+            Set-Content -Path $localPath -Value "@{ Agent = @{ Proxy = @{ AllowFrom = @('$Entry') } } }"
+
+            { Get-NexusConfig -Path $repoConfig -LocalPath $localPath } | Should -Throw -ExpectedMessage '*Agent.Proxy.AllowFrom must be a list of IP addresses or CIDR ranges*'
+        }
+
+        It 'refuses the proxy on the agent''s own port' {
+            Set-Content -Path $localPath -Value '@{ Agent = @{ Proxy = @{ Port = 9100 } } }'
+
+            { Get-NexusConfig -Path $repoConfig -LocalPath $localPath } | Should -Throw -ExpectedMessage '*Agent.Proxy.Port must differ from Agent.Port*'
+        }
     }
 
     It 'lists every problem at once, not only the first' {

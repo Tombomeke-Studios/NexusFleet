@@ -57,6 +57,20 @@
             RabbitMqUrl      = 'NexusFleet-RabbitMqUrl'
             InternalApiToken = 'NexusFleet-InternalApiToken'
         }
+        # The agent proxy (K33, docs/security.md): for a host with reach "direct", the agent publishes its port on
+        # 127.0.0.1 only, and Caddy in front of it lets only AllowFrom through. Docker-published ports bypass ufw, so a
+        # firewall on the host cannot do this. Off by default. On: the control plane calls the agent on Port instead
+        # of Agent.Port (a host's default agentUrl changes with it), and AllowFrom must name the address(es) the
+        # orchestrator reaches the nodes from (IP addresses or CIDR ranges, no host names).
+        Proxy           = @{
+            Enabled       = $false
+            Image         = 'caddy:2.10.2-alpine'
+            ContainerName = 'nexusfleet-agent-proxy'
+            Port          = 9101
+            AllowFrom     = @()
+            # On the host: the proxy's Caddyfile, written by NexusFleet.
+            ConfigFile    = '/etc/nexusinfra/agent-proxy/Caddyfile'
+        }
     }
 
     Docker         = @{
