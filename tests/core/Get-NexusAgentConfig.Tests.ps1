@@ -1,3 +1,7 @@
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '',
+    Justification = 'Pester: variables set in BeforeAll are used in It blocks; the analyzer does not look across script blocks.')]
+param()
+
 Describe 'Get-NexusAgentConfig' {
     BeforeAll {
         . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/core/Register-NexusConnector.ps1')
