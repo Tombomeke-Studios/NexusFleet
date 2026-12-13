@@ -186,9 +186,14 @@ Portainer connector, nothing changes for NexusInfra: existing tests and the CI d
 - [ ] `docs/connectors.md` complete with both connectors, and `docs/uitleg/connectoren.md` (#182)
 
 ### `feature/secure-connection`
-- [ ] Extra steps: Caddy in front of the agent with an IP allowlist, agent bound to `127.0.0.1`
-- [ ] Own revocable broker user per node (RabbitMQ Management API), TLS / `amqps://` where it works
-- [ ] **[Tom]** Lab test: is the Docker-published port really closed from outside?
+Design: K33–K35 in `docs/ontwerpkeuzes.md` (proposals of Claude Code, for Tom to confirm). Off by default
+(`Agent.Proxy.Enabled`, `Broker.Tls`): the demo and the existing tests do not change.
+- [ ] Extra steps: Caddy in front of the agent with an IP allowlist, agent bound to `127.0.0.1` (`Agent.Proxy`, step AgentProxy, K33) (#258)
+- [ ] Node lab: an integration test that the agent port is closed except to the allowlist (#259)
+- [ ] TLS to the broker: `amqps://` with `Broker.Tls`, for a broker that has a TLS listener (K35) (#260)
+- [ ] Own revocable broker user per node — design only (K35): the RabbitMQ Management API is not reachable in the setups of `docs/deployment.md`; **[Tom]** choose (#261)
+- [ ] TLS between the orchestrator and the agent proxy — design only (K34): needs the orchestrator to trust a NexusFleet CA; **[Tom]** choose (#262)
+- [ ] **[Tom]** Lab test: is the Docker-published port really closed from outside? (#263)
 
 ### `feature/backups`
 - [x] `Get-NexusBackup` and `Backup-NexusFleet`: list and start server backups across the fleet, through NexusInfra's own backups (K30, K32) (#256)
