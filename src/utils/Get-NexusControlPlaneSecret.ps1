@@ -93,14 +93,16 @@ function Get-NexusControlPlaneSecret {
                 'NexusFleet.EnvFileIncomplete', 'InvalidData', $path))
     }
 
-    # The port the broker is published on, as NexusInfra's compose files read it; else the config's.
+    # The port the broker is published on, as NexusInfra's compose files read it; else the config's. With Broker.Tls
+    # always the config's: BROKER_PORT is the broker's plain port, the TLS port is one the administrator set up (K35).
+    $tls = $Config.Broker.Tls -eq $true
     $port = $Config.Broker.Port
-    if ($values['BROKER_PORT'] -match '^\d{1,5}$') {
+    if (-not $tls -and $values['BROKER_PORT'] -match '^\d{1,5}$') {
         $port = [int]$values['BROKER_PORT']
     }
     $password = [System.Net.NetworkCredential]::new('', $values['RABBITMQ_PASS']).SecurePassword
     @{
-        RabbitMqUrl      = ConvertTo-NexusBrokerUrl -User $values['RABBITMQ_USER'] -Password $password -BrokerHost $Config.Broker.Host -Port $port
+        RabbitMqUrl      = ConvertTo-NexusBrokerUrl -User $values['RABBITMQ_USER'] -Password $password -BrokerHost $Config.Broker.Host -Port $port -Tls:$tls
         InternalApiToken = [System.Net.NetworkCredential]::new('', $values['INTERNAL_API_TOKEN']).SecurePassword
     }
 }

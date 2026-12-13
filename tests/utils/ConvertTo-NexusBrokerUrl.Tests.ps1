@@ -24,6 +24,14 @@ Describe 'ConvertTo-NexusBrokerUrl' {
         [System.Net.NetworkCredential]::new('', $url).Password | Should -Be 'amqp://nexusinfra:p%40ss%3Aw%2Frd@panel.example.com:5672'
     }
 
+    It 'builds amqps:// with -Tls, for a broker with a TLS listener (K35)' {
+        $password = ConvertTo-SecureString -String 'pass' -AsPlainText -Force
+
+        $url = ConvertTo-NexusBrokerUrl -User 'nexusinfra' -Password $password -BrokerHost 'broker.example.com' -Port 5671 -Tls
+
+        [System.Net.NetworkCredential]::new('', $url).Password | Should -Be 'amqps://nexusinfra:pass@broker.example.com:5671'
+    }
+
     It 'puts an IPv6 address between brackets' {
         $password = ConvertTo-SecureString -String 'pass' -AsPlainText -Force
 

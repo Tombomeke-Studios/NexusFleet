@@ -146,6 +146,10 @@ What it does not do (yet):
 
 ### The broker
 
+- **TLS:** `Broker.Tls = $true` makes NexusFleet build the broker URL as `amqps://` (K35), on `Broker.Port`. The agent
+  (amqplib) then checks the broker's certificate against Node's public CAs. That needs a broker with a TLS listener;
+  the broker of NexusInfra's bundle has none (it would need a `fleet-support:` change: a `rabbitmq.conf` with
+  `listeners.ssl`, certificates, and `5671` published), so this is off by default.
 - **A user per node** is designed but not built (K35): the RabbitMQ Management API is not reachable from where
   NexusFleet runs ([deployment.md](deployment.md)). Until then every agent uses the broker user of NexusInfra's `.env`.
 
