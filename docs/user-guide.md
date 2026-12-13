@@ -569,6 +569,88 @@ Per node:
 - The failed node is taken out of maintenance again; after a failed upgrade it is offline, and NexusInfra places
   nothing on a node that is not healthy. Servers stopped for it stay stopped; its result lists them in `Servers`.
 
+## Backups
+
+NexusInfra already backs up servers: a backup is a tar of a server's data directory, written by the node's agent into
+its backups volume (`nexusinfra-backups`, which `Install-NexusNode` always mounts), and copied off-site when the node
+has an off-site bucket. NexusInfra also keeps a **retention policy** per server (keep the last *n*, none older than
+*d* days) and removes what that policy no longer keeps, after every backup and every hour. NexusFleet does not make
+or delete backups itself: it starts them across the fleet and gives every server the same policy. Why: K30–K32 in
+[ontwerpkeuzes.md](ontwerpkeuzes.md) (Dutch).
+
+The four backup cmdlets take servers from the pipeline (`Get-NexusServer`), or, without input, ask NexusInfra for
+them (`-Node`, `-Name`). An empty pipeline means no servers, never "every server". One server that fails always gets
+its own result; the others go on.
+
+### Get-NexusBackup
+
+The backups of every server, one object per backup. Nothing is changed.
+
+```powershell
+Get-NexusBackup | Format-Table Server, Node, Name, CreatedAt, SizeBytes, Offsite
+Get-NexusServer -Name minecraft | Get-NexusBackup
+Get-NexusBackup -Node node-home01 | Measure-Object -Property SizeBytes -Sum
+```
+
+`Offsite` is `stored` or `failed` for a node with an off-site bucket, and empty for one without. A server whose
+backups cannot be read gives an error (`NexusFleet.BackupListFailed`); the others are still listed.
+
+### Backup-NexusFleet
+
+Backs up servers now. Without input: every **running** server (a stopped one cannot be backed up).
+
+```powershell
+Backup-NexusFleet -WhatIf                         # which servers, nothing is backed up
+Backup-NexusFleet -Node node-home01               # asks per server
+Backup-NexusFleet -Confirm:$false | Where-Object { -not $_.Success }
+```
+
+```text
+Server   Node        Success PlanOnly Backup                             Expired Error
+------   ----        ------- -------- ------                             ------- -----
+survival node-home01    True    False backup-2026-12-13T10-00-01-123Z          1
+creative node-home02   False    False                                          0 NexusInfra API POST … deployment is not running
+```
+
+- The servers are backed up one after the other. NexusInfra answers only when the node has written the tar, so each
+  backup has its own time-out, `Backup.TimeoutSeconds` (300 s). After a time-out the node may still finish it:
+  look with `Get-NexusBackup`.
+- `Expired` is how many old backups NexusInfra removed right after, because of that server's policy.
+- A backup whose off-site copy failed still counts as made (it is on the node), with a warning.
+- For backups on a schedule, use NexusInfra's own schedules (action `backup`) in the panel: NexusFleet is not a
+  scheduler.
+
+### Test-NexusBackupRetention
+
+Checks every server against the configured policy, `Backup.KeepLast` and `Backup.KeepDays` (or `-KeepLast`,
+`-KeepDays`). Nothing is changed.
+
+```powershell
+Test-NexusBackupRetention | Where-Object { -not $_.Ok } | Format-List Server, Policy, Wanted, Expired, Problem
+Test-NexusBackupRetention -KeepLast 7 -KeepDays 30
+```
+
+A server is not `Ok` when its own policy differs from the configured one, or when it keeps backups beyond the policy
+(older than `KeepDays` days, or beyond the newest `KeepLast`; the newest backup is always kept, as in NexusInfra).
+Without a configured policy (both `0`) each server is checked against its own: a backup beyond it is one NexusInfra
+could not remove yet, for example because its node did not answer.
+
+### Set-NexusBackupRetention
+
+Gives every server that is not `Ok` the configured policy. NexusInfra applies it at once and removes the backups it
+no longer keeps, from the node and off-site; `Removed` says how many. This cannot be undone, so it asks per server.
+
+```powershell
+Set-NexusBackupRetention -WhatIf                               # how many backups each server would lose
+Set-NexusBackupRetention -KeepLast 7 -KeepDays 30 -Confirm:$false
+```
+
+- A server that already has the policy and keeps nothing beyond it is left alone: a second run changes nothing.
+- Without `-KeepLast`/`-KeepDays` and with both config values `0` there is nothing to set
+  (`NexusFleet.BackupRetentionNotSet`).
+- NexusInfra can also hold a server's owner to a plan ceiling on backups per server. It does not show that ceiling,
+  so such a server may keep fewer backups than its policy says; NexusFleet does not see it.
+
 ## Logs
 
 Every run writes to `logs/<RunId>/` in your NexusFleet user folder (`%APPDATA%\NexusFleet` on Windows,

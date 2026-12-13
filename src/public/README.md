@@ -20,6 +20,10 @@ when the two do not match.
 | `Add-NexusNode.ps1` | `Add-NexusNode` | One or a few hosts by address, without an inventory file: the same hosts and the same `Install-NexusNode`; records the new nodes in the user inventory |
 | `Set-NexusAgentSecret.ps1` | `Set-NexusAgentSecret` | Asks the broker user, password and `INTERNAL_API_TOKEN` (only what is not passed), builds and checks the broker URL, stores both agent secrets |
 | `Remove-NexusNode.ps1` | `Remove-NexusNode` | Deregisters nodes and removes the agent from their hosts, in parallel; asks per host, `-WhatIf` shows the plan |
+| `Get-NexusBackup.ps1` | `Get-NexusBackup` | The backups the platform keeps of each server (the connector's `GetBackups`); one server that cannot be read is an error of its own |
+| `Backup-NexusFleet.ps1` | `Backup-NexusFleet` | A backup of each server now (the connector's `InvokeBackup`), one after the other; without input the running servers; `ShouldProcess` per server (K30, K32) |
+| `Test-NexusBackupRetention.ps1` | `Test-NexusBackupRetention` | Every server's retention policy against the configured one, and the backups beyond it, through `Get-NexusServerRetention`; changes nothing (K31) |
+| `Set-NexusBackupRetention.ps1` | `Set-NexusBackupRetention` | Sets the policy where it differs (the connector's `SetBackupRetention`); the platform removes what it no longer keeps; `ConfirmImpact High` (K31) |
 
 ## How a cmdlet is built
 

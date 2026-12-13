@@ -156,6 +156,10 @@ for each part and builds the URL), or passed as parameters. The [user guide](doc
 | [`Invoke-NexusFleetAction`](docs/user-guide.md#invoke-nexusfleetaction) | Starts, stops or restarts a group of servers, with a result per server and `-WhatIf` |
 | [`Sync-NexusFleet`](docs/user-guide.md#sync-nexusfleet) | Finds nodes that drifted from the inventory, says what differs, and repairs them |
 | [`Update-NexusNode`](docs/user-guide.md#update-nexusnode) | Rolling maintenance: upgrades the agent one node at a time, each in maintenance, and stops at the first failure |
+| [`Get-NexusBackup`](docs/user-guide.md#get-nexusbackup) | Lists the backups NexusInfra keeps of every server, with the server and node |
+| [`Backup-NexusFleet`](docs/user-guide.md#backup-nexusfleet) | Backs up the running servers across the fleet now, one result per server, with `-WhatIf` |
+| [`Test-NexusBackupRetention`](docs/user-guide.md#test-nexusbackupretention) | Checks every server's backup retention policy against the config, and the backups beyond it |
+| [`Set-NexusBackupRetention`](docs/user-guide.md#set-nexusbackupretention) | Sets that policy where it differs; NexusInfra then removes the backups it no longer keeps |
 | [`Remove-NexusNode`](docs/user-guide.md#remove-nexusnode) | Deregisters nodes and removes the agent from their hosts; a second run changes nothing |
 | [`Add-NexusNode`](docs/user-guide.md#add-nexusnode) | Turns one or a few machines into nodes by their address, without an inventory file, and records them |
 | [`Set-NexusAgentSecret`](docs/user-guide.md#set-nexusagentsecret) | Asks the broker user, password and `INTERNAL_API_TOKEN`, builds the broker URL and stores the agent's secrets |

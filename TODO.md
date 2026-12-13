@@ -191,7 +191,11 @@ Portainer connector, nothing changes for NexusInfra: existing tests and the CI d
 - [ ] **[Tom]** Lab test: is the Docker-published port really closed from outside?
 
 ### `feature/backups`
-- [ ] `Backup-NexusFleet` — orchestrate backups across nodes and check retention
+- [x] `Get-NexusBackup` and `Backup-NexusFleet`: list and start server backups across the fleet, through NexusInfra's own backups (K30, K32) (#256)
+- [x] `Test-NexusBackupRetention` and `Set-NexusBackupRetention`: check every server's retention policy against `Backup.KeepLast`/`KeepDays`, and set it so NexusInfra removes the rest (K31) (#257)
+- [ ] **[Tom]** Confirm K30–K32 (proposals of Claude Code in `docs/ontwerpkeuzes.md`) (#265)
+- [ ] **[Tom]** Lab VMs: `Backup-NexusFleet` on a real running server, then `Get-NexusBackup`, `Test-`/`Set-NexusBackupRetention -KeepLast 1` (the node lab runs no servers, so CI only checks the routes) (#266)
+- [ ] **[Tom]** Decide whether NexusInfra should get a fleet-wide backup list (`GET /backups?nodeId=`) and show a server's plan ceiling (`maxBackupsPerServer`): today NexusFleet needs one or two requests per server and cannot see the ceiling (#267)
 
 ### `feature/publish`
 - [ ] Publish to the PowerShell Gallery from CI on a tag
