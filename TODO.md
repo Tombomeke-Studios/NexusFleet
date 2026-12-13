@@ -89,7 +89,7 @@ a group starts. One group = one branch, in this order.
 
 ### `feature/config-and-secrets`
 - [x] Decide (K-keuze) where config, inventory, logs and secrets live outside the repository clone (#189) — K19: the user folder
-- [ ] **[Tom]** Confirm K19 (the per-user folder), a proposal in `docs/ontwerpkeuzes.md`
+- [x] **[Tom]** Confirm K19 (the per-user folder), confirmed 2026-12-13, in `docs/ontwerpkeuzes.md`
 - [x] Store secrets without SecretManagement (DPAPI on Windows; a deliberate choice for Linux/macOS); SecretManagement stays optional (#190) — K20 is a proposal: `Secrets.Store` Auto/File are built, but the default stays SecretManagement until Tom decides
 - [x] **[Tom]** Decide K20 (Auto, 2026-12-10) (secrets without a vault: DPAPI on Windows, and the choice for Linux/macOS) in `docs/ontwerpkeuzes.md`
 - [x] Read the agent secrets from NexusInfra's own `.env` (on this computer or over ssh), so they are never typed or stored; K23, Tom's choice (#218). Since then K20 only concerns the API token
@@ -177,13 +177,15 @@ Portainer connector, nothing changes for NexusInfra: existing tests and the CI d
 - [x] Inventory of what is NexusInfra-specific and the connector contract: K15, `docs/connectors.md` (#175)
 - [x] Connector registry (`Register-NexusConnector`, `Get-NexusConnector`), config key `Platform`, steps with `-Connector`; the NexusInfra steps move to `src/connectors/NexusInfra/` (#176)
 - [x] Platform operations `GetNodes` and `RemoveNode` (`NexusFleet.PlatformNode`); status, drift and removal use them. `VerifyHealthy`, `RegisterNode` and `AgentReachable` are NexusInfra's own steps and keep calling its API directly (#177)
-- [ ] **[Tom]** Confirm K17 (what a `NexusFleet.PlatformNode` carries, and that the connector adds its own problems), a proposal in `docs/ontwerpkeuzes.md`
+- [x] **[Tom]** Confirm K17 (what a `NexusFleet.PlatformNode` carries, and that the connector adds its own problems), confirmed 2026-12-13, in `docs/ontwerpkeuzes.md`
 - [x] `Connect-NexusFleet -Platform` with `Connect-NexusInfra` as its short form; `GetServers` and `InvokeServerAction` for the server cmdlets (#178)
-- [ ] **[Tom]** Confirm K18 (`-Platform` must be the config's platform, `NexusFleet.PlatformMismatch`), a proposal in `docs/ontwerpkeuzes.md`
+- [x] **[Tom]** Confirm K18 (`-Platform` must be the config's platform, `NexusFleet.PlatformMismatch`), confirmed 2026-12-13, in `docs/ontwerpkeuzes.md`
 - [x] The Broker and AgentLink preflight checks come from the NexusInfra connector (`GetHostChecks`) (#179)
-- [ ] Portainer connector: operations, steps (agent container, register environment, verify up), tests, a lab for the integration test (#180)
-- [ ] A test that no cmdlet prompts when every parameter is given, so other tools can call NexusFleet (#181)
-- [ ] `docs/connectors.md` complete with both connectors, and `docs/uitleg/connectoren.md` (#182)
+- [x] Portainer connector: operations, steps (agent container, register environment, verify up), tests with a fake Portainer (#180). Engine changes for it: `Invoke-NexusApi -TokenHeader/-Form/-Platform`, `Register-NexusConnector -AgentSection` + `Get-NexusAgentConfig`, the operation `GetSecrets`, `Install-NexusNode -AgentSecret`, `Set-NexusAgentSecret -AgentSecret`
+- [ ] A Portainer lab (Portainer CE by digest) and an integration test for the Portainer connector; into `integration.yml` once stable (#270). Not built yet: Docker Hub was unreachable where #180 was built
+- [ ] **[Tom]** Confirm K27 (one `Api` section for the chosen platform, the key in its own header), K28 (`GetSecrets`) and K29 (how Portainer maps onto the contract), proposals in `docs/ontwerpkeuzes.md`
+- [x] A test that no cmdlet prompts when every parameter is given, so other tools can call NexusFleet (#181)
+- [x] `docs/connectors.md` complete with both connectors, and `docs/uitleg/connectoren.md` (#182)
 
 ### `feature/secure-connection`
 Design: K33–K35 in `docs/ontwerpkeuzes.md` (proposals of Claude Code, for Tom to confirm). Off by default

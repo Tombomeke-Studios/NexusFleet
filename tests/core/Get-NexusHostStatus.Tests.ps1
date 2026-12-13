@@ -106,4 +106,22 @@ Describe 'Get-NexusHostStatus' {
 
         Get-Content -Path (Join-Path -Path $run.LogDirectory -ChildPath 'node-web01.log') -Raw | Should -Match 'step=Status.*reachable, agent running'
     }
+
+    It 'looks at the agent container of the configured platform (K27)' {
+        . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/core/Register-NexusConnector.ps1')
+        . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/core/Get-NexusConnector.ps1')
+        . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/core/Get-NexusAgentConfig.ps1')
+        Register-NexusConnector -Name 'Portainer' -AgentSection 'PortainerAgent'
+        $portainer = $config.Clone()
+        $portainer.Platform = 'Portainer'
+        $portainer.PortainerAgent = @{ ContainerName = 'portainer_agent' }
+        Mock -CommandName Invoke-NexusHostCommand -MockWith { Get-FactsResult }
+
+        $null = Get-NexusHostStatus -HostInfo $hostInfo -Config $portainer
+
+        Should -Invoke -CommandName Invoke-NexusHostCommand -Times 1 -Exactly -ParameterFilter {
+            $Command -match "'portainer_agent'" -and $Command -notmatch 'nexusinfra-node-agent'
+        }
+    }
 }
+

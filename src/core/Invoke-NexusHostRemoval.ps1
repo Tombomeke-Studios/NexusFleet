@@ -81,12 +81,17 @@ function Invoke-NexusHostRemoval {
 
     try {
         $ssh = Get-NexusSshParameter -HostInfo $HostInfo -Config $Config
-        $container = ConvertTo-NexusShellArgument -Value $Config.Agent.ContainerName
-        $envFile = ConvertTo-NexusShellArgument -Value $Config.Agent.EnvFile
+        # The agent container of the configured platform (K27): Agent for NexusInfra, PortainerAgent for Portainer.
+        $agent = $Config.Agent
+        if ($Config.Platform) {
+            $agent = Get-NexusAgentConfig -Config $Config
+        }
+        $container = ConvertTo-NexusShellArgument -Value $agent.ContainerName
+        $envFile = ConvertTo-NexusShellArgument -Value $agent.EnvFile
         # What an installation keeps until it succeeded (#243); an interrupted one may have left it behind.
-        $previous = ConvertTo-NexusShellArgument -Value "$($Config.Agent.ContainerName)-previous"
-        $envPrevious = ConvertTo-NexusShellArgument -Value "$($Config.Agent.EnvFile).previous"
-        # The agent proxy (K33) and what an interrupted installation kept of it.
+        $previous = ConvertTo-NexusShellArgument -Value "$($agent.ContainerName)-previous"
+        $envPrevious = ConvertTo-NexusShellArgument -Value "$($agent.EnvFile).previous"
+        # The agent proxy (K33, NexusInfra's Agent.Proxy) and what an interrupted installation kept of it.
         $proxy = ConvertTo-NexusShellArgument -Value $Config.Agent.Proxy.ContainerName
         $proxyPrevious = ConvertTo-NexusShellArgument -Value "$($Config.Agent.Proxy.ContainerName)-previous"
         $caddyfile = ConvertTo-NexusShellArgument -Value $Config.Agent.Proxy.ConfigFile

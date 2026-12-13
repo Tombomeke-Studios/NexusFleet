@@ -2,10 +2,10 @@
 
 # Connectoren: NexusFleet voor meer dan één platform
 
-Dit bestand groeit mee met de extra "connectoren" (K15, `docs/connectors.md`). Deze versie gaat over het register
-van connectoren, de stappen per platform, de **platform-operaties** `GetNodes` en `RemoveNode` (K17), en
-`Connect-NexusFleet` met de operaties `Connect`, `GetServers` en `InvokeServerAction` (K18), en de preflight-controles
-van het platform (`GetHostChecks`).
+Dit bestand gaat over de hele extra "connectoren" (K15, `docs/connectors.md`): het register van connectoren, de
+stappen per platform, de **platform-operaties** (K17, K18), de preflight-controles van het platform (`GetHostChecks`),
+de geheimen van een platform (`GetSecrets`, K28), en de tweede connector: **Portainer** (K27, K29). Daarnaast de test
+dat geen enkele cmdlet iets vraagt als alle parameters gegeven zijn (#181).
 
 ## 1. Wat het doet
 
@@ -39,6 +39,17 @@ status, drift en verwijderen niets van NexusInfra hoeven te weten.
 | `src/public/Connect-NexusInfra.ps1` | De verkorte vorm: `Connect-NexusFleet -Platform 'NexusInfra' @PSBoundParameters` |
 | `src/core/Invoke-NexusHostPreflight.ps1` | Voert de controles van het platform (`GetHostChecks`) mee uit in hetzelfde ssh-script |
 | `src/public/Get-NexusServer.ps1`, `src/public/Invoke-NexusFleetAction.ps1` | Vragen servers op en sturen een actie via `GetServers` en `InvokeServerAction` |
+| `src/core/Get-NexusAgentConfig.ps1` | Geeft de config-sectie van de agent van het gekozen platform (`Agent` of `PortainerAgent`) |
+| `src/core/Get-NexusHostStatus.ps1`, `src/core/Invoke-NexusHostRemoval.ps1` | Lezen de naam van de agent-container via `Get-NexusAgentConfig` |
+| `src/public/Install-NexusNode.ps1`, `src/public/Add-NexusNode.ps1` | Vragen de geheimen van de agent aan de connector (`GetSecrets`); nieuw: `-AgentSecret` |
+| `src/public/Set-NexusAgentSecret.ps1` | Tweede parameterset: alleen `-AgentSecret` (Portainer) |
+| `src/api/Invoke-NexusApi.ps1` | Nieuw: `-TokenHeader`, `-Form`, `-Platform`, en een `304` als `NexusApi.NotModified` |
+| `src/connectors/Portainer/Connector.ps1` | De Portainer-connector met zijn zeven operaties |
+| `src/connectors/Portainer/Invoke-NexusPortainerApi.ps1` | De enige functie die Portainer aanroept: de sleutel in `X-API-Key` |
+| `src/connectors/Portainer/PortainerAgent.ps1`, `RegisterEnvironment.ps1`, `VerifyEnvironmentUp.ps1` | De drie stappen van Portainer (20, 25, 45) |
+| `config/nexusinfra.psd1` | De secties `Portainer` en `PortainerAgent` |
+| `tests/connectors/Portainer/` | De tests, met een nep-Portainer (`FakePortainer.ps1`) |
+| `tests/NoPrompt.Tests.ps1` | De test dat geen cmdlet iets vraagt als alle parameters gegeven zijn |
 
 ## 3. Hoe het werkt
 
@@ -139,6 +150,61 @@ status, drift en verwijderen niets van NexusInfra hoeven te weten.
     en kijkt daarna of de host `yes` antwoordde. Een controle zonder `Test` (bv. "het control plane kent de agent
     link niet") faalt altijd. Een platform zonder `GetHostChecks` heeft gewoon geen extra controles.
 
+13. **De agent van het platform.** Status en verwijderen kijken op de host naar de agent-container, zonder de stappen
+    van het platform. Welke container dat is, staat in de sectie die de connector noemt:
+
+    ```powershell
+    Register-NexusConnector -Name 'Portainer' ... -AgentSection 'PortainerAgent' ...
+    $agent = Get-NexusAgentConfig -Config $Config     # $Config['PortainerAgent'] bij Portainer
+    ```
+
+    Een config zonder `Platform` (in een paar oudere tests) gebruikt nog `Agent`; daarom staat er in
+    `Get-NexusHostStatus` eerst `$agent = $Config.Agent` en pas daarna, als er een platform is, `Get-NexusAgentConfig`.
+14. **De geheimen van het platform (K28).** `Install-NexusNode` weet niet meer welke geheimen een agent nodig heeft. Hij
+    geeft door wat meegegeven is, en de connector zoekt de rest:
+
+    ```powershell
+    $given = @{}
+    foreach ($key in 'RabbitMqUrl', 'InternalApiToken', 'AgentSecret') {
+        if ($PSBoundParameters.ContainsKey($key)) { $given[$key] = $PSBoundParameters[$key] }
+    }
+    $secrets = Invoke-NexusPlatformOperation -Name 'GetSecrets' -Config $config -Context @{ Given = $given }
+    ```
+
+    NexusInfra's `GetSecrets` roept `Get-NexusAgentSecret` en `Assert-NexusBrokerUrl` aan, zoals de cmdlet vroeger zelf
+    deed. Die van Portainer geeft `@{ AgentSecret = ... }`: meegegeven, of opgeslagen met
+    `Set-NexusAgentSecret -AgentSecret`. Het logboek verbergt elk geheim dat terugkomt (`$secrets.Values`).
+15. **Een andere API (K27).** Portainer wil de sleutel niet als bearer-token maar in de header `X-API-Key`.
+    `Invoke-NexusApi` blijft de enige functie die een API aanroept; ze kreeg `-TokenHeader`:
+
+    ```powershell
+    if ($TokenHeader) {
+        $request.Headers = @{ $TokenHeader = [System.Net.NetworkCredential]::new('', $Token).Password }
+    }
+    else {
+        $request.Authentication = 'Bearer'
+        $request.Token = $Token
+    }
+    ```
+
+    De connector roept Portainer alleen aan via `Invoke-NexusPortainerApi`, die `-TokenHeader 'X-API-Key'` en
+    `-Platform 'Portainer'` invult. `-Form` stuurt een multipart-formulier: zo wil Portainer een environment aanmaken.
+16. **De stappen van Portainer.** Een host wordt een *agent-environment*:
+    - `PortainerAgent` (20) start `portainer/agent` met poort 9001, de Docker-socket, de map met volumes, een
+      herstartbeleid, en het `AGENT_SECRET` in een env-bestand (mode 600, over stdin). De `Test` leest van het geheim
+      alleen óf het gezet is: `grep -q '^AGENT_SECRET='`. Net als bij NexusInfra blijft de oude agent bewaard tot alles
+      gelukt is (K26).
+    - `RegisterEnvironment` (25) maakt de environment aan met `POST /endpoints` (`EndpointCreationType = 2`,
+      `URL = tcp://<adres>:9001`). Portainer belt de agent tijdens het aanmaken; daarom komt de agent eerst. Een
+      environment met een ander adres krijgt `PUT`; de rollback zet het oude adres terug, of verwijdert wat deze run
+      maakte.
+    - `VerifyEnvironmentUp` (45) vraagt Portainer om nu te kijken (`POST /endpoints/<id>/snapshot`) en leest dan de
+      status: 1 is up. Uit zichzelf kijkt Portainer maar om de paar minuten.
+17. **Geen vragen als alles gegeven is (#181).** `tests/NoPrompt.Tests.ps1` zoekt in de syntaxboom van elk bestand in
+    `src/` naar `Read-Host` (alleen `Read-NexusAnswer` mag het) en roept elke geëxporteerde cmdlet aan met al zijn
+    parameters, met `Read-NexusAnswer` vervangen door een mock die de test laat falen. Komt er een cmdlet bij, dan
+    faalt de test tot hij in de tabel staat.
+
 ## 4. Waarom zo
 
 - **Hetzelfde patroon als de stappen.** De stappen melden zich al aan in een register (K6, `Register-NexusStep`).
@@ -152,11 +218,11 @@ status, drift en verwijderen niets van NexusInfra hoeven te weten.
 - **Operaties als scriptblokken in een hashtable**, net zoals een stap zijn `Test`, `Apply` en `Rollback` meegeeft.
   Het alternatief, een functie per platform met een vaste naam (`Get-NexusInfraNode`, `Get-PortainerNode`) en die
   naam opbouwen uit de config, is moeilijker te volgen en te testen.
-- **`PlatformNode` met algemene velden en een `Problem`-lijst (K17, voorstel).** Zo leest de status nergens nog een
+- **`PlatformNode` met algemene velden en een `Problem`-lijst (K17, door Tom bevestigd op 2026-12-13).** Zo leest de status nergens nog een
   veldnaam van NexusInfra. Verworpen: alles in `Raw` laten en daar de NexusInfra-namen lezen (dan blijft de motor
   NexusInfra kennen), of elke connector zijn eigen statusobject laten maken (dan schrijft elk platform dezelfde
   logica opnieuw).
-- **`-Platform` moet gelijk zijn aan de config (K18, voorstel).** Anders kiezen sessie en config elk een deel van
+- **`-Platform` moet gelijk zijn aan de config (K18, door Tom bevestigd op 2026-12-13).** Anders kiezen sessie en config elk een deel van
   het platform. Verworpen: het platform uit de sessie laten komen in elke cmdlet.
 - **`ShouldProcess` blijft in de cmdlet.** Een operatie draait soms in een andere runspace en weet niets van
   `-WhatIf`; daarom beslist de cmdlet eerst, en roept hij de operatie alleen aan als er echt iets moet gebeuren.
@@ -165,6 +231,15 @@ status, drift en verwijderen niets van NexusInfra hoeven te weten.
   gevalideerde waarden in staan (een hostnaam die aan een strikt patroon voldoet).
 - **Een fout-id in plaats van een tekst.** `Remove-NexusNode` moet weten dat het platform weigerde, niet hoe het
   platform dat zegt. Een fout-id (`NexusFleet.NodeInUse`) is voor elk platform dezelfde.
+- **Eén `Api`-sectie, de server van het gekozen platform (K27, voorstel).** Zo blijven `Connect-NexusFleet` en de sessie
+  zoals ze zijn. Verworpen: een `PortainerApi`-sectie, want dan moet elke cmdlet weten welke sectie bij welk platform
+  hoort.
+- **De sleutel in een header via `Invoke-NexusApi`, niet in een tweede API-functie (K27).** Anders bestaan de
+  time-outs, retries en foutcodes twee keer.
+- **`GetSecrets` als operatie (K28, voorstel).** Verworpen: `if ($config.Platform -eq 'Portainer')` in
+  `Install-NexusNode`; dan raakt elk nieuw platform de cmdlets.
+- **Een container als server, met id `<environment>:<container>` (K29, voorstel).** Een actie moet weten naar welke
+  environment ze moet. Verworpen: een Portainer-stack als server (een stack kan meerdere containers zijn).
 - **Eerst verhuizen, gedrag niet veranderen.** In deze stap gebeurt voor NexusInfra precies hetzelfde als ervoor:
   dezelfde stappen, in dezelfde volgorde. De bestaande tests en de demo in CI moeten ongewijzigd groen blijven.
 
@@ -183,6 +258,11 @@ status, drift en verwijderen niets van NexusInfra hoeven te weten.
 - **`SuppressMessageAttribute`** (een PSScriptAnalyzer-regel bewust uitzetten, met een reden): https://learn.microsoft.com/powershell/utility-modules/psscriptanalyzer/overview#suppressing-rules
 - **Pester `Mock -ModuleName`** (een mock die ook geldt voor code in de module, zoals de scriptblokken van een connector): https://pester.dev/docs/usage/mocking
 
+- **Parametersets** (`Set-NexusAgentSecret`: ofwel de drie NexusInfra-parameters, ofwel `-AgentSecret`): https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_parameter_sets
+- **`Invoke-RestMethod -Headers` en `-Form`** (een eigen header, een multipart-formulier): https://learn.microsoft.com/powershell/module/microsoft.powershell.utility/invoke-restmethod
+- **`BeforeDiscovery`** (de lijst van testgevallen bestaat al vóór Pester de tests uitvoert): https://pester.dev/docs/usage/data-driven-tests
+- **De syntaxboom (`[System.Management.Automation.Language.Parser]::ParseFile`, `FindAll`)**: https://learn.microsoft.com/dotnet/api/system.management.automation.language.parser
+
 ## 6. Zelf proberen
 
 ```powershell
@@ -196,16 +276,23 @@ Connect-NexusFleet -Platform Bestaatniet                          # NexusFleet.P
 & $m { Invoke-NexusPlatformOperation -Name GetNodes -Config (Get-NexusConfig) -Context @{ Session = (Get-NexusSession) } }
 Get-NexusServer | Select-Object -First 3                         # via GetServers
 Invoke-Pester -Path ./tests/core/Register-NexusConnector.Tests.ps1, ./tests/core/Invoke-NexusPlatformOperation.Tests.ps1, ./tests/connectors -Output Detailed
+
+# Portainer: de stappen, de operaties, en de sectie van de agent
+& $m { Get-NexusStep -Connector 'Portainer' } | Select-Object Order, Name
+& $m { (Get-NexusConnector -Name 'Portainer').Operation.Keys }
+& $m { $c = Get-NexusConfig; $c.Platform = 'Portainer'; (Get-NexusAgentConfig -Config $c).ContainerName }   # portainer_agent
+Invoke-Pester -Path ./tests/connectors/Portainer, ./tests/NoPrompt.Tests.ps1 -Output Detailed
+
+# Zien falen: zonder -InternalApiToken vraagt Set-NexusAgentSecret het token (in de test faalt dat)
+Set-NexusAgentSecret -BrokerUser nexusinfra -BrokerPassword (Read-Host -AsSecureString)
 ```
 
 ## 7. Controlevragen
 
 1. Wat is een connector, en wat hoort er wél en niet in?
-2. Hoe weet `Install-NexusNode` welke stappen hij moet draaien, en hoe weet `Get-NexusFleetStatus` aan welk platform
-   hij de nodes vraagt?
-3. Waarom zet de `GetNodes` van NexusInfra een hartslag van 1970 om naar `$null`, en waarom gebeurt dat in de
-   connector en niet in `ConvertTo-NexusNodeStatus`?
-4. Hoe weet `Remove-NexusNode` dat NexusInfra een node weigerde, zonder de tekst van de fout te lezen? En waarom
-   stopt `Connect-NexusFleet -Platform Portainer` als de config `NexusInfra` zegt?
-5. Wat moet je allemaal toevoegen om een tweede platform te ondersteunen, en wat gebeurt er als dat platform geen
-   `RemoveNode` heeft?
+2. Hoe weet `Install-NexusNode` welke stappen hij moet draaien en welke geheimen de agent nodig heeft, en hoe weet
+   `Get-NexusFleetStatus` aan welk platform hij de nodes vraagt?
+3. Wat moest er allemaal bij om Portainer te ondersteunen, en welke cmdlets bleven daarbij ongewijzigd?
+4. Waarom komt bij Portainer de agent vóór de registratie, en bij NexusInfra erna?
+5. Hoe bewijst `tests/NoPrompt.Tests.ps1` dat een ander programma NexusFleet kan aanroepen zonder dat er iets gevraagd
+   wordt, en waarom is `Start-NexusFleetSetup` de uitzondering?

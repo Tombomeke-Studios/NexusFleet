@@ -74,9 +74,14 @@ The test `tests/Quality.Tests.ps1` makes sure every key below has such a rule.
 
 | Key | Default | Rule | Meaning |
 |---|---|---|---|
-| `Platform` | `'NexusInfra'` | letters and digits | The platform the hosts become nodes of, so the connector a run uses ([connectors.md](connectors.md)). Its installation steps run after the shared ones; a name no connector has stops with `NexusFleet.UnknownPlatform`. The sections `Api`, `Agent`, `Broker`, `Health` and `Servers` belong to the NexusInfra connector. |
+| `Platform` | `'NexusInfra'` | letters and digits | The platform the hosts become nodes of, so the connector a run uses ([connectors.md](connectors.md)). Its installation steps run after the shared ones; a name no connector has stops with `NexusFleet.UnknownPlatform`. The sections `Agent`, `Broker`, `Health`, `Maintenance` and `Servers` belong to the NexusInfra connector, `Portainer` and `PortainerAgent` to the Portainer connector; `Api` describes the server of the chosen platform (K27). |
 
-### `Api`: the NexusInfra panel
+### `Api`: the NexusInfra panel (or the Portainer server)
+
+With `Platform = 'Portainer'` these keys describe the Portainer server: `BaseUrl` is its address **with `/api`**
+(`https://portainer.example.com:9443/api`), and give `SecretName` a name of its own (e.g.
+`NexusFleet-PortainerApiKey`), so its API key is not mixed up with a NexusInfra token. See
+[Portainer](#portainer-and-portaineragent-only-for-platform-portainer) below.
 
 | Key | Default | Rule | Meaning |
 |---|---|---|---|
@@ -204,6 +209,43 @@ The two thresholds mirror NexusInfra (v0.4.0) and must match the panel you use.
 | Key | Default | Rule | Meaning |
 |---|---|---|---|
 | `Store` | `'Auto'` | `Auto`, `File` or `SecretManagement` | Where `Connect-NexusInfra` and `Set-NexusAgentSecret` store secrets, and where the cmdlets read them (K20). `Auto`: `File` on Windows, `SecretManagement` on Linux and macOS. `File`: `secrets/<name>.clixml` in your [user folder](#your-user-folder), written with `Export-Clixml`; on Windows that encrypts the SecureString for your Windows account (DPAPI), so no vault or password is needed, and a secret stored earlier with SecretManagement is still found. Refused on Linux and macOS (`NexusFleet.SecretFileUnsupported`), where `Export-Clixml` does not encrypt. `SecretManagement`: the default vault of Microsoft.PowerShell.SecretManagement. See [security.md](security.md). |
+
+### `Portainer` and `PortainerAgent`: only for `Platform` Portainer
+
+Read only when `Platform = 'Portainer'` ([connectors.md](connectors.md#portainer), K27). A whole Portainer setup in
+your user folder's `config.psd1`:
+
+```powershell
+@{
+    Platform = 'Portainer'
+    Api      = @{ BaseUrl = 'https://portainer.example.com:9443/api'; SecretName = 'NexusFleet-PortainerApiKey' }
+    # Your Portainer server's version: the agent must match it.
+    PortainerAgent = @{ Image = 'portainer/agent:2.33.6' }
+}
+```
+
+`Portainer`:
+
+| Key | Default | Rule | Meaning |
+|---|---|---|---|
+| `ApiKeyHeader` | `'X-API-Key'` | HTTP header name | The header Portainer reads its API key from. |
+| `GroupId` | `1` | 1 or more | The environment group a new environment goes into; 1 is Portainer's own "Unassigned". |
+| `AgentSecretName` | `'NexusFleet-PortainerAgentSecret'` | secret name | Where `Set-NexusAgentSecret -AgentSecret` stores the `AGENT_SECRET` that the Portainer server and its agents share, and where `Install-NexusNode` reads it. |
+| `VerifyTimeoutSeconds` | `60` | 1-3600 | How long `Install-NexusNode` waits until Portainer reports a new environment up. |
+| `PollIntervalSeconds` | `2` | 1-60 | How often it asks Portainer to look again in that time. |
+
+`PortainerAgent`: the Portainer agent on each host, as Portainer's own "Add environment" wizard starts it.
+
+| Key | Default | Rule | Meaning |
+|---|---|---|---|
+| `Image` | `'portainer/agent:lts'` | image name | The agent image. Use the version of your Portainer server. |
+| `ContainerName` | `'portainer_agent'` | container name | The agent container's name (also what status and removal look for). |
+| `Port` | `9001` | 1-65535 | The port on the host where Portainer calls the agent (`tcp://<address>:<Port>`); inside its container the agent always listens on 9001. |
+| `RestartPolicy` | `'always'` | `always` or `unless-stopped` | Without one, a rebooted host leaves the environment down. |
+| `DockerSocket` | `'/var/run/docker.sock'` | absolute path | The host's Docker socket, mounted into the agent. |
+| `VolumesPath` | `'/var/lib/docker/volumes'` | absolute path | Where the host's Docker keeps its volumes; mounted on `/var/lib/docker/volumes` in the agent (which expects it there). |
+| `EnvFile` | `'/etc/portainer/agent.env'` | absolute path | On the host: the agent's environment with the `AGENT_SECRET`, mode 600. |
+| `SecretEnvName` | `'AGENT_SECRET'` | variable name | The variable the agent reads its secret from. |
 
 ### `Servers`: `Get-NexusServer` and `Invoke-NexusFleetAction`
 

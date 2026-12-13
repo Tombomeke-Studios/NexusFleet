@@ -279,3 +279,57 @@ Describe 'Invoke-NexusApi' {
         }
     }
 }
+
+Describe 'Invoke-NexusApi for another platform (K27)' {
+    BeforeEach {
+        Mock -CommandName Start-Sleep -MockWith { }
+    }
+
+    It 'sends the token in the named header instead of as a bearer token (-TokenHeader)' {
+        Mock -CommandName Invoke-RestMethod -MockWith { }
+
+        Invoke-NexusApi @https -Method GET -Path '/endpoints' -TokenHeader 'X-API-Key'
+
+        Should -Invoke -CommandName Invoke-RestMethod -Times 1 -Exactly -ParameterFilter {
+            $Headers['X-API-Key'] -eq $plainToken -and -not $PesterBoundParameters.ContainsKey('Authentication') -and -not $PesterBoundParameters.ContainsKey('Token')
+        }
+    }
+
+    It 'still refuses http:// to another host with -TokenHeader, before anything is sent' {
+        Mock -CommandName Invoke-RestMethod -MockWith { }
+
+        { Invoke-NexusApi @api -Method GET -Path '/endpoints' -TokenHeader 'X-API-Key' } | Should -Throw -ErrorId 'NexusApi.UnencryptedNotAllowed*'
+        Should -Invoke -CommandName Invoke-RestMethod -Times 0 -Exactly
+    }
+
+    It 'sends -Form as a multipart form, not as JSON' {
+        Mock -CommandName Invoke-RestMethod -MockWith { }
+
+        Invoke-NexusApi @https -Method POST -Path '/endpoints' -Form @{ Name = 'node-a'; EndpointCreationType = '2' }
+
+        Should -Invoke -CommandName Invoke-RestMethod -Times 1 -Exactly -ParameterFilter {
+            $Form.Name -eq 'node-a' -and $Form.EndpointCreationType -eq '2' -and -not $Body -and -not $ContentType
+        }
+    }
+
+    It 'refuses -Body and -Form together' {
+        { Invoke-NexusApi @https -Method POST -Path '/endpoints' -Body @{ a = 1 } -Form @{ b = 2 } } | Should -Throw
+    }
+
+    It 'names the platform in its errors (-Platform) and reads a { message, details } answer' {
+        Mock -CommandName Invoke-RestMethod -MockWith {
+            $record = Get-TestHttpError -Status 409
+            $record.ErrorDetails = [System.Management.Automation.ErrorDetails]::new('{"message":"Name is not unique","details":"exists"}')
+            throw $record
+        }
+
+        { Invoke-NexusApi @https -Method POST -Path '/endpoints' -Platform 'Portainer' } |
+            Should -Throw -ErrorId 'NexusApi.Conflict*' -ExpectedMessage 'Portainer API POST /endpoints failed 409*Portainer says: Name is not unique (exists)'
+    }
+
+    It 'turns 304 (Docker: the container already has that state) into NexusApi.NotModified' {
+        Mock -CommandName Invoke-RestMethod -MockWith { throw (Get-TestHttpError -Status 304) }
+
+        { Invoke-NexusApi @https -Method POST -Path '/endpoints/1/docker/containers/abc/start' } | Should -Throw -ErrorId 'NexusApi.NotModified*'
+    }
+}

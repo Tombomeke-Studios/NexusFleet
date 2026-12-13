@@ -27,7 +27,8 @@ One responsibility per folder in `src/`. All functions below are internal (not e
 | `core` | `ConvertTo-NexusCommandResult`, `Register-NexusStep`, `Get-NexusStep`, `Invoke-NexusStepSequence`, `Invoke-NexusStepCommand`, `Invoke-NexusStepApi`, `Invoke-NexusHostPreflight`, `Invoke-NexusHostInstall`, `ConvertTo-NexusPreflightFailure`, `ConvertTo-NexusInstallFailure`, `Get-NexusHostStatus`, `ConvertTo-NexusNodeStatus` | The two contracts, the step runner, the helpers steps use, the per-host engines, and the status merge |
 | `utils` | `Initialize-NexusRunContext`, `Write-NexusLog`, `Get-NexusConfig`, `Merge-NexusHashtable`, `Get-NexusSession`, `Get-NexusStoredToken`, `Save-NexusStoredToken`, `ConvertTo-NexusShellArgument` | Run context, logging, configuration, session, secrets, shell quoting |
 | `transports` | `Invoke-NexusHostCommand`, `Invoke-NexusSshClient`, `Get-NexusSshProxyCommand`, `Get-NexusSshPath` | Running a command on a host (native ssh), straight or through a jump host |
-| `api` | `Invoke-NexusApi` | The only caller of the NexusInfra REST API |
+| `api` | `Invoke-NexusApi` | The only caller of a platform's REST API (NexusInfra; Portainer through `Invoke-NexusPortainerApi`) |
+| `connectors` | `NexusInfra/`, `Portainer/` (`Invoke-NexusPortainerApi`) | One folder per platform: its operations and its steps ([connectors.md](connectors.md)) |
 | `steps` | `Docker` (10), `RegisterNode` (20), `AgentContainer` (30), `AgentProxy` (35, NexusInfra connector), `VerifyHealthy` (40), `AgentReachable` (50) | One file per installation step, each calling `Register-NexusStep` |
 | `public` | `Connect-NexusInfra`, `Import-NexusInventory`, `Test-NexusHost`, `Install-NexusNode`, `Get-NexusFleetStatus`, `Export-NexusFleetStatus`, `Get-NexusServer`, `Invoke-NexusFleetAction`, `Remove-NexusNode`, `Sync-NexusFleet`, `Update-NexusNode` | The exported cmdlets |
 
@@ -86,7 +87,7 @@ everything a step needs, because module variables do not exist in a parallel run
 | `Config` | The validated config |
 | `Ssh` | Arguments for `Invoke-NexusHostCommand` (address, port, user, key, known_hosts, time-out) |
 | `Api` | Arguments for `Invoke-NexusApi` (base URL, token, time-out, retries), from the session |
-| `Secrets` | `RabbitMqUrl` and `InternalApiToken` (SecureStrings); `$null` in a dry run |
+| `Secrets` | What the connector's `GetSecrets` gave (SecureStrings): `RabbitMqUrl` and `InternalApiToken` for NexusInfra, `AgentSecret` for Portainer; `$null` in a dry run |
 | `RunContext` | For logging |
 | `State` | A hashtable a step uses to remember something between its `Test` and its `Rollback` |
 
@@ -237,7 +238,11 @@ gateway's rate limit, refused before NexusInfra sees it) for every method, and o
 with a doubling delay. Errors get ids: `NexusApi.Unauthorized` (401),
 `Forbidden` (403), `NotFound` (404), `Conflict` (409), `RateLimited` (429), `Unavailable` (502-504), `Unreachable` (no answer),
 `RequestFailed` (other), `UnencryptedNotAllowed` (token over `http://` to a non-loopback host without
-`Api.AllowUnencryptedHttp`).
+`Api.AllowUnencryptedHttp`), `NotModified` (304, Docker behind Portainer).
+
+For another platform (K27) it takes `-TokenHeader` (the token in that header, Portainer: `X-API-Key`, instead of as a
+bearer token), `-Form` (a multipart form instead of JSON) and `-Platform` (the name in its error messages); it reads
+an error body `{ error }` (NexusInfra) or `{ message, details }` (Portainer).
 
 ## Results, errors and rollback
 

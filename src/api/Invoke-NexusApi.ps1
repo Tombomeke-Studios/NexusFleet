@@ -1,14 +1,16 @@
 function Invoke-NexusApi {
     <#
     .SYNOPSIS
-    Calls the NexusInfra REST API. The only function in NexusFleet that does.
+    Calls the REST API of the platform (NexusInfra, or the platform of another connector). The only function in
+    NexusFleet that does.
 
     .DESCRIPTION
     Sends the API token as a bearer token (kept as a SecureString), with a time-out. A 429 (the gateway's
     rate limit) is retried for every method: the gateway refused it before NexusInfra saw it. After a network error
     or 502/503/504 only GET requests are retried: a POST that half succeeded must never be sent twice. HTTP errors 401, 403, 404, 409, 429 and 502-504 become errors with their
     own id (NexusApi.Unauthorized, NexusApi.Forbidden, NexusApi.NotFound, NexusApi.Conflict, NexusApi.RateLimited,
-    NexusApi.Unavailable), an explanation, and NexusInfra's own message.
+    NexusApi.Unavailable), an explanation, and NexusInfra's own message. A 304 (Docker behind Portainer: the container
+    already has that state) gives NexusApi.NotModified.
     A panel that cannot be reached gives NexusApi.Unreachable.
 
     The token is only sent over plain http:// to the own machine (localhost, 127.0.0.1, ::1). For any other
@@ -43,11 +45,24 @@ function Invoke-NexusApi {
     .PARAMETER AllowUnencryptedHttp
     Allow sending the token over http:// to a host other than this machine (config: Api.AllowUnencryptedHttp).
 
+    .PARAMETER Form
+    Optional data to send as a multipart form instead of JSON (Portainer creates an environment that way). Not
+    together with -Body.
+
+    .PARAMETER TokenHeader
+    Send the token in this header instead of as a bearer token, e.g. X-API-Key for Portainer (K27). Empty: bearer.
+
+    .PARAMETER Platform
+    The platform's name in the error messages. Default: NexusInfra.
+
     .EXAMPLE
     Invoke-NexusApi -BaseUrl $config.Api.BaseUrl -Token $token -Method GET -Path '/nodes'
 
     .EXAMPLE
     Invoke-NexusApi -BaseUrl $config.Api.BaseUrl -Token $token -Method POST -Path '/nodes' -Body @{ id = 'node-a'; name = 'A' }
+
+    .EXAMPLE
+    Invoke-NexusApi -BaseUrl 'https://portainer.example.com:9443/api' -Token $key -Method GET -Path '/endpoints' -TokenHeader 'X-API-Key' -Platform 'Portainer'
     #>
     [CmdletBinding()]
     param(
@@ -77,17 +92,36 @@ function Invoke-NexusApi {
         [ValidateRange(0, 60000)]
         [int]$RetryDelayMilliseconds = 1000,
 
-        [switch]$AllowUnencryptedHttp
+        [switch]$AllowUnencryptedHttp,
+
+        [hashtable]$Form,
+
+        [ValidatePattern('^([A-Za-z][A-Za-z0-9-]*)?$')]
+        [string]$TokenHeader = '',
+
+        [ValidateNotNullOrEmpty()]
+        [string]$Platform = 'NexusInfra'
     )
+
+    if ($PSBoundParameters.ContainsKey('Body') -and $PSBoundParameters.ContainsKey('Form')) {
+        throw 'Invoke-NexusApi takes -Body (JSON) or -Form (a multipart form), not both.'
+    }
 
     $uri = $BaseUrl.TrimEnd('/') + $Path
     $request = @{
-        Method         = $Method
-        Uri            = $uri
-        Authentication = 'Bearer'
-        Token          = $Token
-        TimeoutSec     = $TimeoutSeconds
-        ErrorAction    = 'Stop'
+        Method      = $Method
+        Uri         = $uri
+        TimeoutSec  = $TimeoutSeconds
+        ErrorAction = 'Stop'
+    }
+    if ($TokenHeader) {
+        # A platform that wants the token in a header of its own (Portainer: X-API-Key). Invoke-RestMethod only knows
+        # a bearer token as a SecureString, so a header needs the plain text, only here and only for this request.
+        $request.Headers = @{ $TokenHeader = [System.Net.NetworkCredential]::new('', $Token).Password }
+    }
+    else {
+        $request.Authentication = 'Bearer'
+        $request.Token = $Token
     }
     # PowerShell refuses to send a token over http:// unless told to (AllowUnencryptedAuthentication).
     # To the own machine that is harmless; to any other host only when explicitly allowed.
@@ -103,12 +137,19 @@ function Invoke-NexusApi {
             }
             # No warning here: this runs for every call, in every runspace. Connect-NexusInfra warns once (K5).
         }
-        $request.AllowUnencryptedAuthentication = $true
+        # Only needed (and only allowed) together with -Authentication.
+        if (-not $TokenHeader) {
+            $request.AllowUnencryptedAuthentication = $true
+        }
     }
 
     if ($PSBoundParameters.ContainsKey('Body')) {
         $request.Body = $Body | ConvertTo-Json -Depth 10 -Compress
         $request.ContentType = 'application/json'
+    }
+    if ($PSBoundParameters.ContainsKey('Form')) {
+        # Invoke-RestMethod builds the multipart body and its content type itself.
+        $request.Form = $Form
     }
 
     $maxAttempts = 1 + $RetryCount
@@ -137,20 +178,29 @@ function Invoke-NexusApi {
             $mayRepeat = $status -eq 429 -or ($Method -eq 'GET' -and $isTransient)
 
             if ($mayRepeat -and $attempt -lt $maxAttempts) {
-                Write-Verbose "NexusInfra API: $Method $Path failed (attempt $attempt of $maxAttempts), retrying."
+                Write-Verbose "$Platform API: $Method $Path failed (attempt $attempt of $maxAttempts), retrying."
                 Start-Sleep -Milliseconds ($RetryDelayMilliseconds * [math]::Pow(2, $attempt - 1))
                 continue
             }
 
-            # NexusInfra answers errors as { "error": "..." }; PowerShell keeps that body in ErrorDetails.
-            # Only when there was an HTTP answer: for network errors PowerShell fills ErrorDetails itself.
+            # NexusInfra answers errors as { "error": "..." }, Portainer as { "message": "...", "details": "..." };
+            # PowerShell keeps that body in ErrorDetails. Only when there was an HTTP answer: for network errors
+            # PowerShell fills ErrorDetails itself.
             $serverMessage = ''
             if ($status -and $caught.ErrorDetails.Message) {
-                $serverMessage = try { ($caught.ErrorDetails.Message | ConvertFrom-Json).error } catch { $caught.ErrorDetails.Message }
+                $serverMessage = try {
+                    $answer = $caught.ErrorDetails.Message | ConvertFrom-Json
+                    if ($answer.error) { $answer.error }
+                    elseif ($answer.message -and $answer.details) { "$($answer.message) ($($answer.details))" }
+                    elseif ($answer.message) { $answer.message }
+                    else { $caught.ErrorDetails.Message }
+                }
+                catch { $caught.ErrorDetails.Message }
             }
 
             $kind = if ($status) { "$status" } elseif ($isNetworkError) { 'network' } else { 'other' }
             $errorId, $category, $explanation = switch ($kind) {
+                '304' { 'NexusApi.NotModified', 'InvalidOperation', 'nothing to change (it already is in that state)' }
                 '401' { 'NexusApi.Unauthorized', 'AuthenticationError', 'the API token is invalid, expired or revoked' }
                 '403' { 'NexusApi.Forbidden', 'PermissionDenied', 'the account or the token lacks permission (node routes need a platform administrator and a token with the write and admin scopes)' }
                 '404' { 'NexusApi.NotFound', 'ObjectNotFound', 'not found (NexusInfra also answers 404 when you have no access)' }
@@ -163,9 +213,9 @@ function Invoke-NexusApi {
             }
 
             $statusText = if ($status) { " $status" } else { '' }
-            $message = "NexusInfra API $Method $Path failed$($statusText): $explanation."
+            $message = "$Platform API $Method $Path failed$($statusText): $explanation."
             if ($serverMessage) {
-                $message += " NexusInfra says: $serverMessage"
+                $message += " $Platform says: $serverMessage"
             }
 
             $exception = [System.InvalidOperationException]::new($message, $caught.Exception)
