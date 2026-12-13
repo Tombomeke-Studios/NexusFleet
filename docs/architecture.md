@@ -28,7 +28,7 @@ One responsibility per folder in `src/`. All functions below are internal (not e
 | `utils` | `Initialize-NexusRunContext`, `Write-NexusLog`, `Get-NexusConfig`, `Merge-NexusHashtable`, `Get-NexusSession`, `Get-NexusStoredToken`, `Save-NexusStoredToken`, `ConvertTo-NexusShellArgument` | Run context, logging, configuration, session, secrets, shell quoting |
 | `transports` | `Invoke-NexusHostCommand`, `Invoke-NexusSshClient`, `Get-NexusSshProxyCommand`, `Get-NexusSshPath` | Running a command on a host (native ssh), straight or through a jump host |
 | `api` | `Invoke-NexusApi` | The only caller of the NexusInfra REST API |
-| `steps` | `Docker` (10), `RegisterNode` (20), `AgentContainer` (30), `VerifyHealthy` (40), `AgentReachable` (50) | One file per installation step, each calling `Register-NexusStep` |
+| `steps` | `Docker` (10), `RegisterNode` (20), `AgentContainer` (30), `AgentProxy` (35, NexusInfra connector), `VerifyHealthy` (40), `AgentReachable` (50) | One file per installation step, each calling `Register-NexusStep` |
 | `public` | `Connect-NexusInfra`, `Import-NexusInventory`, `Test-NexusHost`, `Install-NexusNode`, `Get-NexusFleetStatus`, `Export-NexusFleetStatus`, `Get-NexusServer`, `Invoke-NexusFleetAction`, `Remove-NexusNode`, `Sync-NexusFleet`, `Update-NexusNode` | The exported cmdlets |
 
 ## Contracts
@@ -106,7 +106,7 @@ Import-NexusInventory ──► Install-NexusNode (process: collect hosts)
                                    Invoke-NexusHostInstall
                                      Invoke-NexusHostPreflight ── not ready ──► result (nothing touched)
                                      Invoke-NexusStepSequence (Get-NexusStep)
-                                       Docker → RegisterNode → AgentContainer → VerifyHealthy → AgentReachable
+                                       Docker → RegisterNode → AgentContainer → AgentProxy → VerifyHealthy → AgentReachable
                                        failure ──► rollback of what this run applied, in reverse
                                      NexusFleet.InstallResult
                           one result per host, summary in run.log
@@ -249,6 +249,7 @@ for what the run itself changed, and it restores what was there before (#243, #2
 | `Docker` | — | removes the package only when this run installed it (a Docker that was there but stopped is only started, and stays, #249) | — |
 | `RegisterNode` | the record as it was (`State.PreviousRecord`) | deletes a record this run created; gives a record it changed its old name, location, connection and agentUrl back | — |
 | `AgentContainer` | the running agent, stopped, as `<name>-previous`, and its env file as `.previous` | removes the new container; renames the old one back, puts its env file back and starts it; without one, removes the new env file | removes `<name>-previous` and `.previous` |
+| `AgentProxy` (K33) | the running proxy, stopped, as `<name>-previous`, and its Caddyfile as `.previous` | removes the new proxy; puts the old Caddyfile back (or removes the new one) and renames and starts the old proxy | removes `<name>-previous` and `.previous` |
 | `VerifyHealthy`, `AgentReachable` | — | nothing (they change nothing) | — |
 
 For an outbound host whose agent link is up, `AgentContainer` keeps the agent's own link token (read on the host

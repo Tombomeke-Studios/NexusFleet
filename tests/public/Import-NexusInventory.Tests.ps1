@@ -64,6 +64,14 @@ Describe 'Import-NexusInventory' {
             $hosts[1].AgentUrl | Should -Be 'https://agent-b.example.com'
         }
 
+        It 'builds the agent URL with the agent proxy''s port when the proxy is on (K33)' {
+            $proxyConfig = @{ Agent = @{ Port = 9100; Proxy = @{ Enabled = $true; Port = 9101 } } }
+            Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { $proxyConfig }
+            $path = Write-TestInventory @{ hosts = @(@{ name = 'node-a'; address = '10.0.0.5'; user = 'fleet'; location = 'home' }) }
+
+            (Import-NexusInventory -Path $path).AgentUrl | Should -Be 'http://10.0.0.5:9101'
+        }
+
         It 'reaches a host directly unless it says otherwise, and an outbound host has no agent URL' {
             $path = Write-TestInventory @{
                 defaults = @{ user = 'fleet'; location = 'home' }

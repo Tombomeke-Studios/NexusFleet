@@ -9,7 +9,8 @@ function Invoke-NexusHostRemoval {
       2. Node   the connector's GetNodes: is the node registered?
       3. Node   the connector's RemoveNode. The platform may refuse (NexusFleet.NodeInUse: NexusInfra while the node
                 hosts a running server); the host is then left alone, so a refused removal changes nothing.
-      4. Agent  removes the agent container and its env file (it holds the secrets) from the host.
+      4. Agent  removes the agent container and its env file (it holds the secrets) from the host, and the agent
+                proxy with its Caddyfile when there is one (Agent.Proxy, K33).
       5. Node   a heartbeat the agent sent just before it stopped can make the platform create the node again
                 (NexusInfra does), so the node is looked up once more and removed again when it is back.
     Only what is there is removed, so a second run changes nothing (Changed = $false). Docker and the backups volume
@@ -85,12 +86,18 @@ function Invoke-NexusHostRemoval {
         # What an installation keeps until it succeeded (#243); an interrupted one may have left it behind.
         $previous = ConvertTo-NexusShellArgument -Value "$($Config.Agent.ContainerName)-previous"
         $envPrevious = ConvertTo-NexusShellArgument -Value "$($Config.Agent.EnvFile).previous"
+        # The agent proxy (K33) and what an interrupted installation kept of it.
+        $proxy = ConvertTo-NexusShellArgument -Value $Config.Agent.Proxy.ContainerName
+        $proxyPrevious = ConvertTo-NexusShellArgument -Value "$($Config.Agent.Proxy.ContainerName)-previous"
+        $caddyfile = ConvertTo-NexusShellArgument -Value $Config.Agent.Proxy.ConfigFile
+        $caddyfilePrevious = ConvertTo-NexusShellArgument -Value "$($Config.Agent.Proxy.ConfigFile).previous"
 
         # 1. What is on the host? Printed as key=value lines; nothing is changed.
         $result.Step = 'Host'
         $look = "if sudo -n docker inspect $container >/dev/null 2>&1; then echo exists=yes; else echo exists=no; fi; " +
         "if sudo -n test -e $envFile; then echo envfile=yes; else echo envfile=no; fi; " +
-        "if sudo -n docker inspect $previous >/dev/null 2>&1 || sudo -n test -e $envPrevious; then echo previous=yes; else echo previous=no; fi"
+        "if sudo -n docker inspect $previous >/dev/null 2>&1 || sudo -n test -e $envPrevious; then echo previous=yes; else echo previous=no; fi; " +
+        "if sudo -n docker inspect $proxy >/dev/null 2>&1 || sudo -n docker inspect $proxyPrevious >/dev/null 2>&1 || sudo -n test -e $caddyfile; then echo proxy=yes; else echo proxy=no; fi"
         $answer = Invoke-NexusHostCommand @ssh -Command $look
         $reachable = -not $answer.TransportFailed
         if (-not $reachable -and -not $IgnoreUnreachableHost) {
@@ -98,7 +105,7 @@ function Invoke-NexusHostRemoval {
         }
         $facts = ConvertFrom-NexusFactLine -Text $answer.StdOut
         $containerThere = $facts.exists -eq 'yes'
-        $agentThere = $containerThere -or $facts.envfile -eq 'yes' -or $facts.previous -eq 'yes'
+        $agentThere = $containerThere -or $facts.envfile -eq 'yes' -or $facts.previous -eq 'yes' -or $facts.proxy -eq 'yes'
         if ($reachable) {
             $result.Agent = if ($agentThere) { 'Present' } else { 'Absent' }
         }
@@ -138,6 +145,7 @@ function Invoke-NexusHostRemoval {
                     $remove = "sudo -n docker rm -f $container >/dev/null && $remove"
                 }
                 $remove += " && { sudo -n docker rm -f $previous >/dev/null 2>&1 || true; sudo -n rm -f $envPrevious; }"
+                $remove += " && { sudo -n docker rm -f $proxy $proxyPrevious >/dev/null 2>&1 || true; sudo -n rm -f $caddyfile $caddyfilePrevious; }"
                 $removed = Invoke-NexusHostCommand @ssh -Command $remove
                 if (-not $removed.Succeeded) {
                     throw "could not remove the agent from $name (exit $($removed.ExitCode)): $($removed.StdErr)"

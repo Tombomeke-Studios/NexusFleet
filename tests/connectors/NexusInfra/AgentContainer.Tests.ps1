@@ -148,6 +148,58 @@ Describe 'Step AgentContainer' {
         }
     }
 
+    Context 'with the agent proxy on (K33)' {
+        BeforeEach {
+            $context.Config.Agent.Proxy.Enabled = $true
+            $context.Config.Agent.Proxy.AllowFrom = @('10.0.0.2')
+            $context.HostInfo.AgentUrl = 'http://10.0.0.5:9101'
+            $proxied = @{ port = 'port=127.0.0.1:9100->9100/tcp'; url = 'env=AGENT_URL=http://10.0.0.5:9101' }
+        }
+
+        It 'is in order when the agent is published on 127.0.0.1 only' {
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-InspectResult -Replace $proxied }
+
+            & $step.Test $context | Should -BeTrue
+        }
+
+        It 'is not in order when the agent is published on every address, and says so' {
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-InspectResult -Replace @{ url = $proxied.url } }
+
+            & $step.Test $context | Should -BeFalse
+            $context.State.Detail | Should -Match 'port 9100 is published on 127.0.0.1 only'
+        }
+
+        It 'asks the host for the address a port is published on' {
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-InspectResult -Replace $proxied }
+
+            $null = & $step.Test $context
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -ParameterFilter { $Command -match '\{\{if \.HostIp\}\}\{\{\.HostIp\}\}:\{\{end\}\}' }
+        }
+
+        It 'publishes the port on 127.0.0.1 only, and tells the agent the proxy''s URL' {
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-TestCommandResult }
+
+            & $step.Apply $context
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -ParameterFilter {
+                $Command -match '-p 127\.0\.0\.1:9100:9100' -and $Command -match "'AGENT_URL' 'http://10.0.0.5:9101'"
+            }
+        }
+
+        It 'changes nothing for a host with reach outbound: it publishes no port at all' {
+            $context = Get-TestStepContext -Module $module -Outbound
+            $context.Config.Agent.Proxy.Enabled = $true
+            $context.Config.Agent.Proxy.AllowFrom = @('10.0.0.2')
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith { [pscustomobject]@{ token = 'link-x' } }
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-TestCommandResult }
+
+            & $step.Apply $context
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -ParameterFilter { $Command -match 'docker run' -and $Command -notmatch '-p [0-9]' }
+        }
+    }
+
     Context 'a host with reach outbound' {
         BeforeEach {
             $context = Get-TestStepContext -Module $module -Outbound

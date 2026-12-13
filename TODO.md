@@ -188,7 +188,7 @@ Portainer connector, nothing changes for NexusInfra: existing tests and the CI d
 ### `feature/secure-connection`
 Design: K33–K35 in `docs/ontwerpkeuzes.md` (proposals of Claude Code, for Tom to confirm). Off by default
 (`Agent.Proxy.Enabled`, `Broker.Tls`): the demo and the existing tests do not change.
-- [ ] Extra steps: Caddy in front of the agent with an IP allowlist, agent bound to `127.0.0.1` (`Agent.Proxy`, step AgentProxy, K33) (#258)
+- [x] Extra steps: Caddy in front of the agent with an IP allowlist, agent bound to `127.0.0.1` (`Agent.Proxy`, step AgentProxy, K33) (#258)
 - [ ] Node lab: an integration test that the agent port is closed except to the allowlist (#259)
 - [ ] TLS to the broker: `amqps://` with `Broker.Tls`, for a broker that has a TLS listener (K35) (#260)
 - [ ] Own revocable broker user per node — design only (K35): the RabbitMQ Management API is not reachable in the setups of `docs/deployment.md`; **[Tom]** choose (#261)

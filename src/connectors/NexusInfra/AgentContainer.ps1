@@ -3,6 +3,8 @@
 # volume. Test checks each of them on the running container, so a container made by hand without them is fixed.
 # A host with reach "outbound" (docs/agent-link.md) publishes no port at all: its agent connects to the control
 # plane over the agent link (AGENT_LINK_URL, with a link token minted for this node), so nothing on it is open.
+# With the agent proxy on (Agent.Proxy, K33) a direct host publishes the port on 127.0.0.1 only: the step AgentProxy
+# (35) puts Caddy in front of it, and the host's AGENT_URL names the proxy's port.
 Register-NexusStep -Connector 'NexusInfra' -Name 'AgentContainer' -Order 30 -Description 'Node agent container running with the right settings' -Test {
     param($Context)
     # The Test never sees the secrets, so a changed RABBITMQ_URL or INTERNAL_API_TOKEN looks "in order".
@@ -25,7 +27,7 @@ echo "exists=yes"
 sudo -n docker inspect --format 'image={{.Config.Image}}
 running={{.State.Running}}
 restart={{.HostConfig.RestartPolicy.Name}}
-{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}port={{.HostPort}}->{{$p}}
+{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}port={{if .HostIp}}{{.HostIp}}:{{end}}{{.HostPort}}->{{$p}}
 {{end}}{{end}}{{range .Mounts}}mount={{if .Name}}{{.Name}}{{else}}{{.Source}}{{end}}:{{.Destination}}
 {{end}}{{range .HostConfig.ExtraHosts}}host={{.}}
 {{end}}' "$c"
@@ -59,6 +61,12 @@ sudo -n docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$c"
         $wanted['no port is published'] = -not $facts.port
         $linkEnv = "$($agent.EnvNames.LinkUrl)=$($Context.LinkUrl)"
         $wanted[$linkEnv] = $facts.env -contains $linkEnv
+    }
+    elseif ($agent.Proxy.Enabled) {
+        # Only the proxy on this host reaches the agent (K33); Docker-published ports would bypass ufw.
+        $wanted["port $($agent.Port) is published on 127.0.0.1 only"] = $facts.port -contains "127.0.0.1:$($agent.Port)->$($agent.Port)/tcp"
+        $urlEnv = "$($agent.EnvNames.AgentUrl)=$($hostInfo.AgentUrl)"
+        $wanted[$urlEnv] = $facts.env -contains $urlEnv
     }
     else {
         $wanted["port $($agent.Port) is published"] = $facts.port -contains "$($agent.Port)->$($agent.Port)/tcp"
@@ -144,6 +152,10 @@ fi
         $readLink = ''
         $reachEnv = "$(& $q $agent.EnvNames.AgentUrl) $(& $q $hostInfo.AgentUrl)"
         $publish = "-p $($agent.Port):$($agent.Port)"
+        if ($agent.Proxy.Enabled) {
+            # The agent proxy (K33) is the only way in: the port is published on this host's loopback address only.
+            $publish = "-p 127.0.0.1:$($agent.Port):$($agent.Port)"
+        }
     }
 
     $script = @"

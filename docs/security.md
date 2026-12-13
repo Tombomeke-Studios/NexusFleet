@@ -111,11 +111,43 @@ touching anything else.
   link (no TLS) is refused unless `Api.AllowUnencryptedHttp` is set, which is for a lab
   ([agent-link.md](agent-link.md)).
 - **Docker-published ports bypass `ufw`**, because Docker writes its own iptables rules. Do not rely on `ufw` alone to
-  close 9100; restrict it at the network level, or in the `DOCKER-USER` chain.
+  close 9100: turn on the agent proxy (below), or restrict it at the network level.
 - The broker must not use NexusInfra's default `guest/guest` credentials on any network the hosts share.
 
-Restricting the agent port, a broker user per node and TLS to the broker are planned as the "secured connection"
-extra ([TODO.md](../TODO.md), phase 5).
+### The agent proxy
+
+The "secured connection" extra (K33 in [ontwerpkeuzes.md](ontwerpkeuzes.md), Dutch). Off by default; turn it on in your
+config:
+
+```powershell
+@{ Agent = @{ Proxy = @{ Enabled = $true; AllowFrom = @('192.168.1.10') } } }
+```
+
+For every `reach: direct` host the next `Install-NexusNode` (or `Sync-NexusFleet`) then:
+- publishes the agent's port on `127.0.0.1` only (`-p 127.0.0.1:9100:9100`), so nothing outside the host reaches it;
+- runs Caddy (`Agent.Proxy.Image`, a pinned version) on the host's own network, on `Agent.Proxy.Port` (9101). A
+  connection from an address in `Agent.Proxy.AllowFrom` goes through to the agent; every other connection is closed at
+  once, without an answer, `/health` included. Caddy's admin API and automatic HTTPS are off;
+- gives the node the agent URL `http://<address>:9101`, and checks (step AgentReachable) that NexusInfra still reaches
+  the agent through the proxy. A failure there rolls everything back, the proxy that ran before included.
+
+`AllowFrom` is the address the orchestrator connects **from**, as the node sees it: on the same LAN the control plane's
+address; behind NAT its public (or gateway) address. NexusFleet does not guess it. Because Caddy runs on the host
+network and not behind a Docker-published port, `ufw` on the host applies to port 9101 as well.
+
+What it does not do (yet):
+- **No TLS** between the orchestrator and the proxy: the `INTERNAL_API_TOKEN` still crosses the network readable, only
+  to and from the allowlisted address. The orchestrator accepts an `https://` agent URL but checks the certificate
+  against Node's public CAs, so a certificate NexusFleet makes would need the orchestrator to trust NexusFleet's CA
+  (K34). For a node outside your own network, use `reach: outbound`: its agent link is `wss://`.
+- **Docker before version 28** could let a machine on the same network segment reach a port published on `127.0.0.1`
+  (by sending packets for `127.0.0.1` to the host's MAC address). Check `docker version` on your hosts.
+- A host with an explicit `agentUrl` in the inventory keeps it: put the proxy's port in it.
+
+### The broker
+
+- **A user per node** is designed but not built (K35): the RabbitMQ Management API is not reachable from where
+  NexusFleet runs ([deployment.md](deployment.md)). Until then every agent uses the broker user of NexusInfra's `.env`.
 
 ## The pipeline
 

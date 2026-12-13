@@ -36,4 +36,8 @@
 | `Save-NexusUserInventory.Tests.ps1` | Jump host and key recorded; the same private address behind another jump host kept |
 | `Get-NexusPublicUrl.Tests.ps1` | The session's public address, else the address connected to |
 | `Read-NexusLocalFile.Tests.ps1` | A readable file without sudo; a root-only file with `sudo -n cat`; nothing without sudo |
+| `Test-NexusAddressRange.Tests.ps1` | Addresses and CIDR ranges pass; names, spaces, numbers out of range and bad prefixes do not |
+| `ConvertTo-NexusCaddyfile.Tests.ps1` | The Caddyfile: listener, allowlist, abort, target, Linux line endings, the same text every time |
+| `Get-NexusAgentProxyHash.Tests.ps1` | The hash equals that of the file's bytes, and changes with the allowlist or the port |
+| `Get-NexusAgentPort.Tests.ps1` | The agent's port with the proxy off, the proxy's port with it on |
 | `Test-NexusLoopbackHost.Tests.ps1` | localhost, 127.x and ::1 are this computer; other names and addresses are not |

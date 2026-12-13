@@ -263,7 +263,7 @@ function Add-NexusNode {
             }
 
             # The checks of Import-NexusInventory, so an address or a name is held to the same rules.
-            $list = ConvertTo-NexusHostList -Entry @($entries) -AgentPort $config.Agent.Port
+            $list = ConvertTo-NexusHostList -Entry @($entries) -AgentPort (Get-NexusAgentPort -Config $config)
         }
         $problems = @($list.Problems)
         if ($Name -and $addresses.Count -gt 1) {
