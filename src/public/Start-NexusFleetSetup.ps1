@@ -203,7 +203,7 @@ function Start-NexusFleetSetup {
                     Write-NexusSetupMessage -Message '  All three are needed. Open the .env on the panel''s server and copy them from there.'
                     continue
                 }
-                $url = ConvertTo-NexusBrokerUrl -User $brokerUser -Password $brokerPassword -BrokerHost $config.Broker.Host -Port $config.Broker.Port
+                $url = ConvertTo-NexusBrokerUrl -User $brokerUser -Password $brokerPassword -BrokerHost $config.Broker.Host -Port $config.Broker.Port -Tls:($config.Broker.Tls -eq $true)
                 try {
                     Assert-NexusBrokerUrl -Url $url -ExpectedHost $config.Broker.Host
                 }
@@ -282,12 +282,12 @@ function Start-NexusFleetSetup {
         $previous = @{}
         $more = 'yes'
         while ($more -eq 'yes') {
-            $entry = Read-NexusSetupHost -Existing $entries.ToArray() -Previous $previous -AgentPort $config.Agent.Port
+            $entry = Read-NexusSetupHost -Existing $entries.ToArray() -Previous $previous -AgentPort (Get-NexusAgentPort -Config $config)
             if (-not $entry) {
                 continue
             }
             $previous = $entry
-            $hostInfo = (ConvertTo-NexusHostList -Entry @($entry) -AgentPort $config.Agent.Port).Hosts[0]
+            $hostInfo = (ConvertTo-NexusHostList -Entry @($entry) -AgentPort (Get-NexusAgentPort -Config $config)).Hosts[0]
 
             # A machine prepared before took NexusFleet's own key: use it when no key file was given.
             if (-not $hostInfo.KeyFile) {

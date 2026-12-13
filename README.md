@@ -72,6 +72,7 @@ flowchart LR
 | **Docker** | is Docker installed and running? | installs Ubuntu's `docker.io` |
 | **RegisterNode** | is the node in NexusInfra, with the same name, location and agent URL? | `POST /nodes` |
 | **AgentContainer** | does the agent run with every setting, including the three that fail silently? | writes `/etc/nexusinfra/agent.env` (mode 600) and starts the agent; for `reach: outbound` with the agent link and no open port |
+| **AgentProxy** | with `Agent.Proxy` on: does Caddy run in front of the agent with the current allowlist? | starts it (the agent then listens on `127.0.0.1` only); off: removes a proxy that still runs ([security](docs/security.md#the-agent-proxy)) |
 | **VerifyHealthy** | does NexusInfra report the node healthy? | waits until it does, or rolls back |
 | **AgentReachable** | can NexusInfra call the agent, not only hear its heartbeats? | fails with what to check, and rolls back |
 

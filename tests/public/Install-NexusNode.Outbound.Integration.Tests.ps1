@@ -101,7 +101,7 @@ Describe 'An outbound host in the node lab' -Tag 'Integration' {
             It 'one command makes it a healthy node that NexusInfra can control' {
                 $first.Success | Should -BeTrue -Because "the install should succeed: $($first.Error)"
                 # The last step, AgentReachable, calls the agent through NexusInfra: over the link, since no port is open.
-                $first.Steps.Outcome | Should -Be @('Applied', 'Applied', 'Applied', 'Applied', 'AlreadyDone')
+                $first.Steps.Outcome | Should -Be @('Applied', 'Applied', 'Applied', 'AlreadyDone', 'Applied', 'AlreadyDone')
                 $node.health | Should -Be 'healthy'
                 $node.connection | Should -Be 'outbound'
                 $node.linked | Should -BeTrue
@@ -116,7 +116,7 @@ Describe 'An outbound host in the node lab' -Tag 'Integration' {
 
             It 'a second run changes nothing' {
                 $second.Changed | Should -BeFalse
-                $second.Steps.Outcome | Should -Be @('AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone')
+                $second.Steps.Outcome | Should -Be @('AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone')
             }
 
             It 'the fleet status shows it as an outbound node with its link up' {

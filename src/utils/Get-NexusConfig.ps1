@@ -115,10 +115,18 @@ function Get-NexusConfig {
         @{ Key = 'Agent.EnvFile'; Expect = 'an absolute Linux path to a file'; Test = { param($v) $v -is [string] -and $v -match '^(/[A-Za-z0-9._-]+)+$' } }
         @{ Key = 'Agent.SecretNames.RabbitMqUrl'; Expect = 'a secret name (letters, digits, . _ -)'; Test = { param($v) $v -is [string] -and $v -match '^[A-Za-z0-9._-]+$' } }
         @{ Key = 'Agent.SecretNames.InternalApiToken'; Expect = 'a secret name (letters, digits, . _ -)'; Test = { param($v) $v -is [string] -and $v -match '^[A-Za-z0-9._-]+$' } }
+        @{ Key = 'Agent.Proxy.Enabled'; Expect = '$true or $false'; Test = { param($v) $v -is [bool] } }
+        @{ Key = 'Agent.Proxy.Image'; Expect = 'an image name'; Test = { param($v) $v -is [string] -and $v -match '^\S+$' } }
+        @{ Key = 'Agent.Proxy.ContainerName'; Expect = 'a Docker container name'; Test = { param($v) $v -is [string] -and $v -match '^[a-zA-Z0-9][a-zA-Z0-9_.-]+$' } }
+        @{ Key = 'Agent.Proxy.Port'; Expect = 'a port number 1-65535'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 65535 } }
+        # Every entry goes into the Caddyfile on the hosts: one IP address or CIDR range each (Test-NexusAddressRange).
+        @{ Key = 'Agent.Proxy.AllowFrom'; Expect = "a list of IP addresses or CIDR ranges, e.g. @('10.0.0.2')"; Test = { param($v) @($v | Where-Object { $_ -isnot [string] -or -not (Test-NexusAddressRange -Value $_) }).Count -eq 0 } }
+        @{ Key = 'Agent.Proxy.ConfigFile'; Expect = 'an absolute Linux path to a file'; Test = { param($v) $v -is [string] -and $v -match '^(/[A-Za-z0-9._-]+)+$' } }
         @{ Key = 'Docker.Package'; Expect = 'a Debian package name'; Test = { param($v) $v -is [string] -and $v -match '^[a-z0-9][a-z0-9.+-]+$' } }
         @{ Key = 'Docker.AptLockTimeoutSeconds'; Expect = 'a whole number 0-3600'; Test = { param($v) $v -is [int] -and $v -ge 0 -and $v -le 3600 } }
         @{ Key = 'Broker.Host'; Expect = "a host name or IP address, or '' (the panel's host)"; Test = { param($v) $v -is [string] -and ($v -eq '' -or $v -match '^([A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?|[0-9A-Fa-f]*:[0-9A-Fa-f:]*)$') } }
         @{ Key = 'Broker.Port'; Expect = 'a port number 1-65535'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 65535 } }
+        @{ Key = 'Broker.Tls'; Expect = '$true or $false'; Test = { param($v) $v -is [bool] } }
         @{ Key = 'ControlPlane.EnvFile'; Expect = "'' (not used) or the path of NexusInfra's .env"; Test = { param($v) $v -is [string] -and $v -notmatch '[\x00-\x1f]' } }
         @{ Key = 'ControlPlane.Host'; Expect = "'' (this computer) or a host name or IP address"; Test = { param($v) $v -is [string] -and ($v -eq '' -or $v -match '^([A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?|[0-9A-Fa-f]*:[0-9A-Fa-f:]*)$') } }
         @{ Key = 'ControlPlane.User'; Expect = "'' or a Linux user name"; Test = { param($v) $v -is [string] -and ($v -eq '' -or $v -match '^[a-z_][a-z0-9_-]{0,31}$') } }
@@ -163,13 +171,20 @@ function Get-NexusConfig {
 
     $problems = [System.Collections.Generic.List[string]]::new()
     foreach ($rule in $rules) {
-        # Walk the dotted key: 'Agent.EnvNames.NodeId' -> $config['Agent']['EnvNames']['NodeId'].
+        # Walk the dotted key: 'Agent.EnvNames.NodeId' -> $config['Agent']['EnvNames']['NodeId']. A plain assignment,
+        # not the output of an if: that would turn an empty list (@()) into $null, and so into "missing".
         $value = $config
+        $found = $true
         foreach ($part in $rule.Key.Split('.')) {
-            $value = if ($value -is [hashtable]) { $value[$part] } else { $null }
+            if ($value -is [hashtable] -and $value.ContainsKey($part)) {
+                $value = $value[$part]
+            }
+            else {
+                $found = $false
+            }
         }
 
-        if ($null -eq $value) {
+        if (-not $found) {
             $problems.Add("$($rule.Key) is missing")
         }
         elseif (-not (& $rule.Test $value)) {
@@ -182,6 +197,15 @@ function Get-NexusConfig {
     if ($health.DegradedAfterSeconds -is [int] -and $health.OfflineAfterSeconds -is [int] -and
         $health.OfflineAfterSeconds -le $health.DegradedAfterSeconds) {
         $problems.Add('Health.OfflineAfterSeconds must be greater than Health.DegradedAfterSeconds')
+    }
+
+    # The agent proxy needs to know whom to let through, and cannot listen on the port the agent is published on.
+    $proxy = $config.Agent.Proxy
+    if ($proxy.Enabled -eq $true -and @($proxy.AllowFrom).Count -eq 0) {
+        $problems.Add("Agent.Proxy.AllowFrom must name at least one address when Agent.Proxy.Enabled is `$true: the orchestrator's, as the nodes see it (K33)")
+    }
+    if ($proxy.Port -is [int] -and $proxy.Port -eq $config.Agent.Port) {
+        $problems.Add('Agent.Proxy.Port must differ from Agent.Port: the agent is published on 127.0.0.1 at Agent.Port, the proxy listens on Agent.Proxy.Port')
     }
 
     if ($problems.Count -gt 0) {

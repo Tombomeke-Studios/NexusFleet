@@ -14,7 +14,7 @@ function Set-NexusAgentSecret {
       Broker password      RABBITMQ_PASS, typed hidden
       INTERNAL_API_TOKEN   typed hidden
 
-    and builds amqp://<user>:<password>@<Broker.Host>:<Broker.Port> from the config, with the user and password
+    and builds amqp://<user>:<password>@<Broker.Host>:<Broker.Port> (amqps:// with Broker.Tls) from the config, with the user and password
     URL-encoded (a password with @ or : stays one password). The result is checked like every broker URL (no < or >
     of an example, a user and a password) before anything is stored.
 
@@ -154,7 +154,7 @@ function Set-NexusAgentSecret {
     }
 
     # The URL, with user and password encoded: a password with @, : or / would otherwise break it in two.
-    $secureUrl = ConvertTo-NexusBrokerUrl -User $BrokerUser -Password $BrokerPassword -BrokerHost $brokerHost -Port $brokerPort
+    $secureUrl = ConvertTo-NexusBrokerUrl -User $BrokerUser -Password $BrokerPassword -BrokerHost $brokerHost -Port $brokerPort -Tls:($config.Broker.Tls -eq $true)
     Assert-NexusBrokerUrl -Url $secureUrl -ExpectedHost $brokerHost
 
     # The plain texts are only used so the log can redact them.

@@ -119,7 +119,7 @@ function Import-NexusInventory {
         }
         else {
             # The checks and the objects are shared with Add-NexusNode (ConvertTo-NexusHostList).
-            $list = ConvertTo-NexusHostList -Entry $entries -Defaults $defaults -AgentPort $config.Agent.Port
+            $list = ConvertTo-NexusHostList -Entry $entries -Defaults $defaults -AgentPort (Get-NexusAgentPort -Config $config)
             $hosts = $list.Hosts
             foreach ($problem in $list.Problems) {
                 $problems.Add($problem)

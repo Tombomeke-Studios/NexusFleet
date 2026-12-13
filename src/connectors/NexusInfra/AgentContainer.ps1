@@ -3,6 +3,8 @@
 # volume. Test checks each of them on the running container, so a container made by hand without them is fixed.
 # A host with reach "outbound" (docs/agent-link.md) publishes no port at all: its agent connects to the control
 # plane over the agent link (AGENT_LINK_URL, with a link token minted for this node), so nothing on it is open.
+# With the agent proxy on (Agent.Proxy, K33) a direct host publishes the port on 127.0.0.1 only: the step AgentProxy
+# (35) puts Caddy in front of it, and the host's AGENT_URL names the proxy's port.
 Register-NexusStep -Connector 'NexusInfra' -Name 'AgentContainer' -Order 30 -Description 'Node agent container running with the right settings' -Test {
     param($Context)
     # The Test never sees the secrets, so a changed RABBITMQ_URL or INTERNAL_API_TOKEN looks "in order".
@@ -16,7 +18,10 @@ Register-NexusStep -Connector 'NexusInfra' -Name 'AgentContainer' -Order 30 -Des
     $outbound = $hostInfo.Reach -eq 'outbound'
     $name = ConvertTo-NexusShellArgument -Value $agent.ContainerName
 
-    # Prints key=value lines about the container. Of the environment only NODE_ID, AGENT_URL and AGENT_LINK_URL:
+    # Prints key=value lines about the container. Where a port is published (all addresses, or 127.0.0.1 only for the
+    # agent proxy, K33) comes from 'docker port' ("9100/tcp -> 127.0.0.1:9100"): the address field of the inspect
+    # template has another name in Docker's types than in its JSON, and a template error loses every line.
+    # Of the environment only NODE_ID, AGENT_URL and AGENT_LINK_URL:
     # the secrets (RABBITMQ_URL, INTERNAL_API_TOKEN, AGENT_LINK_TOKEN) never leave the host.
     $script = @'
 c={Name}
@@ -29,6 +34,7 @@ restart={{.HostConfig.RestartPolicy.Name}}
 {{end}}{{end}}{{range .Mounts}}mount={{if .Name}}{{.Name}}{{else}}{{.Source}}{{end}}:{{.Destination}}
 {{end}}{{range .HostConfig.ExtraHosts}}host={{.}}
 {{end}}' "$c"
+sudo -n docker port "$c" | sed 's/^/published=/'
 sudo -n docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$c" | grep -E '^({NodeIdName}|{AgentUrlName}|{LinkUrlName})=' | sed 's/^/env=/'
 '@
     $script = $script.Replace('{Name}', $name).Replace('{NodeIdName}', $agent.EnvNames.NodeId).
@@ -61,7 +67,17 @@ sudo -n docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$c"
         $wanted[$linkEnv] = $facts.env -contains $linkEnv
     }
     else {
+        # Published on 127.0.0.1 only: every line of 'docker port' names that address.
+        $onLoopback = "$($agent.Port)/tcp -> 127.0.0.1:$($agent.Port)"
+        $loopbackOnly = @($facts.published).Count -gt 0 -and @($facts.published | Where-Object { $_ -ne $onLoopback }).Count -eq 0
         $wanted["port $($agent.Port) is published"] = $facts.port -contains "$($agent.Port)->$($agent.Port)/tcp"
+        if ($agent.Proxy.Enabled) {
+            # Only the proxy on this host reaches the agent (K33); Docker-published ports would bypass ufw.
+            $wanted["port $($agent.Port) is published on 127.0.0.1 only"] = $loopbackOnly
+        }
+        else {
+            $wanted["port $($agent.Port) is published on every address"] = -not $loopbackOnly
+        }
         $urlEnv = "$($agent.EnvNames.AgentUrl)=$($hostInfo.AgentUrl)"
         $wanted[$urlEnv] = $facts.env -contains $urlEnv
     }
@@ -144,6 +160,10 @@ fi
         $readLink = ''
         $reachEnv = "$(& $q $agent.EnvNames.AgentUrl) $(& $q $hostInfo.AgentUrl)"
         $publish = "-p $($agent.Port):$($agent.Port)"
+        if ($agent.Proxy.Enabled) {
+            # The agent proxy (K33) is the only way in: the port is published on this host's loopback address only.
+            $publish = "-p 127.0.0.1:$($agent.Port):$($agent.Port)"
+        }
     }
 
     $script = @"

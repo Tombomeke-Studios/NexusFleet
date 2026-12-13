@@ -45,6 +45,17 @@ Describe 'Get-NexusControlPlaneSecret' {
         Read-Plain $secrets.RabbitMqUrl | Should -BeLike '*@panel.test:5673'
     }
 
+    It 'with Broker.Tls builds amqps:// on the config''s port: BROKER_PORT is the plain port (K35)' {
+        $file = Join-Path -Path $TestDrive -ChildPath 'tls.env'
+        Set-Content -Path $file -Value ($envText + "BROKER_PORT=5673`n")
+        $place = @{ EnvFile = $file; Host = ''; User = ''; Port = 22; KeyFile = '' }
+        $tlsConfig = @{ Broker = @{ Host = 'panel.test'; Port = 5671; Tls = $true }; Ssh = $config.Ssh; ControlPlane = $config.ControlPlane }
+
+        $secrets = & $module { param($Config, $Place) Get-NexusControlPlaneSecret -Config $Config -ControlPlane $Place } $tlsConfig $place
+
+        Read-Plain $secrets.RabbitMqUrl | Should -Be 'amqps://nexusinfra:p%40ss%3Aw0rd@panel.test:5671'
+    }
+
     It 'reads a .env on the control plane over ssh, with cat and else sudo -n cat, the path quoted' {
         Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith {
             [pscustomobject]@{ PSTypeName = 'NexusFleet.CommandResult'; HostName = $HostName; ExitCode = 0; StdOut = $envText; StdErr = ''; Succeeded = $true; TransportFailed = $false }

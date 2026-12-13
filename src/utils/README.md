@@ -27,6 +27,10 @@ Small internal functions the rest of the module builds on. None is exported.
 | `ConvertTo-NexusHostList.ps1` | Checks host entries and makes `NexusFleet.Host` objects, with every problem named (jump hosts included); shared by `Import-NexusInventory` and `Add-NexusNode` |
 | `Get-NexusPublicUrl.ps1` | The panel address nodes are told: the session's `PublicUrl` (NexusInfra's public address when connected on localhost), else `BaseUrl` (K25) |
 | `Read-NexusLocalFile.ps1` | Reads a file on this computer, on Linux/macOS with `sudo -n cat` when only root may read it (NexusInfra's `.env` on the control plane, K25) |
+| `Test-NexusAddressRange.ps1` | Whether a text is exactly one IP address or CIDR range (the entries of `Agent.Proxy.AllowFrom`, K33) |
+| `ConvertTo-NexusCaddyfile.ps1` | The agent proxy's Caddyfile: only the allowlist reaches `127.0.0.1:<agent port>`, every other connection is closed (K33) |
+| `Get-NexusAgentProxyHash.ps1` | The SHA-256 of that Caddyfile, which the step AgentProxy compares with the label and the file on the host |
+| `Get-NexusAgentPort.ps1` | The port the control plane calls the agent on: `Agent.Proxy.Port` with the proxy on, else `Agent.Port`; used for a host's default agentUrl |
 | `Test-NexusLoopbackHost.ps1` | Whether an address is this computer's own (localhost, 127.x, ::1): never valid for the broker or the agent link a node gets (K25) |
 | **Talking to hosts** | |
 | `Get-NexusSshParameter.ps1` | The ssh settings of one host (from the inventory and the config), as a splat for `Invoke-NexusHostCommand` |

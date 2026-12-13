@@ -1008,9 +1008,9 @@ niets, K11.)
 - **Docker vóór versie 28** liet een machine op hetzelfde netwerk soms bij een poort die op `127.0.0.1` gepubliceerd is
   (een pakket naar `127.0.0.1` met het MAC-adres van de host). Daarom de labtest van Tom (#263), met de Docker-versie van
   de VM's erbij.
-- Te testen met de nep-fleet (aan, nog eens, uit, rollback) en met een integratietest in het node-lab (#259): node-lab1
-  mag node-lab2 niet meer bereiken op 9100, de proxy moet zijn verbinding sluiten, en NexusInfra moet de node nog
-  besturen.
+- Getest met de nep-fleet (aan, een tweede keer, een andere allowlist, weer uit, rollback met de oude proxy terug) en
+  met een integratietest in het node-lab (#259): node-lab1 mag node-lab2 niet meer bereiken op 9100, de proxy moet zijn
+  verbinding sluiten, en NexusInfra moet de node nog besturen.
 
 ### K34 — TLS tussen de orchestrator en de agent-proxy (#262, voorstel van Claude Code, door Tom te bevestigen)
 
@@ -1065,7 +1065,7 @@ in de opstellingen van `docs/deployment.md`. Dat is ze niet:
   eerst in de code van NexusInfra opgezocht worden. Met dezelfde rechten als nu is de winst "intrekbaar per node", niet
   "afgeschermd per node".
 
-**TLS naar de broker — gekozen, waar het werkt.** `Broker.Tls = $true` laat NexusFleet de broker-URL met `amqps://`
+**TLS naar de broker — gebouwd, waar het werkt (#260).** `Broker.Tls = $true` laat NexusFleet de broker-URL met `amqps://`
 bouwen (de `.env`-lezer, `Set-NexusAgentSecret`, de setup). Dat werkt met een broker die een TLS-listener heeft en een
 certificaat dat Node vertrouwt (een publieke CA). De broker van de NexusInfra-bundel heeft er geen: daarvoor is een
 `fleet-support:`-wijziging in NexusInfra nodig (een `rabbitmq.conf` met `listeners.ssl`, de certificaten, en `5671`
