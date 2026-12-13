@@ -164,6 +164,9 @@ function Get-NexusConfig {
         @{ Key = 'PortainerAgent.EnvFile'; Expect = 'an absolute Linux path to a file'; Test = { param($v) $v -is [string] -and $v -match '^(/[A-Za-z0-9._-]+)+$' } }
         @{ Key = 'PortainerAgent.SecretEnvName'; Expect = 'an environment variable name'; Test = { param($v) $v -is [string] -and $v -match '^[A-Z_][A-Z0-9_]*$' } }
         @{ Key = 'Servers.BulkMaxIds'; Expect = 'a whole number 1-100 (NexusInfra refuses more than 100)'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 100 } }
+        @{ Key = 'Backup.KeepLast'; Expect = 'a whole number 0-1000 (0 = no limit; NexusInfra takes at most 1000)'; Test = { param($v) $v -is [int] -and $v -ge 0 -and $v -le 1000 } }
+        @{ Key = 'Backup.KeepDays'; Expect = 'a whole number 0-3650 (0 = no limit; NexusInfra takes at most 3650)'; Test = { param($v) $v -is [int] -and $v -ge 0 -and $v -le 3650 } }
+        @{ Key = 'Backup.TimeoutSeconds'; Expect = 'a whole number 1-300'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 300 } }
     )
 
     $problems = [System.Collections.Generic.List[string]]::new()

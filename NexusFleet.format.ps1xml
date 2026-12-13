@@ -191,6 +191,134 @@
       </TableControl>
     </View>
 
+    <!-- Get-NexusBackup -->
+    <View>
+      <Name>NexusFleet.Backup</Name>
+      <ViewSelectedBy>
+        <TypeName>NexusFleet.Backup</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Server</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Node</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Name</Label></TableColumnHeader>
+          <TableColumnHeader><Label>CreatedAt</Label></TableColumnHeader>
+          <TableColumnHeader><Label>SizeBytes</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Offsite</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <Wrap />
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Server</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Node</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Name</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>CreatedAt</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>SizeBytes</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Offsite</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <!-- Backup-NexusFleet -->
+    <View>
+      <Name>NexusFleet.BackupResult</Name>
+      <ViewSelectedBy>
+        <TypeName>NexusFleet.BackupResult</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Server</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Node</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Success</Label></TableColumnHeader>
+          <TableColumnHeader><Label>PlanOnly</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Backup</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Expired</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Error</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <Wrap />
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Server</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Node</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Success</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>PlanOnly</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Backup</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Expired</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Error</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <!-- Test-NexusBackupRetention -->
+    <View>
+      <Name>NexusFleet.RetentionStatus</Name>
+      <ViewSelectedBy>
+        <TypeName>NexusFleet.RetentionStatus</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Server</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Ok</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Policy</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Backups</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Expired</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Problem</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Error</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <Wrap />
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Server</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Ok</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Policy</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Backups</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Expired</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Problem</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Error</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <!-- Set-NexusBackupRetention -->
+    <View>
+      <Name>NexusFleet.RetentionResult</Name>
+      <ViewSelectedBy>
+        <TypeName>NexusFleet.RetentionResult</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Server</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Success</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Changed</Label></TableColumnHeader>
+          <TableColumnHeader><Label>PlanOnly</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Removed</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Error</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <Wrap />
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Server</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Success</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Changed</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>PlanOnly</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Removed</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Error</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
     <!-- Update-NexusNode -->
     <View>
       <Name>NexusFleet.MaintenanceResult</Name>

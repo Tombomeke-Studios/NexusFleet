@@ -54,6 +54,10 @@ Small internal functions the rest of the module builds on. None is exported.
 | `Get-NexusControlPlaneSecret.ps1` | The agent's values from NexusInfra's own `.env` (K23), on this computer or on the control plane over ssh; each failure with a `Fix:` |
 | `Get-NexusAgentSecret.ps1` | Where a run's agent secrets come from: parameters, else stored by `Set-NexusAgentSecret`, else the `.env` |
 | `Invoke-NexusHostLoop.ps1` | Runs a per-host function for every host, one after the other or in parallel. In parallel, the module is loaded in each runspace. It shows a progress bar, and every host gets a result, also when its work fails |
+| `Resolve-NexusServerList.ps1` | The servers a backup cmdlet works on: those from the pipeline (an empty pipeline is none), else the connector's `GetServers` with the filters |
+| `Get-NexusExpiredBackup.ps1` | The backups a retention policy no longer keeps (NexusInfra's rule: both limits, the newest always kept); only to report (K31) |
+| `Format-NexusRetention.ps1` | A retention policy in words: `keep the last 7, at most 30 days` |
+| `ConvertTo-NexusUtcTime.ps1` | A time from the API (a `[datetime]` or ISO-8601 text) as UTC, or `$null` |
 
 Tests: [`tests/utils/`](../../tests/utils/README.md). The design of the loop and of the logging:
 [docs/architecture.md](../../docs/architecture.md).

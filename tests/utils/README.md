@@ -41,3 +41,7 @@
 | `Get-NexusAgentProxyHash.Tests.ps1` | The hash equals that of the file's bytes, and changes with the allowlist or the port |
 | `Get-NexusAgentPort.Tests.ps1` | The agent's port with the proxy off, the proxy's port with it on |
 | `Test-NexusLoopbackHost.Tests.ps1` | localhost, 127.x and ::1 are this computer; other names and addresses are not |
+| `Resolve-NexusServerList.Tests.ps1` | Servers from the pipeline as they are, an empty pipeline as none, else the platform's servers with the filters |
+| `Get-NexusExpiredBackup.Tests.ps1` | `KeepLast`, `KeepDays`, both, no policy, and the newest backup always kept |
+| `Format-NexusRetention.Tests.ps1` | A policy in words |
+| `ConvertTo-NexusUtcTime.Tests.ps1` | ISO-8601 text, a local `[datetime]`, nothing |

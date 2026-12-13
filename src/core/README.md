@@ -29,6 +29,7 @@ The heart of the module. Nothing here is exported: the cmdlets in [`../public/`]
 | `ConvertTo-NexusPreflightFailure.ps1`, `ConvertTo-NexusInstallFailure.ps1`, `ConvertTo-NexusRemoveFailure.ps1`, `ConvertTo-NexusHostStatusFailure.ps1` | The result of a host whose work failed unexpectedly, so every host still gets a result |
 | `ConvertTo-NexusSyncResult.ps1` | Reads the install plan of one host as drift: every step that would be applied is a difference, in words. Also builds the result of an unmanaged node |
 | `ConvertTo-NexusNodeStatus.ps1` | Merges what the platform (a `NexusFleet.PlatformNode`) and the host say into one `NexusFleet.NodeStatus`, with `Ok` and a `Problem` in plain words |
+| `Get-NexusServerRetention.ps1` | The backup retention of one server: its policy and backups from the connector, the backups beyond the configured (or its own) policy, `Ok` and `Problem` in words; never throws (K31) |
 
 ## How the pieces fit
 

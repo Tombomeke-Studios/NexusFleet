@@ -4,7 +4,7 @@
 # Values verified against NexusInfra docs/images.md ("Adding a machine") at nexusfleet-baseline (v0.4.0).
 @{
     # The platform the hosts become nodes of: the connector a run uses (K15, docs/connectors.md). The sections below
-    # that belong to NexusInfra (Api, Agent, Broker, Health, Maintenance, Servers) are only read by its connector.
+    # that belong to NexusInfra (Api, Agent, Broker, Health, Maintenance, Servers, Backup) are only read by its connector.
     Platform       = 'NexusInfra'
 
     Api            = @{
@@ -196,5 +196,16 @@
         PageSize   = 200
         # How many servers Invoke-NexusFleetAction sends per request. NexusInfra refuses more than 100.
         BulkMaxIds = 100
+    }
+
+    # Backups (K30-K32): NexusInfra takes them, keeps them on the node and removes what its retention policy no
+    # longer keeps. NexusFleet only starts them across the fleet and checks that every server has this policy.
+    Backup         = @{
+        # The policy every server should have: keep at most KeepLast backups, none older than KeepDays days.
+        # 0 = no limit of that kind. Both 0: Test-NexusBackupRetention only checks each server against its own policy.
+        KeepLast       = 0
+        KeepDays       = 0
+        # How long Backup-NexusFleet waits for one backup: NexusInfra answers only when the node wrote the tar.
+        TimeoutSeconds = 300
     }
 }

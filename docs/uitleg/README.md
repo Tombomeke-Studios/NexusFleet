@@ -40,3 +40,4 @@ Eén bestand per onderwerp. Elk bestand groeit mee wanneer de code van dat onder
 | Host klaarzetten | [host-klaarzetten.md](host-klaarzetten.md) | Een vers geïnstalleerde Ubuntu klaarzetten met het wachtwoord: sleutel, sudo-regel met `visudo`, `SSH_ASKPASS` (K24) |
 | Beveiligde verbinding | [beveiligde-verbinding.md](beveiligde-verbinding.md) | De agent alleen op `127.0.0.1`, Caddy ervoor met een allowlist (stap AgentProxy, `Agent.Proxy`), terugdraaien en uitzetten (K33) |
 | Overal bereikbaar | [bereikbaarheid.md](bereikbaarheid.md) | Een jump host voor machines met alleen een privé-adres (`ProxyCommand`, `HostKeyAlias`), en NexusFleet op de NexusInfra-server zelf: geen broker op localhost, de `.env` met `sudo -n cat` (K25) |
+| Back-ups | [backups.md](backups.md) | `Get-NexusBackup`, `Backup-NexusFleet`, `Test-`/`Set-NexusBackupRetention`: NexusInfra maakt en verwijdert, NexusFleet start en zet het beleid (K30–K32) |

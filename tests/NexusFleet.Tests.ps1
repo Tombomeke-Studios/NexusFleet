@@ -79,6 +79,10 @@ Describe 'NexusFleet module' {
         @{ Type = 'NexusFleet.ActionResult'; Columns = 'Name', 'Action', 'Success', 'PlanOnly', 'Status', 'Error'; Hidden = 'Id' }
         @{ Type = 'NexusFleet.AgentSecret'; Columns = 'BrokerHost', 'BrokerPort', 'BrokerUser', 'Store', 'Saved'; Hidden = 'RunId' }
         @{ Type = 'NexusFleet.MaintenanceResult'; Columns = 'Host', 'Success', 'Outcome', 'Detail', 'Error'; Hidden = 'Step', 'Servers', 'Install' }
+        @{ Type = 'NexusFleet.Backup'; Columns = 'Server', 'Node', 'Name', 'CreatedAt', 'SizeBytes', 'Offsite'; Hidden = 'ServerId', 'Id', 'Path' }
+        @{ Type = 'NexusFleet.BackupResult'; Columns = 'Server', 'Node', 'Success', 'PlanOnly', 'Backup', 'Expired', 'Error'; Hidden = 'ServerId', 'SizeBytes', 'Offsite' }
+        @{ Type = 'NexusFleet.RetentionStatus'; Columns = 'Server', 'Ok', 'Policy', 'Backups', 'Expired', 'Problem', 'Error'; Hidden = 'ServerId', 'Node', 'Wanted', 'ExpiredBackup' }
+        @{ Type = 'NexusFleet.RetentionResult'; Columns = 'Server', 'Success', 'Changed', 'PlanOnly', 'Removed', 'Error'; Hidden = 'ServerId', 'Node', 'Policy' }
     ) {
         $null = Import-Module -Name $script:manifestPath -Force -PassThru
         # An object of that type with every column and every hidden property, as the cmdlets return it.

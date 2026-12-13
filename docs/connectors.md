@@ -15,7 +15,8 @@ The parts: the connector registry (`Register-NexusConnector`, `Get-NexusConnecto
 (`Register-NexusStep -Connector`, `Get-NexusStep -Connector`), the config key `Platform`, the agent section of a
 platform (`Register-NexusConnector -AgentSection`, `Get-NexusAgentConfig`), and the platform operations
 (`Register-NexusConnector -Operation`, `Invoke-NexusPlatformOperation`), which `Connect-NexusFleet`, the preflight, the
-installation, status, drift, removal and the server cmdlets use.
+installation, status, drift, removal, the server cmdlets and the backup cmdlets (K30–K32) use. The backup operations
+(`GetBackups`, `InvokeBackup`, `GetBackupRetention`, `SetBackupRetention`) are NexusInfra's only; Portainer has none.
 
 A folder `src/connectors/<Name>/` with:
 
@@ -45,6 +46,10 @@ operation's own values. An operation talks to the platform's API; it never uses 
 | `RemoveNode` | `Session`, `Config`, `Id` | `Removed`; throws `NexusFleet.NodeInUse` when the platform refuses (for example: servers still run on it) | `Remove-NexusNode` |
 | `GetServers` | `Session`, `Config`, the filters `Node`, `Status`, `Name` (each may be empty) | `NexusFleet.Server` objects (`Id`, `Name`, `Status`, `Node`, `Type`) | `Get-NexusServer` |
 | `InvokeServerAction` | `Session`, `Config`, `Action` (`start`, `stop`, `restart`, `kill`), `Ids` | one answer per id: `Id`, `Name`, `Success`, `Status`, `Error`; never throws for one server or one failed request | `Invoke-NexusFleetAction`, which makes the `NexusFleet.ActionResult`s and handles `-WhatIf` |
+| `GetBackups` | `Session`, `Config`, `ServerId` | the server's backups: `Id`, `Name`, `Path`, `SizeBytes`, `CreatedAt` (UTC), `Offsite` | `Get-NexusBackup`, the retention check |
+| `InvokeBackup` | `Session`, `Config`, `ServerId` | the new backup (as above) plus `Expired`, how many old backups the platform's retention removed; throws when the platform refuses | `Backup-NexusFleet` |
+| `GetBackupRetention` | `Session`, `Config`, `ServerId` | the server's policy: `KeepLast`, `KeepDays` (`0` = no limit) | the retention check |
+| `SetBackupRetention` | `Session`, `Config`, `ServerId`, `KeepLast`, `KeepDays` | `KeepLast`, `KeepDays`, `Expired` (how many backups the platform removed when it applied the policy) | `Set-NexusBackupRetention` |
 | `GetHostChecks` | `Config`, `HostInfo`, `LinkUrl`, `LinkUnsupported` | extra preflight checks, each with `Name`, `Test` (a shell condition that succeeds when all is well, or `$null` for a check that fails without asking the host), `Pass` and `Fail` (the details), and `Fix` (the sentence that says what to do) | `Test-NexusHost`, `Install-NexusNode` (the preflight) |
 | `GetSecrets` | `Config`, `Given` (the secret parameters that were passed: `RabbitMqUrl`, `InternalApiToken`, `AgentSecret`, only those given) | a hashtable of SecureStrings, keyed like `Install-NexusNode`'s parameters; it becomes the step context's `Secrets`. Throws when a secret is missing or wrong, before any host is touched | `Install-NexusNode`, `Add-NexusNode` (K28) |
 
@@ -141,7 +146,7 @@ can only register an environment whose agent already answers (it calls the agent
 
 | Name | Platform | Status |
 |---|---|---|
-| `NexusInfra` | [NexusInfra](https://github.com/Tombomeke-Studios/NexusInfra) | `src/connectors/NexusInfra/`: four steps and every operation: `Connect` (`GET /me`, `GET /users`, `GET /config`), `GetNodes` (`GET /nodes`), `RemoveNode` (`DELETE /nodes/<id>`, `409` = `NexusFleet.NodeInUse`), `GetServers` (`GET /deployments`), `InvokeServerAction` (`POST /deployments/bulk`), `GetHostChecks` (Broker, AgentLink), `GetSecrets` (broker URL and `INTERNAL_API_TOKEN`: given, stored, or NexusInfra's `.env`) |
+| `NexusInfra` | [NexusInfra](https://github.com/Tombomeke-Studios/NexusInfra) | `src/connectors/NexusInfra/`: four steps and every operation: `Connect` (`GET /me`, `GET /users`, `GET /config`), `GetNodes` (`GET /nodes`), `RemoveNode` (`DELETE /nodes/<id>`, `409` = `NexusFleet.NodeInUse`), `GetServers` (`GET /deployments`), `InvokeServerAction` (`POST /deployments/bulk`), `GetHostChecks` (Broker, AgentLink), `GetSecrets` (broker URL and `INTERNAL_API_TOKEN`: given, stored, or NexusInfra's `.env`), and for backups `GetBackups` (`GET /deployments/<id>/backups`), `InvokeBackup` (`POST /deployments/<id>/backups`), `GetBackupRetention` (`GET /deployments/<id>`) and `SetBackupRetention` (`PUT /deployments/<id>/backups/retention`) |
 | `Portainer` | [Portainer CE](https://www.portainer.io/) 2.x | `src/connectors/Portainer/`: three steps and every operation (below). Unit-tested with a fake Portainer; a lab for an integration test is not built yet (see "Not yet") |
 
 ## Portainer

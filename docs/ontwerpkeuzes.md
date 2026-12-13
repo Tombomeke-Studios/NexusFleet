@@ -867,6 +867,87 @@ lopen, en starten of stoppen werkt per stack anders dan per container. Container
 cmdlets. Geverifieerd tegen de broncode en de documentatie van Portainer CE ([connectors.md](connectors.md#verified)),
 nog niet tegen een draaiende Portainer: dat doet de lab-test, zodra die er is.
 
+## Keuzes voor de extra back-ups (`feature/backups`)
+
+### K30 — Back-ups: NexusFleet stuurt aan wat NexusInfra al heeft (#256, voorstel van Claude Code, door Tom te bevestigen)
+
+- **Vraag:** wat doet `Backup-NexusFleet`, en maakt NexusFleet daarvoor zelf back-ups?
+- **Gevonden** (NexusInfra `dev`, 2026-12-13; de routes bestaan al sinds `nexusfleet-baseline`):
+  - Een back-up is een tar van de datamap van één server (deployment). De orchestrator vraagt hem aan de agent van
+    de node (`POST /backups` op de agent), die hem schrijft in `BACKUP_DIR` = `/var/lib/nexusinfra/backups`: het
+    volume `nexusinfra-backups` dat de stap `AgentContainer` altijd koppelt. Een node met een S3-bucket
+    (`BACKUP_S3_*`) kopieert hem ook off-site; het record zegt `offsite: stored|failed|null`.
+  - API per server: `GET /deployments/:id/backups` (lijst), `POST /deployments/:id/backups` (nu een back-up, antwoordt
+    pas als de tar geschreven is, `409` als de server niet draait), `PUT /deployments/:id/backups/retention`,
+    `GET .../:backupId/download`, `POST .../:backupId/restore`, `DELETE .../:backupId`. Het beleid staat in
+    `GET /deployments/:id` als `backupRetention`.
+  - Rechten: elke back-uproute vraagt de serverrechten `backup.manage`; een platformbeheerder heeft op elke server de
+    rol `owner`, dus ook dat. Voor een API-token: lezen mag altijd, `POST`/`PUT`/`DELETE` vragen scope `write`. De
+    scope `admin` is niet nodig (alleen voor `nodes.*`, `accounts.*` en dergelijke).
+  - Planning bestaat al: schema's per server met de actie `backup` (`/deployments/:id/schedules`, cron).
+  - Er is geen route voor de back-ups van de hele fleet of van één node, en `POST /deployments/bulk` kent geen actie
+    `backup`.
+- **Keuze:** vier connector-operaties (`GetBackups`, `InvokeBackup`, `GetBackupRetention`, `SetBackupRetention`) en
+  vier platformneutrale cmdlets: `Get-NexusBackup` (lijst), `Backup-NexusFleet` (nu een back-up per server),
+  `Test-NexusBackupRetention` en `Set-NexusBackupRetention` (K31). Alleen via `Invoke-NexusApi`; ssh is niet nodig.
+- **Verworpen:**
+  - *Zelf back-ups maken over ssh* (`docker cp` of een tar van de volumes): dan bestaan er back-ups die NexusInfra
+    niet kent, die het panel niet kan terugzetten en die geen retentie hebben. Een tweede back-upsysteem naast
+    NexusInfra.
+  - *Een eigen planning* (NexusFleet als cron): NexusInfra heeft schema's met de actie `backup`, en iets wat
+    doorlopend draait hoort niet in NexusFleet (dat is NexusWatch).
+  - *`Restore-NexusBackup` en downloaden*: terugzetten overschrijft de bestanden van één draaiende server; dat is werk
+    voor één server in het panel, niet voor de fleet. Kan later, als Tom het wil.
+- **Gevolg:** een back-up die NexusFleet start, staat in het panel zoals elke andere, met restore, download en retentie.
+
+### K31 — Retentie: één beleid uit de config, NexusInfra verwijdert (#257, voorstel van Claude Code, door Tom te bevestigen)
+
+- **Vraag:** "controleer de retentie": wie beslist welke back-ups weg mogen, en wie verwijdert ze?
+- **Gevonden:** NexusInfra houdt per server een beleid `{ keepLast, keepDays }` (allebei grenzen; de nieuwste back-up
+  blijft altijd) en past het zelf toe: na elke back-up, elk uur (`sweepRetention`) en meteen na een
+  `PUT .../retention`, dat antwoordt met het aantal verwijderde back-ups (`expired`). Een back-up die de node niet kon
+  verwijderen, blijft in de lijst en wordt het volgende uur opnieuw geprobeerd. Een abonnement kan er een plafond
+  (`maxBackupsPerServer`) bovenop leggen, maar dat plafond staat niet in `GET /deployments/:id`.
+- **Keuze:** de config zegt welk beleid elke server moet hebben (`Backup.KeepLast`, `Backup.KeepDays`; `0` = geen
+  grens). `Test-NexusBackupRetention` meldt per server een afwijkend beleid en de back-ups buiten het beleid.
+  `Set-NexusBackupRetention` zet het beleid met `PUT` op de servers die niet in orde zijn (`ConfirmImpact High`,
+  `ShouldProcess` per server); NexusInfra verwijdert dan zelf. NexusFleet roept nooit `DELETE` op een back-up aan.
+  Een server die al in orde is, wordt overgeslagen: een tweede run verandert niets.
+- **Bewust nagebootst:** de regel welke back-ups buiten een beleid vallen (`Get-NexusExpiredBackup`, dezelfde regel
+  als `expiredBackups` in NexusInfra). Alleen om te melden: hoeveel er met `-WhatIf` zouden verdwijnen, en welke
+  NexusInfra nog niet verwijderd heeft. Wat echt verdwijnt, beslist NexusInfra. Verandert de regel daar, dan klopt
+  alleen het getal in het rapport niet meer (vergelijk K12, waar zo'n nabootsing verworpen werd omdat ze iets
+  tegenhield).
+- **Verworpen:**
+  - *`Remove-NexusBackup` met een eigen regel* (`DELETE` per back-up): twee plaatsen die back-ups weggooien, en het
+    beleid van de server blijft fout, dus na de volgende back-up groeit de stapel weer.
+  - *Een beleid weghalen* (alles bewaren) met `Set-NexusBackupRetention`: `0`/`0` betekent "niets ingesteld" en
+    geeft `NexusFleet.BackupRetentionNotSet`. Wie alles wil bewaren, doet dat in het panel.
+- **Gevolg:** het plafond van een abonnement ziet NexusFleet niet; zo'n server kan minder back-ups hebben dan zijn
+  beleid zegt.
+
+### K32 — Back-ups na elkaar, met een eigen time-out (#256, voorstel van Claude Code, door Tom te bevestigen)
+
+- **Vraag:** maakt `Backup-NexusFleet` de back-ups parallel, en welke servers neemt het?
+- **Gevonden:** `POST /deployments/:id/backups` antwoordt pas als de node de tar geschreven heeft: bij een grote
+  server langer dan `Api.TimeoutSeconds` (30 s). Elke back-up kost schijf-I/O op de node, en de gateway begrenst het
+  aantal verzoeken per adres (429).
+- **Keuze:**
+  - De servers na elkaar, in de runspace van de cmdlet (zoals `Invoke-NexusFleetAction`, K13). Dan kan
+    `ShouldProcess` per server vragen, en geeft een mislukte server zijn eigen resultaat terwijl de volgende toch
+    doorgaat.
+  - Een eigen time-out per back-up: `Backup.TimeoutSeconds` (300 s, het maximum van `Invoke-NexusApi`). Na een
+    time-out zegt de fout dat de node de back-up misschien nog afmaakt (`Get-NexusBackup`). Een `POST` wordt nooit
+    opnieuw verstuurd (`Invoke-NexusApi`), dus er komt geen dubbele back-up.
+  - Zonder invoer: alle **draaiende** servers (`-Node`, `-Name` filteren). Met invoer: precies de servers uit de
+    pijplijn; een lege pijplijn is niets, nooit "alles" (`Resolve-NexusServerList`).
+- **Verworpen:**
+  - *Parallel per node* (`ForEach-Object -Parallel`): sneller bij veel nodes, maar meer werk tegelijk op de
+    orchestrator en de gateway, `ShouldProcess` moet dan vooraf, en het levert alleen tijd op, geen functie.
+  - *`Invoke-NexusFleetAction -Action backup`*: het bulk-endpoint van NexusInfra kent geen `backup`.
+- **Gevolg:** honderd servers betekent honderd back-ups na elkaar. Komt dat in de praktijk voor, dan is parallel per
+  node de volgende stap.
+
 ## Keuzes voor de beveiligde verbinding (extra, fase 5)
 
 Wat NexusInfra doet, is nagelezen in de NexusInfra-repo (alleen gelezen, niets veranderd):

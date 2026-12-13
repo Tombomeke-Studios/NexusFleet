@@ -1,9 +1,9 @@
 # The NexusInfra connector (K15, docs/connectors.md): the platform NexusFleet was built for. Its installation steps are
 # the other files in this folder (Register-NexusStep -Connector 'NexusInfra'); the config sections below hold its values.
-# The operations are what the engine asks of the platform (status, drift, removal), through
+# The operations are what the engine asks of the platform (status, drift, removal, servers, backups), through
 # Invoke-NexusPlatformOperation. Each gets one hashtable: Session, Config and its own values.
 Register-NexusConnector -Name 'NexusInfra' -Description 'NexusInfra: self-hosted server panel with node agents' `
-    -ConfigSection 'Api', 'Agent', 'Broker', 'Health', 'Servers' -Operation @{
+    -ConfigSection 'Api', 'Agent', 'Broker', 'Health', 'Servers', 'Backup' -Operation @{
 
     # Checks that the token may manage nodes, for Connect-NexusFleet. $Context.Api is the Invoke-NexusApi splat.
     #   GET /me     the account must be a platform administrator (role admin or owner)
@@ -180,6 +180,74 @@ Register-NexusConnector -Name 'NexusInfra' -Description 'NexusInfra: self-hosted
                 }
             }
         }
+    }
+
+    # GET /deployments/<id>/backups: the backups NexusInfra keeps of one server (newest first). A backup is a tar of the
+    # server's data on its node, in the agent's backups volume (Agent.BackupVolume), sometimes also off-site.
+    GetBackups         = {
+        param([hashtable]$Context)
+        $api = Get-NexusApiParameter -Session $Context.Session
+        $serverId = [uri]::EscapeDataString($Context.ServerId)
+        $records = @(Invoke-NexusApi @api -Method GET -Path "/deployments/$serverId/backups")
+        foreach ($record in $records) {
+            [pscustomobject]@{
+                Id        = $record.id
+                Name      = $record.name
+                Path      = $record.path
+                SizeBytes = $record.sizeBytes
+                CreatedAt = ConvertTo-NexusUtcTime -Value $record.createdAt
+                # stored or failed: the copy to the node's off-site bucket; empty when the node has none.
+                Offsite   = $record.offsite
+            }
+        }
+    }
+
+    # POST /deployments/<id>/backups: NexusInfra asks the node's agent for a tar of the server's data directory and
+    # answers only when it is written, so this request gets its own time-out (Backup.TimeoutSeconds). NexusInfra then
+    # applies the server's retention policy itself: Expired is how many old backups that removed.
+    # A server that is not running is refused (409); that error passes through as it is.
+    InvokeBackup       = {
+        param([hashtable]$Context)
+        $api = Get-NexusApiParameter -Session $Context.Session
+        $api.TimeoutSeconds = $Context.Config.Backup.TimeoutSeconds
+        $serverId = [uri]::EscapeDataString($Context.ServerId)
+        $record = Invoke-NexusApi @api -Method POST -Path "/deployments/$serverId/backups" -Body @{}
+        [pscustomobject]@{
+            Id        = $record.id
+            Name      = $record.name
+            Path      = $record.path
+            SizeBytes = $record.sizeBytes
+            CreatedAt = ConvertTo-NexusUtcTime -Value $record.createdAt
+            Offsite   = $record.offsite
+            Expired   = [int]$record.expired
+        }
+    }
+
+    # GET /deployments/<id>: the server's own retention policy, backupRetention { keepLast, keepDays }. A limit that
+    # is not set becomes 0, as in the config. (The owner's plan may add a ceiling NexusInfra does not show here.)
+    GetBackupRetention = {
+        param([hashtable]$Context)
+        $api = Get-NexusApiParameter -Session $Context.Session
+        $serverId = [uri]::EscapeDataString($Context.ServerId)
+        $server = Invoke-NexusApi @api -Method GET -Path "/deployments/$serverId"
+        $keepLast = 0
+        $keepDays = 0
+        if ($server.backupRetention.keepLast) { $keepLast = [int]$server.backupRetention.keepLast }
+        if ($server.backupRetention.keepDays) { $keepDays = [int]$server.backupRetention.keepDays }
+        [pscustomobject]@{ KeepLast = $keepLast; KeepDays = $keepDays }
+    }
+
+    # PUT /deployments/<id>/backups/retention: sets the policy; 0 is sent as null (no limit), because NexusInfra
+    # refuses 0. NexusInfra applies it at once and answers how many backups it removed (expired).
+    SetBackupRetention = {
+        param([hashtable]$Context)
+        $api = Get-NexusApiParameter -Session $Context.Session
+        $serverId = [uri]::EscapeDataString($Context.ServerId)
+        $body = @{ keepLast = $null; keepDays = $null }
+        if ($Context.KeepLast -gt 0) { $body.keepLast = $Context.KeepLast }
+        if ($Context.KeepDays -gt 0) { $body.keepDays = $Context.KeepDays }
+        $answer = Invoke-NexusApi @api -Method PUT -Path "/deployments/$serverId/backups/retention" -Body $body
+        [pscustomobject]@{ KeepLast = $Context.KeepLast; KeepDays = $Context.KeepDays; Expired = [int]$answer.expired }
     }
 
     # The agent's two secrets for Install-NexusNode (K28): the broker URL (RABBITMQ_URL) and INTERNAL_API_TOKEN.

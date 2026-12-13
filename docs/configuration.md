@@ -254,3 +254,14 @@ your user folder's `config.psd1`:
 |---|---|---|---|
 | `PageSize` | `200` | 1-200 | How many servers `Get-NexusServer` asks NexusInfra per request. It reads every page, so this only changes the number of requests. NexusInfra gives at most 200 per page. |
 | `BulkMaxIds` | `100` | 1-100 | How many servers `Invoke-NexusFleetAction` sends per request. NexusInfra refuses more than 100; a larger group is sent in batches of this size. |
+
+### `Backup`: the backup cmdlets
+
+NexusInfra makes the backups, keeps a retention policy per server and removes what it no longer keeps (K30–K32 in
+[ontwerpkeuzes.md](ontwerpkeuzes.md)). These keys are the policy the fleet should have, and the time-out of one backup.
+
+| Key | Default | Rule | Meaning |
+|---|---|---|---|
+| `KeepLast` | `0` | 0-1000 | `Test-NexusBackupRetention` and `Set-NexusBackupRetention`: keep at most this many backups per server. `0` = no limit. NexusInfra takes at most 1000. |
+| `KeepDays` | `0` | 0-3650 | Keep no backup older than this many days (the newest backup is always kept). `0` = no limit. With both `0`, `Test-NexusBackupRetention` checks each server against its own policy, and `Set-NexusBackupRetention` needs `-KeepLast` or `-KeepDays`. |
+| `TimeoutSeconds` | `300` | 1-300 | How long `Backup-NexusFleet` waits for one backup. NexusInfra answers only when the node has written the tar, so a large server needs longer than `Api.TimeoutSeconds`. After a time-out the node may still finish the backup. |
