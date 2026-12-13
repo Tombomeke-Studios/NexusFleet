@@ -143,6 +143,9 @@ function Get-NexusConfig {
         @{ Key = 'Servers.PageSize'; Expect = 'a whole number 1-200 (NexusInfra gives at most 200 per page)'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 200 } }
         @{ Key = 'Secrets.Store'; Expect = "'Auto', 'File' or 'SecretManagement'"; Test = { param($v) $v -is [string] -and $v -in 'Auto', 'File', 'SecretManagement' } }
         @{ Key = 'Servers.BulkMaxIds'; Expect = 'a whole number 1-100 (NexusInfra refuses more than 100)'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 100 } }
+        @{ Key = 'Backup.KeepLast'; Expect = 'a whole number 0-1000 (0 = no limit; NexusInfra takes at most 1000)'; Test = { param($v) $v -is [int] -and $v -ge 0 -and $v -le 1000 } }
+        @{ Key = 'Backup.KeepDays'; Expect = 'a whole number 0-3650 (0 = no limit; NexusInfra takes at most 3650)'; Test = { param($v) $v -is [int] -and $v -ge 0 -and $v -le 3650 } }
+        @{ Key = 'Backup.TimeoutSeconds'; Expect = 'a whole number 1-300'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 300 } }
     )
 
     $problems = [System.Collections.Generic.List[string]]::new()
