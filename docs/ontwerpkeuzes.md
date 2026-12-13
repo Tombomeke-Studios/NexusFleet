@@ -495,7 +495,7 @@ Format per keuze:
   3. `PlatformNode` krijgt ook de velden die meer platformen kunnen hebben (`Maintenance`, `Connection`, `Linked`,
      `AgentUrl`, `CpuPercent`, `RamUsedMb`, `RamTotalMb`, `$null` als het platform ze niet heeft) en een lijst
      `Problem`: wat alleen het platform zelf kan zien, al in gewone woorden.
-- **Keuze (voorstel van Claude Code, door Tom te bevestigen):** optie 3.
+- **Keuze (voorstel van Claude Code, bevestigd door Tom op 2026-12-13):** optie 3.
   - De `GetNodes` van NexusInfra zet elk record om: id = `Id` = `Name` (de naam in de inventaris), een hartslag van
     1970 = nooit (`LastSeen` `$null`), geen `connection` = `direct`, en een outbound node waarvan de link niet op is
     krijgt het probleem "its agent link is down" in `Problem`.
@@ -522,7 +522,7 @@ Format per keuze:
   1. de sessie bepaalt het platform: elke cmdlet leest het platform uit de sessie in plaats van uit de config;
   2. `-Platform` moet gelijk zijn aan `Platform` in de config; anders stopt `Connect-NexusFleet` met
      `NexusFleet.PlatformMismatch`, nog voor er iets verstuurd is. Zonder `-Platform` geldt de config.
-- **Keuze (voorstel van Claude Code, door Tom te bevestigen):** optie 2. De config blijft de enige plek die het
+- **Keuze (voorstel van Claude Code, bevestigd door Tom op 2026-12-13):** optie 2. De config blijft de enige plek die het
   platform kiest, zoals voor elke andere waarde. De sessie onthoudt het platform wel (`Platform`), zodat je ziet waarmee
   je verbonden bent. `Connect-NexusInfra` blijft bestaan als verkorte vorm (`Connect-NexusFleet -Platform NexusInfra`,
   met dezelfde parameters), zodat geen script of document breekt.
@@ -543,7 +543,7 @@ Format per keuze:
 - **Opties:** (1) in de modulemap zelf (verdwijnt bij een update, en vraagt soms beheerdersrechten) · (2) in de
   map waar je het commando start (elke map een andere config, logs verspreid over je schijf) · (3) een vaste map van
   de gebruiker, zoals andere tools dat doen (`git`, `gh`, `az`).
-- **Keuze (voorstel van Claude Code, door Tom te bevestigen):** optie 3. `Get-NexusUserFolder` geeft de map:
+- **Keuze (voorstel van Claude Code, bevestigd door Tom op 2026-12-13):** optie 3. `Get-NexusUserFolder` geeft de map:
   Windows `%APPDATA%\NexusFleet`, Linux en macOS `$XDG_CONFIG_HOME/nexusfleet` of `~/.config/nexusfleet`.
   `NEXUSFLEET_HOME` kiest een andere map (de tests gebruiken dat, zodat ze nooit aan je eigen bestanden komen).
   - **Config:** `config.psd1` in die map. De volgorde, elk over het vorige heen: `config/nexusinfra.psd1` (de
@@ -866,3 +866,134 @@ lopen, en starten of stoppen werkt per stack anders dan per container. Container
 **Gevolg.** Status, drift, verwijderen en de servercmdlets werken voor Portainer zonder één regel eigen code in de
 cmdlets. Geverifieerd tegen de broncode en de documentatie van Portainer CE ([connectors.md](connectors.md#verified)),
 nog niet tegen een draaiende Portainer: dat doet de lab-test, zodra die er is.
+
+## Keuzes voor de beveiligde verbinding (extra, fase 5)
+
+Wat NexusInfra doet, is nagelezen in de NexusInfra-repo (alleen gelezen, niets veranderd):
+- De orchestrator roept een agent op met `agentFetch` (`services/orchestrator/src/api.ts`): de gewone `fetch` van Node,
+  naar de `AGENT_URL` die de agent in zijn heartbeat meestuurt. `https://` werkt dus, en Node controleert dan het
+  certificaat tegen zijn eigen lijst van publieke CA's. Een eigen CA vertrouwen kan alleen met de omgevingsvariabele
+  `NODE_EXTRA_CA_CERTS` in de container van de orchestrator; de compose-bestanden van NexusInfra geven die niet door.
+- De terminal gaat over een WebSocket naar dezelfde URL (`toWsUrl`: `http` → `ws`, `https` → `wss`).
+- `POST /nodes` controleert het schema van `agentUrl` niet; een andere poort in de URL is geen probleem (de proxy-routes
+  halen er alleen het IP-adres uit, `addressFromAgentUrl`).
+- De agent verbindt met de broker via `amqp.connect(url)` (amqplib, `shared/src/rabbitmq.ts`): `amqps://` werkt, met
+  dezelfde controle van het certificaat. De broker van de NexusInfra-bundel (`rabbitmq:3-management-alpine`) heeft
+  geen TLS-listener; alleen `5672` wordt gepubliceerd (`BROKER_BIND`), de Management API (`15672`) helemaal niet.
+
+### K33 — Caddy voor de agent, met een allowlist; de agent alleen op `127.0.0.1` (#258, voorstel van Claude Code, door Tom te bevestigen)
+
+**Vraag.** De agent spreekt gewone HTTP op poort 9100, en `/health` is open. Alles anders vraagt het gedeelde
+`INTERNAL_API_TOKEN`, maar wie dat token heeft (of raadt), bestuurt elke node. Een poort die Docker publiceert, gaat
+langs `ufw` heen (Docker schrijft zijn eigen iptables-regels), dus een firewall op de host sluit 9100 niet af. Hoe laat
+NexusFleet alleen de orchestrator bij de agent van een `reach: direct`-host? (Een `reach: outbound`-host publiceert al
+niets, K11.)
+
+**Gekozen.**
+- Een schakelaar `Agent.Proxy.Enabled`, standaard **uit**: de demo, de tests en bestaande nodes veranderen niet.
+- Aan: de agent publiceert zijn poort alleen op `127.0.0.1` (`-p 127.0.0.1:9100:9100`, stap AgentContainer). Een nieuwe
+  stap **AgentProxy** (Order 35, tussen de agent en de controle) draait een vastgepinde Caddy-container
+  (`Agent.Proxy.Image`) op het netwerk van de host, op `Agent.Proxy.Port` (9101). Zijn Caddyfile laat alleen de adressen
+  van `Agent.Proxy.AllowFrom` (het adres van de orchestrator zoals de nodes het zien, of een CIDR-bereik) door naar
+  `127.0.0.1:9100`; elke andere verbinding wordt meteen gesloten (`abort`).
+- De standaard-`agentUrl` van een host wordt `http://<adres>:9101` zodra de proxy aan staat (`Get-NexusAgentPort`).
+  De bestaande stappen doen de rest: AgentContainer ziet dat `AGENT_URL` en de poort niet meer kloppen en maakt de agent
+  opnieuw, RegisterNode stuurt de nieuwe `agentUrl`, en AgentReachable (50) bewijst dat NexusInfra de agent via de proxy
+  nog bereikt.
+- Test/Apply/Rollback/Complete zoals elke stap (K26): Test vergelijkt image, herstartbeleid, hostnetwerk en de
+  SHA-256 van de Caddyfile (als label op de container én van het bestand op de host). Apply bewaart een draaiende proxy
+  als `<naam>-previous` en zijn Caddyfile als `.previous`; Rollback zet ze terug; Complete ruimt ze op.
+- Uit (of een outbound-host) en er draait nog een proxy: de stap haalt hem weg. `Remove-NexusNode` verwijdert hem ook.
+
+**Verworpen.**
+- *Regels in de `DOCKER-USER`-keten van iptables*: werkt, maar blijft niet bewaard na een herstart zonder extra pakket
+  (`iptables-persistent`), botst met `ufw` en andere regels die al op de host staan, is moeilijk te testen en terug te
+  draaien, en geeft geen weg naar TLS.
+- *De agent alleen op het LAN-adres van de host publiceren* (`-p 10.0.0.5:9100:9100`): beperkt het netwerk, niet de
+  afzender; elke machine op dat netwerk kan er nog bij.
+- *Caddy op dezelfde poort 9100*: dan houden de oude agent en de proxy (bij aanzetten) of de proxy en de nieuwe agent
+  (bij uitzetten) dezelfde poort vast, en mislukt een van de twee stappen. Een eigen poort maakt aan- en uitzetten in
+  beide richtingen mogelijk; de prijs is dat de `agentUrl` verandert, en dat doen de bestaande stappen al.
+- *Caddy en de agent op een eigen Docker-netwerk, de agent zonder gepubliceerde poort*: de agent zou van netwerk
+  veranderen (hij start zelf containers en praat met `host.docker.internal`), en de poort van Caddy zou weer door Docker
+  gepubliceerd zijn, dus opnieuw langs `ufw`. Op het hostnetwerk gelden `ufw` en het echte afzenderadres gewoon.
+- *nginx of HAProxy*: kan hetzelfde; Caddy is één statisch programma met een korte, leesbare config, en kan later TLS
+  (K34) zonder extra stuk.
+
+**Gevolg.**
+- `Agent.Proxy.AllowFrom` is verplicht als de proxy aan staat. NexusFleet raadt het adres niet: de orchestrator gaat
+  vaak via NAT naar buiten, en alleen de beheerder weet welk adres de nodes zien.
+- Een host met een expliciete `agentUrl` in de inventaris houdt die; zet er dan de poort van de proxy in.
+- **Docker vóór versie 28** liet een machine op hetzelfde netwerk soms bij een poort die op `127.0.0.1` gepubliceerd is
+  (een pakket naar `127.0.0.1` met het MAC-adres van de host). Daarom de labtest van Tom (#263), met de Docker-versie van
+  de VM's erbij.
+- Te testen met de nep-fleet (aan, nog eens, uit, rollback) en met een integratietest in het node-lab (#259): node-lab1
+  mag node-lab2 niet meer bereiken op 9100, de proxy moet zijn verbinding sluiten, en NexusInfra moet de node nog
+  besturen.
+
+### K34 — TLS tussen de orchestrator en de agent-proxy (#262, voorstel van Claude Code, door Tom te bevestigen)
+
+**Vraag.** Met K33 ziet alleen de orchestrator de agent, maar het verkeer (met het `INTERNAL_API_TOKEN` in elke
+aanvraag) gaat nog leesbaar over het netwerk. Kan de proxy TLS doen?
+
+**Wat NexusInfra kan.** `https://` in `AGENT_URL` werkt, maar de orchestrator controleert het certificaat tegen de
+publieke CA's van Node. Een zelfondertekend certificaat (Caddy's `tls internal`, een eigen CA per node) wordt dus
+geweigerd, en een publiek certificaat (Let's Encrypt) vraagt een domeinnaam per node en een open poort 80 of 443.
+
+**Voorstel (niet gebouwd).**
+- NexusFleet maakt één eigen CA in de gebruikersmap (met .NET `CertificateRequest`, zonder openssl), en geeft elke node
+  een certificaat met zijn adres als SAN. De sleutel gaat over stdin naar de host (mode 600), zoals de geheimen van de
+  agent; Caddy gebruikt het met `tls <cert> <key>`; de `agentUrl` wordt `https://<adres>:9101`.
+- De orchestrator moet die CA vertrouwen: `NODE_EXTRA_CA_CERTS=/certs/nexusfleet-ca.pem` en het bestand als volume in
+  zijn container. Dat is geen codewijziging, maar de compose-bestanden van NexusInfra geven het nog niet door: een
+  `fleet-support:`-wijziging in NexusInfra (een optionele `NODE_EXTRA_CA_CERTS` en een map voor CA's bij de orchestrator),
+  of een `docker-compose.override.yml` die de beheerder zelf schrijft.
+
+**Verworpen.**
+- *`NODE_TLS_REJECT_UNAUTHORIZED=0`* in de orchestrator: zet de controle van **elk** certificaat uit, ook naar buiten.
+- *Caddy's `tls internal`*: een eigen CA per node, die de orchestrator allemaal zou moeten kennen.
+- *TLS in de agent zelf*: vraagt een wijziging in de agent van NexusInfra; de proxy doet het zonder.
+
+**Wat Tom moet kiezen.** Bouwen met een `docker-compose.override.yml` als handleiding, of eerst de `fleet-support:`-
+wijziging in NexusInfra vragen. Tot dan: K33 zonder TLS, en voor een node buiten het eigen netwerk `reach: outbound`
+(de agent link gaat over `wss://`).
+
+### K35 — Een eigen broker-gebruiker per node, en TLS naar de broker (#260, #261, voorstel van Claude Code, door Tom te bevestigen)
+
+**Vraag.** Elke agent krijgt nu dezelfde broker-gebruiker (`RABBITMQ_USER` uit de `.env`). Wie één node overneemt, heeft
+het wachtwoord van alle nodes, en het kan niet voor één node ingetrokken worden. En de verbinding naar de broker is
+gewone `amqp://`.
+
+**Een gebruiker per node — niet gebouwd.** De opdracht was: alleen bouwen als de RabbitMQ Management API bereikbaar is
+in de opstellingen van `docs/deployment.md`. Dat is ze niet:
+- de bundel publiceert `15672` niet (ook niet op `127.0.0.1`), en `docs/deployment.md` van NexusInfra zegt "the
+  management UI never";
+- NexusFleet op een Windows-pc bereikt dus alleen `5672`; NexusFleet op de NexusInfra-server zelf ook (de API zit alleen
+  op het Docker-netwerk van de bundel).
+
+**Voorstel voor later.**
+- *Optie A (zonder NexusInfra-wijziging):* `rabbitmqctl` in de broker-container, via de ssh-verbinding naar de control
+  plane die K23 al heeft (`ControlPlane.Host`): `docker exec -i nexusinfra-rabbitmq rabbitmqctl add_user node-<naam>`
+  leest het wachtwoord van stdin als het niet op de opdrachtregel staat. NexusFleet maakt per node een willekeurig
+  wachtwoord, stuurt het alleen over stdin (naar `rabbitmqctl` en naar het env-bestand van de agent), logt het nooit, en
+  `Remove-NexusNode` doet `delete_user` (RabbitMQ sluit dan ook de open verbindingen van die gebruiker). Vraagt `sudo`
+  of de groep `docker` op de control plane, meer dan het lezen van de `.env`.
+- *Optie B:* NexusInfra publiceert de Management API op `127.0.0.1` en NexusFleet gebruikt ze over een ssh-tunnel.
+  Vraagt een `fleet-support:`-wijziging, en een tunnel is meer bewegende delen dan A.
+- In beide gevallen: welke rechten een agent nodig heeft (`configure`/`write`/`read` op welke exchanges en queues), moet
+  eerst in de code van NexusInfra opgezocht worden. Met dezelfde rechten als nu is de winst "intrekbaar per node", niet
+  "afgeschermd per node".
+
+**TLS naar de broker — gekozen, waar het werkt.** `Broker.Tls = $true` laat NexusFleet de broker-URL met `amqps://`
+bouwen (de `.env`-lezer, `Set-NexusAgentSecret`, de setup). Dat werkt met een broker die een TLS-listener heeft en een
+certificaat dat Node vertrouwt (een publieke CA). De broker van de NexusInfra-bundel heeft er geen: daarvoor is een
+`fleet-support:`-wijziging in NexusInfra nodig (een `rabbitmq.conf` met `listeners.ssl`, de certificaten, en `5671`
+publiceren). Standaard blijft het `amqp://`.
+
+**Verworpen.**
+- *De Management API zelf publiceren* (door NexusFleet): de bundel is van NexusInfra; NexusFleet verandert niets aan de
+  control plane buiten wat de beheerder vroeg.
+- *Een gebruiker per node met de standaardgebruiker van RabbitMQ (`guest`)*: `guest` mag niet van buiten de broker
+  verbinden, en mag nergens gebruikt worden.
+
+**Wat Tom moet kiezen.** Optie A, optie B (met een vraag aan NexusInfra), of de gedeelde gebruiker houden.

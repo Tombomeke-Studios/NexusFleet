@@ -218,11 +218,11 @@ status, drift en verwijderen niets van NexusInfra hoeven te weten.
 - **Operaties als scriptblokken in een hashtable**, net zoals een stap zijn `Test`, `Apply` en `Rollback` meegeeft.
   Het alternatief, een functie per platform met een vaste naam (`Get-NexusInfraNode`, `Get-PortainerNode`) en die
   naam opbouwen uit de config, is moeilijker te volgen en te testen.
-- **`PlatformNode` met algemene velden en een `Problem`-lijst (K17, voorstel).** Zo leest de status nergens nog een
+- **`PlatformNode` met algemene velden en een `Problem`-lijst (K17, door Tom bevestigd op 2026-12-13).** Zo leest de status nergens nog een
   veldnaam van NexusInfra. Verworpen: alles in `Raw` laten en daar de NexusInfra-namen lezen (dan blijft de motor
   NexusInfra kennen), of elke connector zijn eigen statusobject laten maken (dan schrijft elk platform dezelfde
   logica opnieuw).
-- **`-Platform` moet gelijk zijn aan de config (K18, voorstel).** Anders kiezen sessie en config elk een deel van
+- **`-Platform` moet gelijk zijn aan de config (K18, door Tom bevestigd op 2026-12-13).** Anders kiezen sessie en config elk een deel van
   het platform. Verworpen: het platform uit de sessie laten komen in elke cmdlet.
 - **`ShouldProcess` blijft in de cmdlet.** Een operatie draait soms in een andere runspace en weet niets van
   `-WhatIf`; daarom beslist de cmdlet eerst, en roept hij de operatie alleen aan als er echt iets moet gebeuren.

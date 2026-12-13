@@ -79,7 +79,7 @@ outbound`, `AgentLink`.
 `Connect-NexusFleet -Platform <Name>` runs the connector's `Connect` and keeps the session, with its `Platform`, for
 the rest of the PowerShell session. `-Platform` must be the platform the config chooses (the key `Platform`), because
 every cmdlet after it uses the config's connector: another one stops with `NexusFleet.PlatformMismatch` before
-anything is sent (K18, a proposal). `Connect-NexusInfra` is the short form: `Connect-NexusFleet -Platform NexusInfra`
+anything is sent (K18, confirmed by Tom on 2026-12-13). `Connect-NexusInfra` is the short form: `Connect-NexusFleet -Platform NexusInfra`
 with the same parameters.
 
 ### `NexusFleet.PlatformNode`
@@ -103,7 +103,7 @@ The one shape in which every connector reports a node, so the engine never reads
 
 The status (`ConvertTo-NexusNodeStatus`) reads only these fields. It adds the generic problems (not registered, not
 healthy, the inventory's `reach` against `Connection`, the host and its agent container) to the connector's `Problem`.
-Why these fields and not just `Raw`: K17 in [ontwerpkeuzes.md](ontwerpkeuzes.md) (a proposal for Tom to confirm).
+Why these fields and not just `Raw`: K17 in [ontwerpkeuzes.md](ontwerpkeuzes.md) (confirmed by Tom on 2026-12-13).
 
 ## The steps of a connector
 
