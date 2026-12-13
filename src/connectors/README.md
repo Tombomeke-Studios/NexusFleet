@@ -8,3 +8,4 @@ key `Platform` chooses the connector of a run. The loader reads every `*.ps1` in
 | Folder | Platform |
 |---|---|
 | [`NexusInfra/`](NexusInfra/README.md) | NexusInfra: node record, node agent, heartbeats, the agent link |
+| [`Portainer/`](Portainer/README.md) | Portainer CE 2.x: the Portainer agent, an agent environment, its status (K27) |
