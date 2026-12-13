@@ -495,7 +495,7 @@ Format per keuze:
   3. `PlatformNode` krijgt ook de velden die meer platformen kunnen hebben (`Maintenance`, `Connection`, `Linked`,
      `AgentUrl`, `CpuPercent`, `RamUsedMb`, `RamTotalMb`, `$null` als het platform ze niet heeft) en een lijst
      `Problem`: wat alleen het platform zelf kan zien, al in gewone woorden.
-- **Keuze (voorstel van Claude Code, door Tom te bevestigen):** optie 3.
+- **Keuze (voorstel van Claude Code, bevestigd door Tom op 2026-12-13):** optie 3.
   - De `GetNodes` van NexusInfra zet elk record om: id = `Id` = `Name` (de naam in de inventaris), een hartslag van
     1970 = nooit (`LastSeen` `$null`), geen `connection` = `direct`, en een outbound node waarvan de link niet op is
     krijgt het probleem "its agent link is down" in `Problem`.
@@ -522,7 +522,7 @@ Format per keuze:
   1. de sessie bepaalt het platform: elke cmdlet leest het platform uit de sessie in plaats van uit de config;
   2. `-Platform` moet gelijk zijn aan `Platform` in de config; anders stopt `Connect-NexusFleet` met
      `NexusFleet.PlatformMismatch`, nog voor er iets verstuurd is. Zonder `-Platform` geldt de config.
-- **Keuze (voorstel van Claude Code, door Tom te bevestigen):** optie 2. De config blijft de enige plek die het
+- **Keuze (voorstel van Claude Code, bevestigd door Tom op 2026-12-13):** optie 2. De config blijft de enige plek die het
   platform kiest, zoals voor elke andere waarde. De sessie onthoudt het platform wel (`Platform`), zodat je ziet waarmee
   je verbonden bent. `Connect-NexusInfra` blijft bestaan als verkorte vorm (`Connect-NexusFleet -Platform NexusInfra`,
   met dezelfde parameters), zodat geen script of document breekt.
@@ -543,7 +543,7 @@ Format per keuze:
 - **Opties:** (1) in de modulemap zelf (verdwijnt bij een update, en vraagt soms beheerdersrechten) · (2) in de
   map waar je het commando start (elke map een andere config, logs verspreid over je schijf) · (3) een vaste map van
   de gebruiker, zoals andere tools dat doen (`git`, `gh`, `az`).
-- **Keuze (voorstel van Claude Code, door Tom te bevestigen):** optie 3. `Get-NexusUserFolder` geeft de map:
+- **Keuze (voorstel van Claude Code, bevestigd door Tom op 2026-12-13):** optie 3. `Get-NexusUserFolder` geeft de map:
   Windows `%APPDATA%\NexusFleet`, Linux en macOS `$XDG_CONFIG_HOME/nexusfleet` of `~/.config/nexusfleet`.
   `NEXUSFLEET_HOME` kiest een andere map (de tests gebruiken dat, zodat ze nooit aan je eigen bestanden komen).
   - **Config:** `config.psd1` in die map. De volgorde, elk over het vorige heen: `config/nexusinfra.psd1` (de
