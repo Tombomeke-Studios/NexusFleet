@@ -4,7 +4,7 @@ function ConvertTo-NexusBrokerUrl {
     Builds the broker URL (RABBITMQ_URL) a node agent needs from its parts, as a SecureString.
 
     .DESCRIPTION
-    amqp://<user>:<password>@<host>:<port>, with the user and the password URL-encoded: a password with @, : or /
+    amqp://<user>:<password>@<host>:<port> (amqps:// with -Tls), with the user and the password URL-encoded: a password with @, : or /
     would otherwise break the URL in two. An IPv6 address gets its brackets. The URL is never returned as plain text.
 
     Set-NexusAgentSecret and Start-NexusFleetSetup build the URL here, so there is one way to build it. The caller
@@ -21,6 +21,9 @@ function ConvertTo-NexusBrokerUrl {
 
     .PARAMETER Port
     The broker's port (config Broker.Port).
+
+    .PARAMETER Tls
+    Build amqps:// (config Broker.Tls, K35): the agent then connects over TLS and checks the broker's certificate.
 
     .EXAMPLE
     $url = ConvertTo-NexusBrokerUrl -User 'nexusinfra' -Password $password -BrokerHost '10.0.0.2' -Port 5672
@@ -40,12 +43,14 @@ function ConvertTo-NexusBrokerUrl {
         [string]$BrokerHost,
 
         [Parameter(Mandatory)]
-        [int]$Port
+        [int]$Port,
+        [switch]$Tls
     )
 
     $plainPassword = [System.Net.NetworkCredential]::new('', $Password).Password
     $hostPart = if ($BrokerHost -match ':') { "[$BrokerHost]" } else { $BrokerHost }
-    $url = 'amqp://{0}:{1}@{2}:{3}' -f [uri]::EscapeDataString($User), [uri]::EscapeDataString($plainPassword), $hostPart, $Port
+    $scheme = if ($Tls) { 'amqps' } else { 'amqp' }
+    $url = '{0}://{1}:{2}@{3}:{4}' -f $scheme, [uri]::EscapeDataString($User), [uri]::EscapeDataString($plainPassword), $hostPart, $Port
     # NetworkCredential turns the text into a SecureString (the reverse of .Password above).
     [System.Net.NetworkCredential]::new('', $url).SecurePassword
 }

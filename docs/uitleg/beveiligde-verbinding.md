@@ -97,6 +97,11 @@ Elke andere verbinding wordt meteen dichtgedaan.
 6. **Uitzetten.** Staat de proxy uit (of is de host `outbound`) en draait er nog een, dan is de Test niet in orde en
    haalt Apply hem weg. `Remove-NexusNode` verwijdert de proxy en zijn Caddyfile samen met de agent.
 
+7. **TLS naar de broker (K35).** Met `Broker.Tls = $true` bouwt `ConvertTo-NexusBrokerUrl` de URL met `amqps://`
+   in plaats van `amqp://` (de schakelaar `-Tls`). De `.env`-lezer gebruikt dan `Broker.Port` uit de config en niet
+   `BROKER_PORT` uit de `.env`, want dat is de gewone poort. De broker van de NexusInfra-bundel heeft geen TLS, dus dit
+   staat standaard uit.
+
 ## Waarom zo
 
 - **Caddy op een eigen poort (9101), niet op 9100.** Bij aan- en uitzetten zouden de oude agent en de nieuwe proxy (of
@@ -153,4 +158,5 @@ Op een node, na de installatie: `curl http://<node>:9100/health` vanaf een ander
 2. Waarom luistert de proxy op 9101 en niet op 9100, en welk gevolg heeft dat voor de `agentUrl` van een node?
 3. Hoe weet de Test van AgentProxy dat de allowlist in de config veranderd is, zonder de Caddyfile terug te lezen?
 4. Wat gebeurt er met een proxy die al draaide, als AgentReachable na de proxy-stap faalt?
-5. Waarom werd `AllowFrom = @()` als "ontbrekend" gemeld voor de lus in `Get-NexusConfig` aangepast werd?
+5. Waarom gebruikt de `.env`-lezer met `Broker.Tls` de poort uit de config, en niet `BROKER_PORT`?
+6. Waarom werd `AllowFrom = @()` als "ontbrekend" gemeld voor de lus in `Get-NexusConfig` aangepast werd?

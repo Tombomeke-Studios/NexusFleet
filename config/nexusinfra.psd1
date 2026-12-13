@@ -86,6 +86,9 @@
     Broker         = @{
         Host = ''
         Port = 5672
+        # amqps:// (TLS) instead of amqp:// in the broker URL NexusFleet builds (K35). Only for a broker with a TLS
+        # listener and a certificate the agent trusts; NexusInfra's bundled broker has none. Set Port to its TLS port.
+        Tls  = $false
     }
 
     # Where NexusInfra's .env is (K23): NexusFleet reads the agent's three values (RABBITMQ_USER, RABBITMQ_PASS,

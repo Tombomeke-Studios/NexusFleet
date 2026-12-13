@@ -984,7 +984,7 @@ in de opstellingen van `docs/deployment.md`. Dat is ze niet:
   eerst in de code van NexusInfra opgezocht worden. Met dezelfde rechten als nu is de winst "intrekbaar per node", niet
   "afgeschermd per node".
 
-**TLS naar de broker — gekozen, waar het werkt.** `Broker.Tls = $true` laat NexusFleet de broker-URL met `amqps://`
+**TLS naar de broker — gebouwd, waar het werkt (#260).** `Broker.Tls = $true` laat NexusFleet de broker-URL met `amqps://`
 bouwen (de `.env`-lezer, `Set-NexusAgentSecret`, de setup). Dat werkt met een broker die een TLS-listener heeft en een
 certificaat dat Node vertrouwt (een publieke CA). De broker van de NexusInfra-bundel heeft er geen: daarvoor is een
 `fleet-support:`-wijziging in NexusInfra nodig (een `rabbitmq.conf` met `listeners.ssl`, de certificaten, en `5671`
