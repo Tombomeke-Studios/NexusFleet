@@ -109,6 +109,13 @@ THE WORKFLOW
            $hosts | Update-NexusNode -WhatIf
            $hosts | Update-NexusNode
 
+    9. Back up the running servers across the fleet. NexusInfra makes the
+       backups itself; NexusFleet starts them across the fleet:
+
+           Backup-NexusFleet -WhatIf
+           Backup-NexusFleet
+           Get-NexusBackup -Node node-home01
+
 THE CMDLETS
     Connect-NexusFleet       Connects to the platform of the config (-Platform).
     Connect-NexusInfra       Short form: Connect-NexusFleet -Platform NexusInfra.
@@ -125,6 +132,8 @@ THE CMDLETS
     Add-NexusNode            Turns machines into nodes by address, no file.
     Start-NexusFleetSetup    The guided setup: asks, checks, explains, installs.
     Update-NexusNode         Upgrades the agents node by node (rolling).
+    Get-NexusBackup          Lists the backups of every server.
+    Backup-NexusFleet        Backs up servers across the fleet now.
 
     Get-Help <cmdlet> -Full shows every parameter, the output and examples.
 
@@ -198,7 +207,9 @@ SEE ALSO
     Add-NexusNode
     Start-NexusFleetSetup
     Update-NexusNode
+    Get-NexusBackup
+    Backup-NexusFleet
     https://github.com/Tombomeke-Studios/NexusFleet/blob/dev/docs/user-guide.md
 
 KEYWORDS
-    NexusInfra, node, fleet, agent, inventory, preflight
+    NexusInfra, node, fleet, agent, inventory, preflight, backup
