@@ -143,6 +143,37 @@
         Store = 'Auto'
     }
 
+    # Only read when Platform = 'Portainer' (docs/connectors.md, K27). Api then describes the Portainer server:
+    # Api.BaseUrl is its address with /api (e.g. https://portainer.example.com:9443/api) and Api.SecretName the name of
+    # its stored API key. Verified against Portainer CE 2.x (docs/connectors.md, "Verified").
+    Portainer      = @{
+        # Portainer takes an API key in this header.
+        ApiKeyHeader         = 'X-API-Key'
+        # The environment group a new environment goes into; 1 is Portainer's own group "Unassigned".
+        GroupId              = 1
+        # Name under which Set-NexusAgentSecret -AgentSecret stores the AGENT_SECRET shared by the server and the agents.
+        AgentSecretName      = 'NexusFleet-PortainerAgentSecret'
+        # How long Install-NexusNode waits until Portainer reports a new environment up, and how often it asks.
+        VerifyTimeoutSeconds = 60
+        PollIntervalSeconds  = 2
+    }
+
+    # The Portainer agent on every host, as Portainer's own "Add environment" wizard starts it (Docker Standalone).
+    PortainerAgent = @{
+        # Use the version of your Portainer server (e.g. portainer/agent:2.33.6); lts follows Portainer's LTS release.
+        Image         = 'portainer/agent:lts'
+        ContainerName = 'portainer_agent'
+        # Portainer calls the agent on tcp://<host address>:<Port>, over TLS the agent makes itself.
+        Port          = 9001
+        RestartPolicy = 'always'
+        DockerSocket  = '/var/run/docker.sock'
+        # The agent reads the volumes of the host's Docker here; the right side must stay /var/lib/docker/volumes.
+        VolumesPath   = '/var/lib/docker/volumes'
+        # On the host: the agent's environment with the AGENT_SECRET (mode 600, only root can read it).
+        EnvFile       = '/etc/portainer/agent.env'
+        SecretEnvName = 'AGENT_SECRET'
+    }
+
     Servers      = @{
         # How many servers Get-NexusServer asks per request. NexusInfra gives at most 200 per page.
         PageSize   = 200
