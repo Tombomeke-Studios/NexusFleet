@@ -772,6 +772,101 @@ productie-VM heeft vaak geen publiek IP of geen SSH open naar internet: hoe komt
 - Getest met de nep-fleet, met de echte scripts tegen een nagebootste `docker` en `sudo`, en in de integratietest op het
   node-lab: een vervanging die faalt start dezelfde container weer, een vervanging die lukt laat niets achter.
 
+## Keuzes voor de tweede connector (Portainer, #180)
+
+### K27 — De Portainer-connector: dezelfde `Api`, eigen secties, de sleutel in een eigen header (#180)
+
+> Voorstel van Claude Code, door Tom te bevestigen.
+
+**Vraag.** De motor kende maar één manier om een API aan te spreken (`Invoke-NexusApi`: een bearer-token, de
+foutmeldingen van NexusInfra) en las de agent-container altijd uit de sectie `Agent`. Portainer wil zijn API-sleutel
+in de header `X-API-Key`, maakt een environment aan met een multipart-formulier, en heeft een andere agent
+(`portainer_agent`, poort 9001). Waar komen die verschillen?
+
+**Gekozen.**
+- `Invoke-NexusApi` blijft de enige functie die een API aanroept. Ze krijgt drie optionele parameters: `-TokenHeader`
+  (de sleutel in die header in plaats van als bearer-token), `-Form` (een multipart-formulier) en `-Platform` (de naam
+  in de foutmeldingen, standaard NexusInfra). Een `304` wordt `NexusApi.NotModified`, en een fout
+  `{ message, details }` wordt gelezen zoals NexusInfra's `{ error }`. Voor NexusInfra verandert er niets.
+- De Portainer-connector roept Portainer alleen aan via één eigen functie, `Invoke-NexusPortainerApi`, die die
+  parameters invult.
+- **Eén platform per config.** De sectie `Api` beschrijft de server van het gekozen platform: met `Platform =
+  'Portainer'` is `Api.BaseUrl` het Portainer-adres met `/api`, en `Api.SecretName` de naam van de opgeslagen
+  Portainer-sleutel. Zo blijven `Connect-NexusFleet`, de sessie en `Get-NexusApiParameter` zoals ze zijn.
+- Wat alleen van Portainer is, staat in twee nieuwe secties: `Portainer` (header, groep, naam van het geheim, wachttijd)
+  en `PortainerAgent` (image, containernaam, poort, herstartbeleid, socket, volumes-map, env-bestand, naam van de
+  variabele).
+- Een connector zegt welke sectie zijn agent-container beschrijft: `Register-NexusConnector -AgentSection` (standaard
+  `Agent`). Status en verwijderen lezen `ContainerName` en `EnvFile` via `Get-NexusAgentConfig` uit die sectie.
+
+**Verworpen.**
+- *Een eigen `Invoke-PortainerApi` naast `Invoke-NexusApi`*: dan bestaan er twee kopieën van de time-outs, de retries,
+  de foutcodes en de weigering van `http://`, die uit elkaar groeien.
+- *Een `Api`-sectie per platform* (`PortainerApi.BaseUrl`, ...): dan moet elke cmdlet die een verbinding maakt weten
+  welke sectie bij welk platform hoort, en dat is precies wat de connector moest verbergen.
+- *De Portainer-waarden in `Agent` zetten*: dan moet je bij elke wissel van platform tien sleutels aanpassen.
+
+**Gevolg.** Van NexusInfra naar Portainer wisselen is `Platform`, `Api.BaseUrl` en `Api.SecretName` aanpassen en
+opnieuw verbinden. Twee platformen tegelijk beheren kan niet met één config; dat was met K18 al zo.
+
+### K28 — De geheimen van de agent: een platform-operatie `GetSecrets` (#180)
+
+> Voorstel van Claude Code, door Tom te bevestigen.
+
+**Vraag.** `Install-NexusNode` en `Add-NexusNode` zochten zelf de twee geheimen van NexusInfra (de broker-URL en
+`INTERNAL_API_TOKEN`). De Portainer-agent heeft er één ander: het `AGENT_SECRET` dat de Portainer-server en al zijn
+agents delen. Hoe vindt een installatie de geheimen van het juiste platform, zonder `if`-blokken per platform?
+
+**Gekozen.**
+- Een zevende platform-operatie, `GetSecrets`. Ze krijgt de geheimen die als parameter meegegeven zijn (`Given`) en geeft
+  een hashtabel met SecureStrings terug, met dezelfde namen als de parameters van `Install-NexusNode`. Die wordt de
+  `Secrets` van de stapcontext.
+- NexusInfra's `GetSecrets` doet wat `Install-NexusNode` deed: `Get-NexusAgentSecret` (meegegeven, opgeslagen, of de
+  `.env`, K23) en `Assert-NexusBrokerUrl`. Portainer's: `-AgentSecret`, anders het geheim dat
+  `Set-NexusAgentSecret -AgentSecret` opsloeg.
+- `Install-NexusNode` krijgt `-AgentSecret`; `Set-NexusAgentSecret` een tweede parameterset met alleen `-AgentSecret`.
+- Het logboek verbergt elk geheim dat `GetSecrets` teruggeeft (en het broker-wachtwoord apart, zoals voorheen).
+
+**Verworpen.**
+- *Een `if ($config.Platform -eq ...)` in de cmdlets*: elke nieuwe connector zou dan alle cmdlets aanpassen (K15, optie 3).
+- *Het geheim zonder `AGENT_SECRET`*: Portainer laat een agent zonder geheim toe, maar dan vertrouwt die agent de eerste
+  Portainer-server die hem aanspreekt. Op een host die op het netwerk staat, is dat een open deur.
+
+**Gevolg.** `Add-NexusNode` controleert de broker-URL nu ook vóór het een host klaarzet (vroeger pas in
+`Install-NexusNode`); de waarschuwing over een andere broker-host komt één keer, uit `Install-NexusNode`.
+
+### K29 — Hoe Portainer op het contract past (#180)
+
+> Voorstel van Claude Code, door Tom te bevestigen.
+
+**Vraag.** Portainer heeft geen "node" en geen "server" zoals NexusInfra. Hoe vertaal je zijn begrippen naar het
+contract, en wat laat je weg?
+
+**Gekozen.**
+- **Een node is een agent-environment** (type 2), met dezelfde naam als de host in de inventaris. Status 1 (up) is
+  `healthy`, 2 (down) is `offline`. Portainer heeft geen locatie, geen tijdstip van het laatste teken van leven en geen
+  onderhoudsmodus: die velden zijn `$null` (K17).
+- **Een server is een container** van een agent-environment. De id is `<environment>:<container>`, zodat een actie weet
+  waar ze heen moet. De Portainer-agent zelf staat niet in de lijst: hem stoppen zou de environment afsnijden. Docker
+  kent geen bulkactie, dus één verzoek per container; een `304` (staat al zo) telt als gelukt.
+- **De volgorde 20 (agent), 25 (environment), 45 (controle).** Portainer roept de agent aan terwijl het de environment
+  maakt, dus de agent komt eerst. De nummers 25 en 45 laten de plaatsen vrij waar de tests van NexusInfra op steunen.
+- **De controle vraagt Portainer om opnieuw te kijken** (`POST /endpoints/<id>/snapshot`): uit zichzelf doet Portainer
+  dat maar om de paar minuten, en de status kan nog die van de oude agent zijn.
+- **Een environment van een ander type met dezelfde naam wordt niet overgenomen**: de stap stopt met een duidelijke
+  fout. Een agent-environment met een ander adres of een andere groep krijgt `PUT` (zijn rechten en stacks blijven).
+- **Weggelaten:** de optionele `-v /:/host` van de wizard (de agent zou het hele bestandssysteem van de host zien),
+  Edge-agents (`reach: outbound` faalt in de preflight met een `Fix:`), en `Update-NexusNode` (Portainer heeft geen
+  onderhoudsmodus).
+
+**Verworpen.** *Een stack van Portainer als server*: een stack kan over meerdere containers en (bij Swarm) meerdere hosts
+lopen, en starten of stoppen werkt per stack anders dan per container. Containers passen één op één op wat
+`Invoke-NexusFleetAction` doet.
+
+**Gevolg.** Status, drift, verwijderen en de servercmdlets werken voor Portainer zonder één regel eigen code in de
+cmdlets. Geverifieerd tegen de broncode en de documentatie van Portainer CE ([connectors.md](connectors.md#verified)),
+nog niet tegen een draaiende Portainer: dat doet de lab-test, zodra die er is.
+
 ## Keuzes voor de extra back-ups (`feature/backups`)
 
 ### K30 — Back-ups: NexusFleet stuurt aan wat NexusInfra al heeft (#256, voorstel van Claude Code, door Tom te bevestigen)

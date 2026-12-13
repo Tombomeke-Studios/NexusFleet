@@ -60,4 +60,18 @@ Describe 'Register-NexusConnector and Get-NexusConnector' {
         { Register-NexusConnector -Name 'NexusInfra' -Operation @{ GetNodes = 'GET /nodes' } } |
             Should -Throw -ExpectedMessage "*'GetNodes' must be a script block*"
     }
+
+    It 'keeps the config section of its agent container, Agent when none is given (K27)' {
+        Register-NexusConnector -Name 'NexusInfra'
+        Register-NexusConnector -Name 'Portainer' -AgentSection 'PortainerAgent'
+
+        (Get-NexusConnector -Name 'NexusInfra').AgentSection | Should -Be 'Agent'
+        (Get-NexusConnector -Name 'Portainer').AgentSection | Should -Be 'PortainerAgent'
+    }
+
+    It 'knows the operation GetSecrets (the agent secrets of a platform, K28)' {
+        Register-NexusConnector -Name 'NexusInfra' -Operation @{ GetSecrets = { @{} } }
+
+        (Get-NexusConnector -Name 'NexusInfra').Operation.Keys | Should -Be @('GetSecrets')
+    }
 }

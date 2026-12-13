@@ -166,6 +166,18 @@ CONFIGURATION
     Every value is checked when a cmdlet starts; all problems are reported at
     once.
 
+OTHER PLATFORMS
+    Everything that belongs to a platform sits behind a connector. The
+    config key Platform chooses it: NexusInfra (the default) or Portainer.
+    With Platform = 'Portainer', Api.BaseUrl is the Portainer address with
+    /api, and the same cmdlets turn hosts into Portainer agent environments:
+
+           Connect-NexusFleet -Platform Portainer -Save
+           Set-NexusAgentSecret -AgentSecret (Read-Host -AsSecureString)
+           Import-NexusInventory | Install-NexusNode
+
+    See docs/connectors.md.
+
 SECRETS
     Three secrets are involved: the API token, the broker URL (it contains the
     broker's password) and NexusInfra's INTERNAL_API_TOKEN. NexusFleet keeps

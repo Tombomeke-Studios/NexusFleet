@@ -140,6 +140,10 @@ node-home02 False offline exited     NexusInfra reports it offline; the agent co
 The agent's two secrets (`RABBITMQ_URL`, `INTERNAL_API_TOKEN`) are stored once with `Set-NexusAgentSecret` (it asks
 for each part and builds the URL), or passed as parameters. The [user guide](docs/user-guide.md) walks through every step.
 
+**Not only NexusInfra.** Everything that belongs to a platform sits behind a connector ([connectors.md](docs/connectors.md)).
+With `Platform = 'Portainer'` in the config, the same cmdlets turn hosts into agent environments of
+[Portainer CE](https://www.portainer.io/) ([user guide](docs/user-guide.md#portainer)).
+
 ## Cmdlets
 
 | Cmdlet | What it does |
@@ -162,7 +166,7 @@ for each part and builds the URL), or passed as parameters. The [user guide](doc
 | [`Set-NexusBackupRetention`](docs/user-guide.md#set-nexusbackupretention) | Sets that policy where it differs; NexusInfra then removes the backups it no longer keeps |
 | [`Remove-NexusNode`](docs/user-guide.md#remove-nexusnode) | Deregisters nodes and removes the agent from their hosts; a second run changes nothing |
 | [`Add-NexusNode`](docs/user-guide.md#add-nexusnode) | Turns one or a few machines into nodes by their address, without an inventory file, and records them |
-| [`Set-NexusAgentSecret`](docs/user-guide.md#set-nexusagentsecret) | Asks the broker user, password and `INTERNAL_API_TOKEN`, builds the broker URL and stores the agent's secrets |
+| [`Set-NexusAgentSecret`](docs/user-guide.md#set-nexusagentsecret) | Asks the broker user, password and `INTERNAL_API_TOKEN`, builds the broker URL and stores the agent's secrets; for Portainer `-AgentSecret` stores its `AGENT_SECRET` |
 
 In the shell: `Get-Help about_NexusFleet`, and `Get-Help <cmdlet> -Full` for every cmdlet.
 

@@ -35,6 +35,11 @@ function Install-NexusNode {
     stdin of ssh and are written there to /etc/nexusinfra/agent.env (mode 600, root only); they never appear on a
     command line, and every log of the run has them redacted.
 
+    With Platform = 'Portainer' in the config (docs/connectors.md) the steps are those of Portainer: Docker, the
+    Portainer agent container (port 9001), the environment registered through Portainer's API, and a check that
+    Portainer reports it up. Its one secret is the AGENT_SECRET it shares with the Portainer server: -AgentSecret, or
+    the one stored with Set-NexusAgentSecret -AgentSecret.
+
     .PARAMETER InputObject
     The hosts to install: NexusFleet.Host objects from Import-NexusInventory, usually through the pipeline.
 
@@ -47,6 +52,10 @@ function Install-NexusNode {
     NexusInfra's INTERNAL_API_TOKEN, shared by the orchestrator and the agents, as a SecureString. Default: the
     secret stored by Set-NexusAgentSecret (Agent.SecretNames.InternalApiToken), else read from NexusInfra's .env
     (ControlPlane.EnvFile). Not needed with -WhatIf.
+
+    .PARAMETER AgentSecret
+    Only for Platform Portainer: the AGENT_SECRET of the Portainer server, as a SecureString. Default: the secret
+    stored by Set-NexusAgentSecret -AgentSecret (Portainer.AgentSecretName). Not needed with -WhatIf.
 
     .PARAMETER Force
     Recreate the agent container on every host, even when it looks in order. Use it after changing the broker
@@ -125,6 +134,8 @@ function Install-NexusNode {
 
         [securestring]$InternalApiToken,
 
+        [securestring]$AgentSecret,
+
         [switch]$Force,
 
         [ValidateRange(1, 256)]
@@ -150,24 +161,24 @@ function Install-NexusNode {
         }
 
         # ShouldProcess does not work inside -Parallel, so -WhatIf / -Confirm are decided here, per host.
+        $stepNames = @(Get-NexusStep -Connector $config.Platform).Name -join ', '
         $work = foreach ($hostInfo in $hosts) {
             [pscustomobject]@{
                 HostInfo = $hostInfo
-                PlanOnly = -not $PSCmdlet.ShouldProcess($hostInfo.Name, 'Turn into a NexusInfra node (Docker, register, agent, verify healthy)')
+                PlanOnly = -not $PSCmdlet.ShouldProcess($hostInfo.Name, "Turn into a $($config.Platform) node ($stepNames)")
             }
         }
 
         # The agent's secrets, only when something will really be installed (a dry run needs none).
         $secrets = $null
         if (@($work | Where-Object { -not $_.PlanOnly }).Count -gt 0) {
-            # Given, else stored by Set-NexusAgentSecret, else read from NexusInfra's .env (K23).
-            $found = Get-NexusAgentSecret -Config $config -RabbitMqUrl $RabbitMqUrl -InternalApiToken $InternalApiToken
-            $RabbitMqUrl = $found.RabbitMqUrl
-            $InternalApiToken = $found.InternalApiToken
-            # A broker URL with a typo would only fail at the very end, when the node never becomes healthy: check it
-            # now, before any host is touched.
-            Assert-NexusBrokerUrl -Url $RabbitMqUrl -ExpectedHost $config.Broker.Host
-            $secrets = @{ RabbitMqUrl = $RabbitMqUrl; InternalApiToken = $InternalApiToken }
+            # The platform finds and checks its own secrets (K28): what was passed, else what is stored, else (for
+            # NexusInfra) its .env (K23). A wrong one stops the run here, before any host is touched.
+            $given = @{}
+            foreach ($key in 'RabbitMqUrl', 'InternalApiToken', 'AgentSecret') {
+                if ($PSBoundParameters.ContainsKey($key)) { $given[$key] = $PSBoundParameters[$key] }
+            }
+            $secrets = Invoke-NexusPlatformOperation -Name 'GetSecrets' -Config $config -Context @{ Given = $given }
 
             # An agent with reach outbound dials the link URL. Derived from a panel address on localhost (NexusFleet on
             # the control plane itself), it would dial its own machine: stop before any host is touched.
@@ -182,13 +193,15 @@ function Install-NexusNode {
             }
         }
 
-        # Every secret of this run is redacted from its logs: the three secrets, and the broker password on its own,
-        # because an error message can show it without the rest of the URL.
-        $plain = foreach ($secure in $session.Token, $RabbitMqUrl, $InternalApiToken) {
+        # Every secret of this run is redacted from its logs: the API token, the agent secrets, and a broker password
+        # on its own, because an error message can show it without the rest of the URL.
+        $secureList = @($session.Token)
+        if ($secrets) { $secureList += @($secrets.Values) }
+        $plain = foreach ($secure in $secureList) {
             if ($secure) { [System.Net.NetworkCredential]::new('', $secure).Password }
         }
-        if ($RabbitMqUrl) {
-            $plain = @($plain) + @(Get-NexusUrlPassword -Url ([System.Net.NetworkCredential]::new('', $RabbitMqUrl).Password))
+        if ($secrets -and $secrets.RabbitMqUrl) {
+            $plain = @($plain) + @(Get-NexusUrlPassword -Url ([System.Net.NetworkCredential]::new('', $secrets.RabbitMqUrl).Password))
         }
         $run = Initialize-NexusRunContext -LogRoot $config.Log.Directory -KeepRuns $config.Log.KeepRuns -Secret $plain
         $planCount = @($work | Where-Object PlanOnly).Count
