@@ -63,18 +63,6 @@ jobs:
           $planes | Format-Table -AutoSize | Out-String | Write-Output
           "matrix=$(@{ include = @($planes) } | ConvertTo-Json -Depth 3 -Compress)" | Add-Content -Path $env:GITHUB_OUTPUT
 
-  # Temporary (#270): prints the digests of the Portainer images, which the sandbox the lab is written in cannot reach.
-  portainer-digests:
-    name: Portainer image digests
-    runs-on: ubuntu-latest
-    steps:
-      - name: Print the digests
-        run: |
-          for image in portainer/portainer-ce:2.45.5 portainer/agent:2.45.5 portainer/portainer-ce:lts portainer/agent:lts busybox:1.37; do
-            echo "== $image"
-            docker buildx imagetools inspect "$image" | head -4
-          done
-
   integration:
     name: Integration (${{ matrix.name }})
     needs: control-planes
@@ -196,3 +184,70 @@ jobs:
       - name: Remove the lab
         if: always()
         run: ./lab/node-lab/Start-NodeLab.ps1 -Remove
+
+  # The second connector against a real Portainer CE (#270, docs/connectors.md#portainer): the Portainer lab
+  # (lab/portainer-lab: Portainer CE 2.45.5 by digest and two fresh hosts), then the tests tagged Portainer
+  # (./tools/Invoke-NexusTests.ps1 -Suite Portainer): install, a second run, a broken host, status, drift, the server
+  # cmdlets on a container, removal, and Portainer's own HTTPS port with Api.SkipCertificateCheck (K40). Portainer does
+  # not depend on the NexusInfra version, so this job runs once, not per control plane.
+  portainer:
+    name: Integration (Portainer CE)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Pester 5 and SecretManagement
+        run: ./tools/Install-NexusTooling.ps1 -Name Pester, SecretManagement
+
+      - name: Start the Portainer lab
+        run: ./lab/portainer-lab/Start-PortainerLab.ps1 | Format-List
+
+      - name: Run the Portainer integration tests
+        run: ./tools/Invoke-NexusTests.ps1 -Suite Portainer -CI | Out-Null
+
+      - uses: ./.github/actions/collect-lab-logs
+        if: always()
+        with:
+          artifact: integration-portainer
+
+      - name: Remove the lab
+        if: always()
+        run: ./lab/portainer-lab/Start-PortainerLab.ps1 -Remove
+
+  # The demo for the second connector: a fresh Portainer lab, lab/demo/Invoke-NexusLabDemo.ps1 -Platform Portainer, and
+  # its three "Klaar als" criteria in the run's summary, like the NexusInfra demo jobs above.
+  portainer-demo:
+    name: Demo (Portainer CE)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Start the Portainer lab
+        run: ./lab/portainer-lab/Start-PortainerLab.ps1 | Format-List
+
+      - name: Run the demo
+        run: |
+          $demo = ./lab/demo/Invoke-NexusLabDemo.ps1 -Platform Portainer -OutputPath ./TestResults/demo
+          Get-Content -Path (Join-Path -Path $demo.Folder -ChildPath 'summary.md') | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+          $notHolding = @($demo.Criteria | Where-Object { $_.Holds -ne $true })
+          foreach ($criterion in $notHolding) {
+              Write-Output "::error::Klaar als does not hold for Portainer: $($criterion.Criterion). $($criterion.Detail)"
+          }
+          if ($notHolding) { exit 1 }
+
+      - uses: ./.github/actions/collect-lab-logs
+        if: always()
+        with:
+          artifact: demo-portainer
+
+      - name: Remove the lab
+        if: always()
+        run: ./lab/portainer-lab/Start-PortainerLab.ps1 -Remove
