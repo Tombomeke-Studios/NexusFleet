@@ -15,6 +15,8 @@ function Get-FakePortainer {
         NextId       = 3
         Unreachable  = [System.Collections.Generic.List[string]]::new()
         FailAt       = $null
+        # How many more times POST /endpoints finds the agent still starting (it does not answer yet).
+        Starting     = 0
         Changes      = [System.Collections.Generic.List[string]]::new()
     }
 }
@@ -134,8 +136,12 @@ function Invoke-FakePortainerApi {
         }
         '^POST /endpoints$' {
             $Fake.Changes.Add("POST /endpoints $($Form.Name)")
-            if ($Fake.FailAt -eq 'RegisterEnvironment' -or -not (& $reaches $Form.URL)) {
-                throw [System.InvalidOperationException]::new('Portainer API POST /endpoints failed 500: unexpected answer from the panel. Portainer says: Unable to get environment type')
+            $starting = $Fake.Starting -gt 0
+            if ($starting) { $Fake.Starting-- }
+            if ($Fake.FailAt -eq 'RegisterEnvironment' -or $starting -or -not (& $reaches $Form.URL)) {
+                # As Invoke-NexusApi reports a 500 that it has no own id for.
+                $exception = [System.InvalidOperationException]::new('Portainer API POST /endpoints failed 500: unexpected answer from the panel. Portainer says: Unable to get environment type')
+                throw [System.Management.Automation.ErrorRecord]::new($exception, 'NexusApi.HttpError', 'InvalidResult', $null)
             }
             $id = $Fake.NextId++
             $Fake.Environments[$id] = @{ Id = $id; Name = $Form.Name; Type = 2; URL = $Form.URL; GroupId = [int]$Form.GroupID; Status = 1 }

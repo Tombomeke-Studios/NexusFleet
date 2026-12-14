@@ -50,7 +50,24 @@ Register-NexusStep -Connector 'Portainer' -Name 'RegisterEnvironment' -Order 25 
             TLSSkipVerify        = 'true'
             TLSSkipClientVerify  = 'true'
         }
-        $created = Invoke-NexusPortainerApi -Api $Context.Api -Config $config -Method POST -Path '/endpoints' -Form $form
+        # Portainer calls the agent while it creates the environment, and the agent that step 20 started a moment ago
+        # may not answer yet: then Portainer answers 500 ("Unable to get environment type") and keeps nothing (found
+        # in the Portainer lab). So a 500 is tried again every PollIntervalSeconds, for at most VerifyTimeoutSeconds.
+        # Any other error (409: the name is taken) stops at once.
+        $attempts = [math]::Max(1, [math]::Ceiling($config.Portainer.VerifyTimeoutSeconds / $config.Portainer.PollIntervalSeconds))
+        for ($attempt = 1; $attempt -le $attempts; $attempt++) {
+            try {
+                $created = Invoke-NexusPortainerApi -Api $Context.Api -Config $config -Method POST -Path '/endpoints' -Form $form
+                break
+            }
+            catch {
+                $caught = $_
+                if ($attempt -eq $attempts -or $caught.FullyQualifiedErrorId -notlike 'NexusApi.HttpError*') {
+                    throw $caught
+                }
+                Start-Sleep -Seconds $config.Portainer.PollIntervalSeconds
+            }
+        }
         $Context.State.CreatedId = $created.Id
         return
     }
