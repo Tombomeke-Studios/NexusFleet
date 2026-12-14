@@ -147,6 +147,11 @@ function Invoke-FakeHostCommand {
         'command -v docker' {
             return Get-FakeCommandResult -HostName $HostName -ExitCode $(if ($state.Docker) { 0 } else { 1 })
         }
+        # AgentContainer pulls the agent image on its own, before it changes anything (#279).
+        '^sudo -n docker pull' {
+            if (& $fail 'AgentPull') { return Get-FakeCommandResult -HostName $HostName -ExitCode 1 -StdErr 'Error response from daemon: manifest unknown' }
+            return Get-FakeCommandResult -HostName $HostName
+        }
         'docker run' {
             # An agent that runs now is stopped and kept as <name>-previous before the new one starts (#243).
             if ($state.Agent) {
