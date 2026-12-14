@@ -148,14 +148,15 @@ can only register an environment whose agent already answers (it calls the agent
 | Name | Platform | Status |
 |---|---|---|
 | `NexusInfra` | [NexusInfra](https://github.com/Tombomeke-Studios/NexusInfra) | `src/connectors/NexusInfra/`: four steps and every operation: `Connect` (`GET /me`, `GET /users`, `GET /config`), `GetNodes` (`GET /nodes`), `RemoveNode` (`DELETE /nodes/<id>`, `409` = `NexusFleet.NodeInUse`), `GetServers` (`GET /deployments`), `InvokeServerAction` (`POST /deployments/bulk`), `GetHostChecks` (Broker, AgentLink), `GetSecrets` (broker URL and `INTERNAL_API_TOKEN`: given, stored, or NexusInfra's `.env`), and for backups `GetBackups` (`GET /deployments/<id>/backups`), `InvokeBackup` (`POST /deployments/<id>/backups`), `GetBackupRetention` (`GET /deployments/<id>`) and `SetBackupRetention` (`PUT /deployments/<id>/backups/retention`) |
-| `Portainer` | [Portainer CE](https://www.portainer.io/) 2.x | `src/connectors/Portainer/`: three steps and every operation (below). Unit-tested with a fake Portainer; a lab for an integration test is not built yet (see "Not yet") |
+| `Portainer` | [Portainer CE](https://www.portainer.io/) 2.x | `src/connectors/Portainer/`: three steps and every operation (below). Unit-tested with a fake Portainer, and proven against a real Portainer CE 2.45.5 in the Portainer lab (`lab/portainer-lab/`, CI jobs `Integration (Portainer CE)` and `Demo (Portainer CE)`, #270) |
 
 ## Portainer
 
 A host becomes an **agent environment** of Portainer: the Portainer agent runs on it as a container, and the Portainer
-server calls the agent on `tcp://<address>:9001`. Everything NexusFleet already does for NexusInfra works the same way:
-preflight, the plan (`-WhatIf`), an idempotent install with rollback, status, drift, removal, and actions on the
-containers. Only `Update-NexusNode` is NexusInfra's alone (Portainer has no maintenance mode).
+server calls the agent on `tcp://<host>:<port>` of the host's `agentUrl` (by default `<address>:9001`; K38).
+Everything NexusFleet already does for NexusInfra works the same way: preflight, the plan (`-WhatIf`), an idempotent
+install with rollback, status, drift, removal, actions on the containers, and the rolling agent upgrade of
+`Update-NexusNode`, there without a drain because Portainer has no maintenance mode (K39).
 
 ### Using it
 
@@ -201,8 +202,30 @@ NexusInfra. A Portainer error `{ "message", "details" }` is shown as `Portainer 
 
 ### Verified
 
-Checked on 2026-12-13 against Portainer CE's own sources and documentation. **Not yet against a running Portainer**:
-the sandbox this was built in cannot pull images from Docker Hub (see "Not yet").
+**Against a running Portainer CE 2.45.5** (LTS, `portainer/portainer-ce:2.45.5@sha256:5511b5ce…`, agent
+`portainer/agent:2.45.5@sha256:e6415d01…`) in the Portainer lab, on 2026-12-14, by
+`tests/connectors/Portainer/Portainer.Integration.Tests.ps1` and the Portainer demo in CI:
+
+| What | Result |
+|---|---|
+| `Connect-NexusFleet -Platform Portainer` with an administrator's API key (`X-API-Key`, `GET /users/me`) | connected, user `admin` |
+| `Install-NexusNode` on two fresh hosts: Docker, the agent, `POST /endpoints` (multipart, type 2, `tcp://…:9001`, TLS skip verify), snapshot and status 1 | both environments up in one command (demo: 23 s for two hosts) |
+| A second run | every step `AlreadyDone`, nothing changed (the Test of each step reads the real agent and the real environment) |
+| A host on a closed port | fails alone at `Reachable`; no environment for it |
+| `Get-NexusFleetStatus`, `Sync-NexusFleet -WhatIf` | healthy, agent running, no problem; no drift |
+| `Get-NexusServer` / `Invoke-NexusFleetAction` through Portainer's Docker proxy | a container listed (`<env>:<id>`, the agent left out), stopped, stopped again (Docker's `304` counts as success), started |
+| `Remove-NexusNode` | `DELETE /endpoints/<id>`, then the agent container and its env file |
+| Portainer's own HTTPS port (self-signed certificate) | refused with `NexusApi.CertificateNotTrusted`; accepted with `Api.SkipCertificateCheck` (K40) |
+
+What the real Portainer did that the fake did not, each fixed test first:
+
+| Found | Fix |
+|---|---|
+| `POST /endpoints` right after the agent's `docker run` answers `500` "Unable to get environment type": the new agent does not answer yet | `RegisterEnvironment` tries a `500` again every `Portainer.PollIntervalSeconds`, at most `Portainer.VerifyTimeoutSeconds`; any other error stops at once |
+| `POST /users/admin/init` answers "Invalid or missing setup token" (2.45 wants the `X-Setup-Token` it prints in its log) | the lab makes the administrator with `--admin-password-file` (only the lab is affected; NexusFleet never initialises a Portainer) |
+| A lab host is reached over ssh on `127.0.0.1`, its agent by Portainer on the lab network | the environment URL comes from the inventory's `agentUrl` (K38) |
+
+Before the lab, on 2026-12-13, against Portainer CE's own sources and documentation:
 
 | Fact | Where |
 |---|---|
@@ -221,12 +244,7 @@ system, which a node does not need.
 
 ### Not yet
 
-- **A lab for the integration test** ([#270](https://github.com/Tombomeke-Studios/NexusFleet/issues/270)). The plan: `lab/portainer-lab/` with a pinned Portainer CE container (image by
-  digest, `--http-enabled` on loopback, `AGENT_SECRET` set, the admin made with `POST /users/admin/init` and an API key
-  with `POST /users/<id>/tokens`), one host of the node lab, and an Integration test that installs, runs a second time,
-  and removes. It needs the digests from Docker Hub, which this sandbox cannot reach; it is wired into
-  `integration.yml` only once it is stable.
-- **A Portainer server with a self-signed certificate** (its default on 9443): `Invoke-NexusApi` checks certificates.
-  Use a certificate the computer trusts (Portainer's `--sslcert`/`--sslkey`), or an address behind a proxy with one.
+- **Many environments.** `GET /endpoints` is read without `start`/`limit`, which Portainer answers with every
+  environment; the lab has two, so a Portainer with hundreds is not measured.
 - **Edge agents** (`reach: outbound` for Portainer), Portainer's environment tags and groups by name, and Swarm or
   Kubernetes environments.
