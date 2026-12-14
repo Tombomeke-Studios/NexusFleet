@@ -80,6 +80,14 @@ Tom, 2026-12-10: rollbacks, help pages and logging must be perfect. Found in an 
 - [x] Give every cmdlet run one log, also when one cmdlet calls another (#245)
 - [x] Never replace or remove Docker that was on the host before (#249)
 
+## Bug hunt before the demo (2026-12-14)
+
+Found by reading every file of `src/` and `runner/` against CLAUDE.md section 8 (findings in the PR descriptions).
+- [ ] Keep the running agent when the new agent image cannot be pulled (#279)
+- [ ] `Start-NexusFleetSetup -WhatIf` must not prepare hosts or save settings (#280)
+- [ ] Name the right port and the real problem in three error messages (#281)
+- [x] Keep the runner running when a caller disconnects before its answer (#288)
+
 ## Phase 4f — Usability after the first lab-VM demo
 
 Plan and reasons: [docs/verbeterplan.md](docs/verbeterplan.md) (Dutch). The demo on the lab VMs (2026-12-04) met all

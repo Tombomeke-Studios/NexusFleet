@@ -100,12 +100,8 @@ try {
             $answer = @{ Status = 500; Body = @{ error = "the runner failed: $($_.Exception.Message)" } }
         }
 
-        # Depth 8: a job's results hold the steps of every host.
-        $bytes = [Text.Encoding]::UTF8.GetBytes(($answer.Body | ConvertTo-Json -Depth 8 -Compress))
-        $context.Response.StatusCode = $answer.Status
-        $context.Response.ContentType = 'application/json'
-        $context.Response.OutputStream.Write($bytes, 0, $bytes.Length)
-        $context.Response.Close()
+        # A caller that already left is only a warning (#288): the runner keeps going.
+        $null = Send-NexusRunnerAnswer -Response $context.Response -Answer $answer
 
         Invoke-NexusRunnerQueue -State $state
     }
