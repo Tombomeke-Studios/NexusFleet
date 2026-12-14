@@ -14,8 +14,16 @@ puts it together and runs Invoke-NexusDemo.ps1:
 Returns what Invoke-NexusDemo.ps1 returns (Folder, Phases, Criteria). CI runs it on a fresh lab and fails when a
 criterion does not hold; locally it is the quickest way to see the whole MVP work.
 
+With -Platform Portainer the same demo runs against the Portainer lab (lab/portainer-lab/Start-PortainerLab.ps1,
+#270): its config override (Platform = 'Portainer'), Connect-NexusFleet -Platform Portainer with the lab's API key,
+its two hosts plus portainer-broken, and the lab's AGENT_SECRET. The three criteria then mean: one command turns the
+hosts into environments Portainer reports up, a second run changes nothing, one failing host does not stop the others.
+
+.PARAMETER Platform
+NexusInfra (default: the node lab) or Portainer (the Portainer lab).
+
 .PARAMETER KeysPath
-The node lab's .keys folder. Default: lab/node-lab/.keys.
+The lab's .keys folder. Default: lab/node-lab/.keys, or lab/portainer-lab/.keys with -Platform Portainer.
 
 .PARAMETER OutputPath
 Where the demo results go. Default: lab/demo/results/ (git-ignored).
@@ -25,59 +33,85 @@ Where the demo results go. Default: lab/demo/results/ (git-ignored).
 ./lab/demo/Invoke-NexusLabDemo.ps1
 
 Starts the node lab, then runs the demo on it and prints each phase and the three criteria.
+
+.EXAMPLE
+./lab/portainer-lab/Start-PortainerLab.ps1
+./lab/demo/Invoke-NexusLabDemo.ps1 -Platform Portainer
+
+The same demo for the second connector, against a real Portainer CE.
 #>
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '',
     Justification = 'Lab-only secrets, created by Start-NodeLab.ps1 in the git-ignored .keys folder.')]
 [CmdletBinding()]
 param(
-    [ValidateScript({ Test-Path -Path (Join-Path $_ 'api-token') -PathType Leaf })]
-    [string]$KeysPath = (Join-Path -Path $PSScriptRoot -ChildPath '../node-lab/.keys'),
+    [ValidateSet('NexusInfra', 'Portainer')]
+    [string]$Platform = 'NexusInfra',
+
+    [string]$KeysPath,
 
     [string]$OutputPath = (Join-Path -Path $PSScriptRoot -ChildPath 'results')
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not $KeysPath) {
+    $lab = if ($Platform -eq 'Portainer') { 'portainer-lab' } else { 'node-lab' }
+    $KeysPath = Join-Path -Path $PSScriptRoot -ChildPath "../$lab/.keys"
+}
 $keys = (Resolve-Path -Path $KeysPath).ProviderPath
 Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../NexusFleet.psd1') -Force
 
-# The lab's secrets: key=value lines, written by Start-NodeLab.ps1.
+# The lab's secrets: key=value lines, written by the lab's start script.
 $settings = @{}
 foreach ($line in Get-Content -Path (Join-Path -Path $keys -ChildPath '.env')) {
     $key, $value = $line -split '=', 2
     $settings[$key] = $value
 }
-$tokenText = (Get-Content -Path (Join-Path -Path $keys -ChildPath 'api-token') -Raw).Trim()
-$token = ConvertTo-SecureString -String $tokenText -AsPlainText -Force
-# The broker as the hosts see it, on the lab network.
-$rabbitMqUrl = ConvertTo-SecureString -String "amqp://$($settings.RABBITMQ_USER):$($settings.RABBITMQ_PASS)@172.29.50.10:5672" -AsPlainText -Force
-$internalToken = ConvertTo-SecureString -String $settings.INTERNAL_API_TOKEN -AsPlainText -Force
 
 $previousConfig = $env:NEXUSFLEET_CONFIG
-$env:NEXUSFLEET_CONFIG = Join-Path -Path $keys -ChildPath 'nexusinfra.lab.psd1'
 try {
-    $connection = Connect-NexusInfra -Token $token
-    Write-Verbose "Connected to $($connection.BaseUrl) as $($connection.User)"
+    if ($Platform -eq 'Portainer') {
+        $env:NEXUSFLEET_CONFIG = Join-Path -Path $keys -ChildPath 'portainer.lab.psd1'
+        $apiKey = ConvertTo-SecureString -String (Get-Content -Path (Join-Path -Path $keys -ChildPath 'api-key') -Raw).Trim() -AsPlainText -Force
+        $connection = Connect-NexusFleet -Platform Portainer -Token $apiKey
+        Write-Verbose "Connected to $($connection.BaseUrl) as $($connection.User)"
 
-    # Does this control plane have the agent link? Only then can the outbound host work.
-    $features = @((Invoke-RestMethod -Uri "$($connection.BaseUrl)/config" -Headers @{ Authorization = "Bearer $tokenText" }).features)
-    $hasLink = 'agent-link' -in $features
-
-    $direct = Get-Content -Path (Join-Path -Path $keys -ChildPath 'inventory.lab.json') -Raw | ConvertFrom-Json
-    $hosts = @($direct.hosts)
-    if ($hasLink) {
-        $outbound = Get-Content -Path (Join-Path -Path $keys -ChildPath 'inventory.outbound.json') -Raw | ConvertFrom-Json
-        $hosts += @($outbound.hosts)
+        $lab = Get-Content -Path (Join-Path -Path $keys -ChildPath 'inventory.lab.json') -Raw | ConvertFrom-Json
+        # Nothing listens on this port, so the preflight fails at Reachable, and the other hosts must go on (criterion 3).
+        $hosts = @($lab.hosts) + [pscustomobject]@{ name = 'portainer-broken'; address = '127.0.0.1'; port = 2249; agentUrl = 'https://172.29.60.29:9001' }
+        $secrets = @{ AgentSecret = ConvertTo-SecureString -String $settings.AGENT_SECRET -AsPlainText -Force }
     }
-    # Nothing listens on this port, so the preflight fails at Reachable, and the other hosts must go on (criterion 3).
-    $hosts += [pscustomobject]@{ name = 'node-broken'; address = '127.0.0.1'; port = 2239; agentUrl = 'http://172.29.50.29:9100' }
+    else {
+        $env:NEXUSFLEET_CONFIG = Join-Path -Path $keys -ChildPath 'nexusinfra.lab.psd1'
+        $tokenText = (Get-Content -Path (Join-Path -Path $keys -ChildPath 'api-token') -Raw).Trim()
+        $token = ConvertTo-SecureString -String $tokenText -AsPlainText -Force
+        $connection = Connect-NexusInfra -Token $token
+        Write-Verbose "Connected to $($connection.BaseUrl) as $($connection.User)"
+
+        # Does this control plane have the agent link? Only then can the outbound host work.
+        $features = @((Invoke-RestMethod -Uri "$($connection.BaseUrl)/config" -Headers @{ Authorization = "Bearer $tokenText" }).features)
+        $hasLink = 'agent-link' -in $features
+
+        $lab = Get-Content -Path (Join-Path -Path $keys -ChildPath 'inventory.lab.json') -Raw | ConvertFrom-Json
+        $hosts = @($lab.hosts)
+        if ($hasLink) {
+            $outbound = Get-Content -Path (Join-Path -Path $keys -ChildPath 'inventory.outbound.json') -Raw | ConvertFrom-Json
+            $hosts += @($outbound.hosts)
+        }
+        # Nothing listens on this port, so the preflight fails at Reachable, and the other hosts must go on (criterion 3).
+        $hosts += [pscustomobject]@{ name = 'node-broken'; address = '127.0.0.1'; port = 2239; agentUrl = 'http://172.29.50.29:9100' }
+        # The broker as the hosts see it, on the lab network.
+        $secrets = @{
+            RabbitMqUrl      = ConvertTo-SecureString -String "amqp://$($settings.RABBITMQ_USER):$($settings.RABBITMQ_PASS)@172.29.50.10:5672" -AsPlainText -Force
+            InternalApiToken = ConvertTo-SecureString -String $settings.INTERNAL_API_TOKEN -AsPlainText -Force
+        }
+    }
 
     $null = New-Item -Path $OutputPath -ItemType Directory -Force
     $inventoryPath = Join-Path -Path $OutputPath -ChildPath 'inventory.demo.json'
-    [ordered]@{ defaults = $direct.defaults; hosts = $hosts } | ConvertTo-Json -Depth 4 | Set-Content -Path $inventoryPath
-    Write-Verbose "Demo inventory: $(@($hosts.name) -join ', ') (agent link: $hasLink)"
+    [ordered]@{ defaults = $lab.defaults; hosts = $hosts } | ConvertTo-Json -Depth 4 | Set-Content -Path $inventoryPath
+    Write-Verbose "Demo inventory ($Platform): $(@($hosts.name) -join ', ')"
 
-    & (Join-Path -Path $PSScriptRoot -ChildPath 'Invoke-NexusDemo.ps1') -InventoryPath $inventoryPath -OutputPath $OutputPath `
-        -RabbitMqUrl $rabbitMqUrl -InternalApiToken $internalToken
+    & (Join-Path -Path $PSScriptRoot -ChildPath 'Invoke-NexusDemo.ps1') -InventoryPath $inventoryPath -OutputPath $OutputPath @secrets
 }
 finally {
     $env:NEXUSFLEET_CONFIG = $previousConfig
