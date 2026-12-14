@@ -11,7 +11,8 @@ function Invoke-NexusApi {
     own id (NexusApi.Unauthorized, NexusApi.Forbidden, NexusApi.NotFound, NexusApi.Conflict, NexusApi.RateLimited,
     NexusApi.Unavailable), an explanation, and NexusInfra's own message. A 304 (Docker behind Portainer: the container
     already has that state) gives NexusApi.NotModified.
-    A panel that cannot be reached gives NexusApi.Unreachable.
+    A panel that cannot be reached gives NexusApi.Unreachable; a certificate this computer does not trust gives
+    NexusApi.CertificateNotTrusted, without retrying (K40).
 
     The token is only sent over plain http:// to the own machine (localhost, 127.0.0.1, ::1). For any other
     http:// address the caller must pass -AllowUnencryptedHttp (config: Api.AllowUnencryptedHttp); otherwise the
@@ -185,7 +186,10 @@ function Invoke-NexusApi {
             # lets the request through again. The gateway refuses it before NexusInfra sees it, so even a changing
             # request (POST) may be sent again. After a network error or a 502-504 only reading is safe to repeat:
             # NexusInfra may have done the change already, and the answer got lost.
-            $isTransient = $isNetworkError -or ($status -in 429, 502, 503, 504)
+            # A certificate this computer does not trust (K40): trying again gives the same answer.
+            $tlsError = $caught.Exception.InnerException
+            $isCertificateError = $isNetworkError -and $tlsError -is [System.Security.Authentication.AuthenticationException]
+            $isTransient = ($isNetworkError -and -not $isCertificateError) -or ($status -in 429, 502, 503, 504)
             $mayRepeat = $status -eq 429 -or ($Method -eq 'GET' -and $isTransient)
 
             if ($mayRepeat -and $attempt -lt $maxAttempts) {
@@ -209,7 +213,7 @@ function Invoke-NexusApi {
                 catch { $caught.ErrorDetails.Message }
             }
 
-            $kind = if ($status) { "$status" } elseif ($isNetworkError) { 'network' } else { 'other' }
+            $kind = if ($status) { "$status" } elseif ($isCertificateError) { 'certificate' } elseif ($isNetworkError) { 'network' } else { 'other' }
             $errorId, $category, $explanation = switch ($kind) {
                 '304' { 'NexusApi.NotModified', 'InvalidOperation', 'nothing to change (it already is in that state)' }
                 '401' { 'NexusApi.Unauthorized', 'AuthenticationError', 'the API token is invalid, expired or revoked' }
@@ -218,6 +222,7 @@ function Invoke-NexusApi {
                 '409' { 'NexusApi.Conflict', 'ResourceExists', 'conflict with the current state (for example a node that still hosts a running deployment)' }
                 '429' { 'NexusApi.RateLimited', 'LimitsExceeded', "the panel's rate limit for this token was reached (lower -ThrottleLimit, or raise Health.PollIntervalSeconds)" }
                 { $_ -in '502', '503', '504' } { 'NexusApi.Unavailable', 'ResourceUnavailable', 'the panel is temporarily unavailable' }
+                'certificate' { 'NexusApi.CertificateNotTrusted', 'SecurityError', "the certificate of $(([uri]$BaseUrl).Host) is not trusted by this computer: $($tlsError.Message). Give the server a certificate this computer trusts, or, only for a self-signed one on a network you trust, set Api.SkipCertificateCheck = `$true (K40)" }
                 'network' { 'NexusApi.Unreachable', 'ConnectionError', "cannot reach the panel at $BaseUrl after $attempt attempt(s): $($caught.Exception.Message)" }
                 'other' { 'NexusApi.RequestFailed', 'InvalidOperation', "the request could not be sent: $($caught.Exception.Message)" }
                 default { 'NexusApi.HttpError', 'InvalidResult', 'unexpected answer from the panel' }

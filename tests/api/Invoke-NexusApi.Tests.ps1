@@ -192,6 +192,17 @@ Describe 'Invoke-NexusApi' {
             Should -Invoke -CommandName Invoke-RestMethod -Times 3 -Exactly
         }
 
+        It 'names an untrusted certificate, and the switch for a self-signed one, without retrying it (K40)' {
+            Mock -CommandName Invoke-RestMethod -MockWith {
+                $tls = [System.Security.Authentication.AuthenticationException]::new('The remote certificate is invalid because of errors in the certificate chain: UntrustedRoot')
+                throw [System.Net.Http.HttpRequestException]::new('The SSL connection could not be established, see inner exception.', $tls)
+            }
+
+            { Invoke-NexusApi @https -Method GET -Path '/users/me' -RetryCount 2 -Platform 'Portainer' } |
+                Should -Throw -ErrorId 'NexusApi.CertificateNotTrusted*' -ExpectedMessage '*certificate of panel.test*not trusted*UntrustedRoot*Api.SkipCertificateCheck*'
+            Should -Invoke -CommandName Invoke-RestMethod -Times 1 -Exactly
+        }
+
         It 'does not present PowerShell''s text as a message from NexusInfra when there was no HTTP answer' {
             # PowerShell also fills ErrorDetails for network errors; that is not NexusInfra speaking.
             Mock -CommandName Invoke-RestMethod -MockWith {
