@@ -28,7 +28,7 @@ function Get-FakePortainerHostInfo {
     param([string]$Name, [string]$Address)
     [pscustomobject]@{
         PSTypeName = 'NexusFleet.Host'; Name = $Name; Address = $Address; Port = 22; User = 'fleet'
-        Location = 'home'; Role = $null; KeyFile = $null; Reach = 'direct'; AgentUrl = "http://${Address}:9100"
+        Location = 'home'; Role = $null; KeyFile = $null; Reach = 'direct'; AgentUrl = "https://${Address}:9001"
     }
 }
 

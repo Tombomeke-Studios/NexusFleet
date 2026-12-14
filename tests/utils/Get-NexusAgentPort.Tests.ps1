@@ -14,4 +14,16 @@ Describe 'Get-NexusAgentPort' {
 
         Get-NexusAgentPort -Config $config | Should -Be 9101
     }
+
+    It 'is the port of the platform''s own agent for another platform (K38): PortainerAgent.Port for Portainer' {
+        $module = Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../NexusFleet.psd1') -Force -PassThru
+        $config = @{
+            Platform       = 'Portainer'
+            Agent          = @{ Port = 9100; Proxy = @{ Enabled = $false; Port = 9101 } }
+            PortainerAgent = @{ Port = 9001 }
+        }
+
+        & $module { param($Config) Get-NexusAgentPort -Config $Config } $config | Should -Be 9001
+        Remove-Module -Name NexusFleet -Force
+    }
 }

@@ -1078,3 +1078,29 @@ publiceren). Standaard blijft het `amqp://`.
   verbinden, en mag nergens gebruikt worden.
 
 **Wat Tom moet kiezen.** Optie A, optie B (met een vraag aan NexusInfra), of de gedeelde gebruiker houden.
+
+## Keuzes voor het Portainer-lab (#270)
+
+### K38 — Portainer roept de agent aan op de `agentUrl` van de inventaris (#276, voorstel van Claude Code, door Tom te bevestigen)
+
+**Vraag.** De Portainer-connector registreerde elke environment als `tcp://<adres>:<PortainerAgent.Port>`, met het
+adres waarop NexusFleet de host over ssh bereikt. Maar dat is niet altijd het adres waarop de Portainer-server de agent
+bereikt: een host achter een port forward of NAT, een host achter een jump host (K25), of in het Portainer-lab een host
+die NexusFleet over `127.0.0.1:2241` bereikt en Portainer op `172.29.60.21:9001`. Waar haalt de connector dat adres?
+
+**Gekozen.**
+- Het veld `agentUrl` van de inventaris, dat voor NexusInfra al precies dit betekent: "het adres waarop het platform de
+  agent bereikt". De stap `RegisterEnvironment` neemt er de host en de poort uit: `tcp://<host>:<poort>`. Het schema
+  (`http`/`https`) telt niet, want Portainer praat altijd TLS met een agent.
+- `Get-NexusAgentPort` geeft de poort van de agent-sectie van het gekozen platform (`Get-NexusAgentConfig`): voor
+  Portainer `PortainerAgent.Port`. Zo is de standaard-`agentUrl` van een host `http://<adres>:9001`, en verandert er voor
+  wie geen `agentUrl` invult niets. Voor NexusInfra blijft alles zoals het was (ook de proxy-poort van K33).
+
+**Verworpen.**
+- *Een nieuw inventarisveld (`portainerUrl`)*: twee velden die hetzelfde betekenen, en de inventaris zou per platform
+  verschillen.
+- *Het lab over de adressen van het Docker-netwerk laten werken* (`172.29.60.21:22`): dat kan alleen op Linux, en lost het
+  probleem van een echte host achter NAT niet op.
+
+**Gevolg.** In `docs/inventory.md` staat bij `agentUrl` wat het voor Portainer betekent. Een `agentUrl` zonder poort
+(`https://host`) geeft poort 443: wie een `agentUrl` invult, schrijft de poort er dus bij.

@@ -62,6 +62,21 @@ Describe 'Installing a Portainer environment' {
         $environment.Status | Should -Be 1
     }
 
+    It 'registers the address and port of the inventory''s agentUrl (K38): a host behind a port forward' {
+        # The ssh address is not where Portainer reaches the agent: a forward on 203.0.113.7:19001 leads to it.
+        $forwarded = Get-FakePortainerHostInfo -Name 'node-web01' -Address '10.0.0.5'
+        $forwarded.AgentUrl = 'https://203.0.113.7:19001'
+        $fake.Hosts['203.0.113.7'] = $fake.Hosts['10.0.0.5']
+
+        $result = & $module {
+            param($HostInfo, $Config, $Session, $Secrets)
+            Invoke-NexusHostInstall -HostInfo $HostInfo -Config $Config -Session $Session -Secrets $Secrets
+        } $forwarded $config $session $secrets
+
+        $result.Success | Should -BeTrue -Because $result.Error
+        ($fake.Environments.Values | Select-Object -First 1).URL | Should -Be 'tcp://203.0.113.7:19001'
+    }
+
     It 'sends the API key in X-API-Key, never as a bearer token' {
         $null = & $install
 
