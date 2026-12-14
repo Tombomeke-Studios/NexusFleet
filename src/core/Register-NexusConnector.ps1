@@ -4,7 +4,7 @@ $script:NexusConnectorRegistry = @{}
 
 # The operations a connector can have (docs/connectors.md, "The platform operations").
 $script:NexusPlatformOperationNames = @('Connect', 'GetNodes', 'RemoveNode', 'GetServers', 'InvokeServerAction', 'GetHostChecks', 'GetSecrets',
-    'GetBackups', 'InvokeBackup', 'GetBackupRetention', 'SetBackupRetention')
+    'GetBackups', 'InvokeBackup', 'GetBackupRetention', 'SetBackupRetention', 'SetMaintenance')
 
 function Register-NexusConnector {
     <#

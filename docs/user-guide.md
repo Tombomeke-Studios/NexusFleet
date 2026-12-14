@@ -262,8 +262,13 @@ Get-NexusServer -Node node-web01                               # the containers 
 ```
 
 The Portainer server must run with that same `AGENT_SECRET` (`-e AGENT_SECRET=...`), and reach every host on port 9001.
-`Update-NexusNode` is NexusInfra's alone (`NexusFleet.MaintenanceUnsupported`), and a host with `reach: outbound` fails
-the preflight (Portainer's Edge agent is not supported).
+`Update-NexusNode` upgrades the Portainer agents one host at a time too (set `PortainerAgent.Image` first), without a
+drain: Portainer has no maintenance mode, and the other containers keep running while the agent is recreated (K39).
+A host with `reach: outbound` fails the preflight (Portainer's Edge agent is not supported). For a host that Portainer
+reaches on another address than you do (a port forward, NAT), put that address in the inventory's `agentUrl`, e.g.
+`https://203.0.113.7:19001` (K38). A Portainer with its own self-signed certificate (port 9443) needs
+`Api.SkipCertificateCheck = $true` (K40, see [security.md](security.md)). `Add-NexusNode`, `Install-NexusNode` and
+`Sync-NexusFleet` take the agent's secret as `-AgentSecret`.
 
 ## Many machines at once
 

@@ -1130,3 +1130,27 @@ controleert certificaten, dus NexusFleet weigerde zo'n Portainer. Mag NexusFleet
 
 **Gevolg.** Een parameter `-SkipCertificateCheck` op `Connect-NexusFleet` is er bewust niet: een schakelaar in de
 config is een keuze die je één keer maakt en ziet staan, geen vlag die je uit gewoonte meegeeft.
+
+### K39 — `Update-NexusNode` voor Portainer: na elkaar, zonder onderhoudsmodus (#289, voorstel van Claude Code, door Tom te bevestigen)
+
+**Vraag.** `Update-NexusNode` was alleen voor NexusInfra (K29: "Portainer heeft geen onderhoudsmodus"). Maar een
+nieuwe versie van de Portainer-agent uitrollen is net zo goed werk voor een vloot: kan het rollend, host na host?
+
+**Gekozen.**
+- Ja. Het rollende deel (één host na de andere, stoppen bij de eerste fout, `-WhatIf`, `-Servers Stop`) hangt niet af
+  van het platform. Alleen het "draineren" doet dat.
+- Een nieuwe, optionele platform-operatie `SetMaintenance` (`Id`, `Maintenance`). NexusInfra's is de bekende
+  `PATCH /nodes/<id>/maintenance`. `Invoke-NexusHostMaintenance` zoekt de node met `GetNodes` (zoals verwijderen al
+  deed) en draineert alleen als de connector `SetMaintenance` heeft.
+- Voor Portainer is een upgrade dus: (met `-Servers Stop` de containers stoppen,) `Install-NexusNode -Force` met
+  `PortainerAgent.Image`, de environment moet weer "up" zijn, (de containers weer starten). De andere containers op de
+  host blijven draaien terwijl de agent opnieuw gemaakt wordt: de agent beheert ze alleen.
+- `NexusFleet.MaintenanceUnsupported` blijft voor een connector die zijn nodes niet kan opsommen (`GetNodes`).
+
+**Verworpen.**
+- *Een `if ($config.Platform -eq 'Portainer')` in `Update-NexusNode`*: precies wat K15 vermijdt.
+- *Portainer laten weigeren, zoals eerst*: dan moet een Portainer-gebruiker zelf een lus rond
+  `Install-NexusNode -Force -ThrottleLimit 1` schrijven, en mist hij het stoppen bij de eerste fout.
+
+**Gevolg.** Voor NexusInfra verandert er niets (dezelfde verzoeken, dezelfde tests). De lijst met platform-operaties in
+`docs/connectors.md` krijgt `SetMaintenance`.
