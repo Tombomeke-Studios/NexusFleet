@@ -26,10 +26,12 @@ node lab.
 ## What the start script does
 
 1. `.keys/` (git-ignored): an SSH key, an empty `known_hosts`, and `.env` with this lab's `AGENT_SECRET` (shared by
-   the server and the agents) and the password of Portainer's administrator.
+   the server and the agents) and the password of Portainer's administrator (also in `admin-password`, for Portainer).
 2. `docker compose up`: Portainer with `--http-enabled` and `AGENT_SECRET`, and the two hosts.
-3. Portainer's administrator with `POST /api/users/admin/init` (a new Portainer waits for that, and stops itself after
-   five minutes without one), then an API key with `POST /api/users/<id>/tokens` (it asks the password again).
+3. Portainer makes its administrator at its first start from `.keys/admin-password` (`--admin-password-file`).
+   Portainer 2.45 refuses `POST /api/users/admin/init` without the setup token it prints in its own log
+   (`X-Setup-Token`), so the lab takes this route. Then an API key with `POST /api/users/<id>/tokens` (it asks the
+   password again).
 4. For NexusFleet: `.keys/api-key`, `.keys/portainer.lab.psd1` (the config override: `Platform = 'Portainer'`, the
    API on `http://127.0.0.1:29000/api`, the agent image by digest, `known_hosts`) and `.keys/inventory.lab.json`.
 

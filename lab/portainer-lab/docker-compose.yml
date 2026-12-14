@@ -18,11 +18,14 @@ services:
   portainer:
     # Portainer CE 2.45.5, the LTS release of 2026 (the tag lts pointed here on 2026-12-14), pinned by digest.
     image: portainer/portainer-ce:2.45.5@sha256:5511b5ce4f5d40edc4cacb639e1e901cb13483caebbe921fd8b2818bfe556d6a
-    command: ['--http-enabled']
+    # The administrator is made at the first start from the password file (Start-PortainerLab.ps1 writes it into the
+    # git-ignored .keys). Portainer 2.45 refuses POST /api/users/admin/init without the setup token it prints in its
+    # log (X-Setup-Token), so the lab does not take that route (docs/connectors.md, "Verified").
+    command: ['--http-enabled', '--admin-password-file', '/run/secrets/portainer-admin-password']
     environment:
       # The secret the server shares with every agent (K28); the agents get it from Install-NexusNode -AgentSecret.
       AGENT_SECRET: ${AGENT_SECRET}
-    volumes: ['portainer-data:/data']
+    volumes: ['portainer-data:/data', './.keys/admin-password:/run/secrets/portainer-admin-password:ro']
     ports: ['127.0.0.1:29000:9000', '127.0.0.1:29443:9443']
     networks: { lab: { ipv4_address: 172.29.60.10 } }
 

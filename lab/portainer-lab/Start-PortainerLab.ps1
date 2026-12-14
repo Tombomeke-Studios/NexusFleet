@@ -8,8 +8,9 @@ A lab on this machine that needs nothing but Docker (see docker-compose.yml for 
   1. Creates lab/portainer-lab/.keys/ (git-ignored): an SSH key pair, an empty known_hosts, and .env with random
      secrets for this lab (the AGENT_SECRET of the server and the agents, the password of Portainer's admin).
   2. Builds the host image (the node lab's) and starts the stack (docker compose).
-  3. Waits for Portainer, makes its administrator (POST /api/users/admin/init: a new Portainer waits for that), signs
-     in and creates an API key for NexusFleet (POST /api/users/<id>/tokens).
+  3. Waits for Portainer, which made its administrator at its first start from .keys/admin-password
+     (--admin-password-file: Portainer 2.45 refuses POST /api/users/admin/init without the setup token it prints in
+     its log), signs in and creates an API key for NexusFleet (POST /api/users/<id>/tokens).
   4. Writes for NexusFleet: .keys/api-key, .keys/portainer.lab.psd1 (config override: Platform Portainer, the API
      address, the agent image by digest, known_hosts) and .keys/inventory.lab.json (the two hosts; their agentUrl is
      the address Portainer reaches them on, K38).
@@ -76,6 +77,8 @@ foreach ($line in Get-Content -Path $envFile) {
     $key, $value = $line -split '=', 2
     $settings[$key] = $value
 }
+# The administrator's password as Portainer reads it at its first start (docker-compose.yml), without a line break.
+Set-Content -Path (Join-Path -Path $keyFolder -ChildPath 'admin-password') -Value $settings.ADMIN_PASSWORD -NoNewline
 
 # 2. The stack.
 if (-not $PSCmdlet.ShouldProcess('nexusfleet-portainer-lab', 'Build and start the lab')) {
@@ -99,16 +102,8 @@ foreach ($attempt in 1..60) {
 }
 if (-not $up) { throw "Portainer at $baseUrl did not answer within 2 minutes; see: docker compose -p nexusfleet-portainer-lab logs portainer" }
 
-# The administrator. A new Portainer waits for this (and stops itself when nobody does it within 5 minutes); a
-# restarted lab already has one, and then Portainer refuses a second (409), which is fine.
+# Sign in as the administrator Portainer made from the password file.
 $admin = @{ Username = 'admin'; Password = $settings.ADMIN_PASSWORD } | ConvertTo-Json
-try {
-    $null = Invoke-RestMethod -Method Post -Uri "$baseUrl/users/admin/init" -Body $admin -ContentType 'application/json'
-}
-catch {
-    if ($_.Exception.Response.StatusCode -ne 409) { throw }
-    Write-Verbose 'The administrator exists already.'
-}
 $jwt = (Invoke-RestMethod -Method Post -Uri "$baseUrl/auth" -Body $admin -ContentType 'application/json').jwt
 $signedIn = @{ Authorization = "Bearer $jwt" }
 $me = Invoke-RestMethod -Uri "$baseUrl/users/me" -Headers $signedIn
