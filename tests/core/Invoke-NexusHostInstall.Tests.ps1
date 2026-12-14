@@ -196,6 +196,22 @@ Describe 'Invoke-NexusHostInstall' {
             $fake.Hosts['10.0.0.5'].Agent | Should -BeTrue
         }
 
+        It 'keeps the running agent when the new image cannot be pulled (#279)' {
+            $fake.Hosts['10.0.0.5'].Docker = $true
+            $null = & $install
+            $fake.Changes.Clear()
+            $fake.FailAt = 'AgentPull'
+
+            $result = & $install -Force
+
+            $result.Success | Should -BeFalse
+            $result.Step | Should -Be 'AgentContainer'
+            $result.Error | Should -Match 'pull the agent image'
+            $fake.Changes | Should -BeNullOrEmpty
+            $fake.Hosts['10.0.0.5'].Agent | Should -BeTrue
+            $fake.Heartbeating.Keys | Should -Contain 'node-web01'
+        }
+
         It 'removes the agent and its env file on a host that had none before, as before' {
             $fake.Unreachable.Add('node-web01')
 

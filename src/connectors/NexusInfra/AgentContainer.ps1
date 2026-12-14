@@ -115,28 +115,35 @@ sudo -n docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$c"
     $envPrevious = & $q "$($agent.EnvFile).previous"
     $image = & $q $agent.Image
 
+    # First the image, in a command of its own (#279): when it cannot be pulled (a mistyped Agent.Image, a registry that
+    # is down), nothing on the host has changed yet, and the agent that runs now keeps running. A failed pull is fine
+    # when the image is already on the host (offline, or a lab image).
+    $null = Invoke-NexusStepCommand -Context $Context -Purpose "pull the agent image $($agent.Image)" `
+        -Command "sudo -n docker pull -q $image >/dev/null || sudo -n docker image inspect $image >/dev/null"
+
     # The two secrets arrive on stdin (one line each) and go straight into the env file (mode 600, root only).
     # docker run reads them from there: they never appear on a command line, so not in 'ps' on the host either.
-    # A failed pull is fine when the image is already on the host (offline, or a lab image). The backups volume is
-    # kept, so no backup is lost.
+    # The backups volume is kept, so no backup is lost.
     # A container that runs now is not removed but stopped and renamed to <name>-previous, with its env file copied
-    # to <file>.previous: the Rollback starts it again when a later step fails, Complete removes both once all went
-    # well. A <name>-previous without a container next to it is the agent an interrupted run left: it is kept.
+    # to <file>.previous, before anything else changes: the Rollback starts it again when anything after this fails,
+    # Complete removes both once all went well. A <name>-previous without a container next to it is the agent an
+    # interrupted run left: it is kept.
     # How the control plane reaches this agent. Direct: on its own address, so the port is published and AGENT_URL
     # says where. Outbound: the agent dials the link with a link token, the third line on stdin.
     $secrets = @($Context.Secrets.RabbitMqUrl, $Context.Secrets.InternalApiToken)
     $keepToken = ''
     if ($outbound) {
         # A new link token cuts the link of the agent that runs now (NexusInfra keeps only the newest), so a rollback
-        # could not bring that agent back. While its link is up, its own token is kept: read on the host from the
-        # running container, it never leaves the host. Only a node without a working link gets a new one.
+        # could not bring that agent back. While its link is up, its own token is kept: read on the host from that
+        # agent (by then kept as <name>-previous), it never leaves the host. Only a node without a working link gets a
+        # new one.
         $node = @(Invoke-NexusStepApi -Context $Context -Method GET -Path '/nodes') | Where-Object { $_.id -eq $hostInfo.Name }
         if ($node -and $node.linked -eq $true) {
             $secrets += [securestring]::new()
             $tokenName = & $q $agent.EnvNames.LinkToken
             $keepToken = @"
 if [ -z "`$link_token" ]; then
-    link_token=`$(sudo -n docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' $name 2>/dev/null | sed -n "s/^$($agent.EnvNames.LinkToken)=//p" | head -n 1)
+    link_token=`$(sudo -n docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' $previous 2>/dev/null | sed -n "s/^$($agent.EnvNames.LinkToken)=//p" | head -n 1)
 fi
 [ -n "`$link_token" ] || { echo "the agent link is up, but container $name has no $tokenName to keep; remove the agent that holds the link, then install again" >&2; exit 3; }
 "@
@@ -174,6 +181,9 @@ $readLink
 sudo -n install -d -m 700 $envDir
 if sudo -n docker inspect $name >/dev/null 2>&1; then
     if sudo -n test -f $envFile; then sudo -n cp -p $envFile $envPrevious; fi
+    sudo -n docker rm -f $previous >/dev/null 2>&1 || true
+    sudo -n docker stop $name >/dev/null
+    sudo -n docker rename $name $previous
 fi
 $keepToken
 printf '%s=%s\n' $(& $q $agent.EnvNames.NodeId) $(& $q $hostInfo.Name) \
@@ -181,12 +191,6 @@ printf '%s=%s\n' $(& $q $agent.EnvNames.NodeId) $(& $q $hostInfo.Name) \
     $(& $q $agent.EnvNames.InternalApiToken) "`$internal_token" \
     $reachEnv | sudo -n tee $envFile >/dev/null
 sudo -n chmod 600 $envFile
-sudo -n docker pull -q $image >/dev/null || sudo -n docker image inspect $image >/dev/null
-if sudo -n docker inspect $name >/dev/null 2>&1; then
-    sudo -n docker rm -f $previous >/dev/null 2>&1 || true
-    sudo -n docker stop $name >/dev/null
-    sudo -n docker rename $name $previous
-fi
 sudo -n docker run -d --name $name \
     --restart $(& $q $agent.RestartPolicy) \
     --env-file $envFile $publish \
@@ -197,9 +201,16 @@ sudo -n docker run -d --name $name \
 "@
     # For VerifyHealthy: a new agent started in this run, so the node's health must come from its heartbeats.
     $Context.State.AgentStarted = $true
+    # For the Rollback: from here on the host changes (the agent that runs now is kept, a new one starts).
+    $Context.State.AgentChanged = $true
     $null = Invoke-NexusStepCommand -Context $Context -Purpose 'start the agent container' -Command $script -Secret $secrets
 } -Rollback {
     param($Context)
+    # Apply stopped before it touched the agent (the image could not be pulled, no link token): the agent that runs
+    # now was never stopped, so there is nothing to undo, and removing it would take a working node offline (#279).
+    if (-not $Context.State.AgentChanged) {
+        return
+    }
     $agent = $Context.Config.Agent
     $name = ConvertTo-NexusShellArgument -Value $agent.ContainerName
     $previous = ConvertTo-NexusShellArgument -Value "$($agent.ContainerName)-previous"

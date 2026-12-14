@@ -253,12 +253,12 @@ for what the run itself changed, and it restores what was there before (#243, #2
 |---|---|---|---|
 | `Docker` | — | removes the package only when this run installed it (a Docker that was there but stopped is only started, and stays, #249) | — |
 | `RegisterNode` | the record as it was (`State.PreviousRecord`) | deletes a record this run created; gives a record it changed its old name, location, connection and agentUrl back | — |
-| `AgentContainer` | the running agent, stopped, as `<name>-previous`, and its env file as `.previous` | removes the new container; renames the old one back, puts its env file back and starts it; without one, removes the new env file | removes `<name>-previous` and `.previous` |
+| `AgentContainer` | the running agent, stopped, as `<name>-previous`, and its env file as `.previous`; first pulls the image on its own, so a failed pull changes nothing (#279) | nothing when Apply stopped before the agent was touched (`State.AgentChanged` not set); else removes the new container, renames the old one back, puts its env file back and starts it; without one, removes the new env file | removes `<name>-previous` and `.previous` |
 | `AgentProxy` (K33) | the running proxy, stopped, as `<name>-previous`, and its Caddyfile as `.previous` | removes the new proxy; puts the old Caddyfile back (or removes the new one) and renames and starts the old proxy | removes `<name>-previous` and `.previous` |
 | `VerifyHealthy`, `AgentReachable` | — | nothing (they change nothing) | — |
 
 For an outbound host whose agent link is up, `AgentContainer` keeps the agent's own link token (read on the host
-from the running container) instead of minting a new one: a new token would cut the old agent's link, and the
+from that agent, by then kept as `<name>-previous`) instead of minting a new one: a new token would cut the old agent's link, and the
 rollback could not bring it back. `Remove-NexusNode` also removes a `<name>-previous` that an interrupted run left. The per-host engines never throw, and the host loop (below) catches anything that
 still escapes, so one failing host never stops the others.
 
