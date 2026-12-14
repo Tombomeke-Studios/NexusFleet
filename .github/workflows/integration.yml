@@ -16,7 +16,8 @@
 #
 # The demo jobs start a fresh node lab of their own and run lab/demo/Invoke-NexusLabDemo.ps1: the whole flow
 # (preflight, plan, install, second run, status) on every lab host plus one host that cannot work. They put the
-# demo's summary (times per phase, the three criteria) in the run's summary, and fail when a criterion does not hold.
+# demo's summary (times per phase, the three criteria, and the backup extra: a real server's backups and retention,
+# K37) in the run's summary, and fail when a criterion or a backup check does not hold.
 # So every pull request shows the MVP's "Klaar als" in a table, next to the tests that check it in detail.
 #
 # Takes a few minutes (images, apt inside the hosts), so it runs on pull requests and pushes to dev and main, and
@@ -134,7 +135,12 @@ jobs:
           foreach ($criterion in $notHolding) {
               Write-Output "::error::Klaar als does not hold: $($criterion.Criterion). $($criterion.Detail)"
           }
-          if ($notHolding) { exit 1 }
+          # The backup extra (K37) is checked too, separately from the criteria.
+          $backupFailed = @($demo.Backup.Checks | Where-Object { $_.Holds -ne $true })
+          foreach ($check in $backupFailed) {
+              Write-Output "::error::Backup check does not hold: $($check.Check). $($check.Detail)"
+          }
+          if ($notHolding -or $backupFailed) { exit 1 }
 
       - uses: ./.github/actions/collect-lab-logs
         if: always()
