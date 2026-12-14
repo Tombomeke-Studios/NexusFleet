@@ -190,3 +190,47 @@ Describe 'The Portainer connector against the Portainer lab' -Tag 'Integration',
         $agentAfterRemoval | Should -Match 'env=no'
     }
 }
+
+# K40: Portainer's own HTTPS port, with the self-signed certificate Portainer made at its first start. Refused with a
+# clear reason by default; accepted only with Api.SkipCertificateCheck, and then the cmdlets work over it.
+Describe 'Connecting to Portainer''s self-signed HTTPS port, in the Portainer lab' -Tag 'Integration', 'Portainer' {
+    BeforeAll {
+        if (-not $labAvailable) {
+            return
+        }
+        $https = $config.Clone()
+        $https.Api = $config.Api.Clone()
+        $https.Api.BaseUrl = 'https://127.0.0.1:29443/api'
+        Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { $https }
+
+        $refused = $null
+        try {
+            $null = Connect-NexusFleet -Platform Portainer -Token $apiKey
+        }
+        catch {
+            $refused = $_
+        }
+
+        $https.Api.SkipCertificateCheck = $true
+        $connection = Connect-NexusFleet -Platform Portainer -Token $apiKey -WarningVariable warnings -WarningAction SilentlyContinue
+        $nodes = @(Get-NexusFleetStatus -WarningAction SilentlyContinue)
+    }
+
+    BeforeEach {
+        if (-not $labAvailable) {
+            Set-ItResult -Skipped -Because 'the Portainer lab is not running (./lab/portainer-lab/Start-PortainerLab.ps1)'
+        }
+    }
+
+    It 'refuses the self-signed certificate by default, and names the switch' {
+        $refused | Should -Not -BeNullOrEmpty
+        $refused.FullyQualifiedErrorId | Should -BeLike 'NexusApi.CertificateNotTrusted*'
+        $refused.Exception.Message | Should -BeLike '*Api.SkipCertificateCheck*'
+    }
+
+    It 'connects with Api.SkipCertificateCheck, warns once, and the cmdlets after it work over HTTPS' {
+        $connection.Platform | Should -Be 'Portainer'
+        @($warnings | Where-Object { "$_" -like '*does not check the certificate*' }) | Should -HaveCount 1
+        $nodes.Name | Should -Contain 'portainer-lab1'
+    }
+}
