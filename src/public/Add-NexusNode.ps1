@@ -81,6 +81,10 @@ function Add-NexusNode {
     .PARAMETER InternalApiToken
     NexusInfra's INTERNAL_API_TOKEN, as a SecureString. Default: the one stored by Set-NexusAgentSecret.
 
+    .PARAMETER AgentSecret
+    Portainer's AGENT_SECRET (Platform = 'Portainer', K28), as a SecureString. Default: the one stored by
+    Set-NexusAgentSecret -AgentSecret.
+
     .PARAMETER Password
     The login password of -User on machines that are not prepared yet, as a SecureString. Only used for such a machine;
     without it Add-NexusNode asks in the terminal. Not stored anywhere.
@@ -199,6 +203,8 @@ function Add-NexusNode {
 
         [securestring]$InternalApiToken,
 
+        [securestring]$AgentSecret,
+
         [securestring]$Password,
 
         [securestring]$SudoPassword,
@@ -285,6 +291,7 @@ function Add-NexusNode {
             $given = @{}
             if ($RabbitMqUrl) { $given.RabbitMqUrl = $RabbitMqUrl }
             if ($InternalApiToken) { $given.InternalApiToken = $InternalApiToken }
+            if ($AgentSecret) { $given.AgentSecret = $AgentSecret }
             # Without warnings here: Install-NexusNode checks the same secrets again and warns there, once.
             $agentSecrets = Invoke-NexusPlatformOperation -Name 'GetSecrets' -Config $config -Context @{ Given = $given } -WarningAction SilentlyContinue
         }

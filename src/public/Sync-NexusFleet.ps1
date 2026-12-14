@@ -33,6 +33,10 @@ function Sync-NexusFleet {
     NexusInfra's INTERNAL_API_TOKEN for a repair that recreates an agent, as a SecureString. Default: the stored
     secret, as in Install-NexusNode.
 
+    .PARAMETER AgentSecret
+    Portainer's AGENT_SECRET for a repair that recreates the Portainer agent (Platform = 'Portainer', K28), as a
+    SecureString. Default: the stored secret, as in Install-NexusNode.
+
     .PARAMETER ThrottleLimit
     How many hosts are compared, and repaired, at the same time (1-256). Default: Install.ThrottleLimit.
 
@@ -88,6 +92,8 @@ function Sync-NexusFleet {
         [securestring]$RabbitMqUrl,
 
         [securestring]$InternalApiToken,
+
+        [securestring]$AgentSecret,
 
         [ValidateRange(1, 256)]
         [int]$ThrottleLimit
@@ -166,6 +172,7 @@ function Sync-NexusFleet {
                 $install = @{ ThrottleLimit = $ThrottleLimit; Confirm = $false }
                 if ($RabbitMqUrl) { $install.RabbitMqUrl = $RabbitMqUrl }
                 if ($InternalApiToken) { $install.InternalApiToken = $InternalApiToken }
+                if ($AgentSecret) { $install.AgentSecret = $AgentSecret }
                 $installed = @($repair | Install-NexusNode @install)
 
                 foreach ($outcome in $installed) {
