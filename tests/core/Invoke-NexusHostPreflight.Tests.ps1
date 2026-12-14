@@ -258,6 +258,19 @@ Describe 'Invoke-NexusHostPreflight' {
             @($result.Checks | Where-Object Status -EQ 'Fail').Name | Should -Be @('Sudo', 'DiskSpace')
         }
 
+        It 'reports the ssh error, not an empty OS, when the connection fails while reading the facts (#281)' {
+            Mock -CommandName Invoke-NexusHostCommand -ParameterFilter { $Command -like '*os-release*' } -MockWith {
+                ConvertTo-NexusCommandResult -HostName '10.0.0.5' -ExitCode 255 -StdErr 'Connection reset by 10.0.0.5 port 22'
+            }
+
+            $result = Invoke-NexusHostPreflight -HostInfo $hostInfo -Config $config
+
+            $result.Success | Should -BeFalse
+            $result.Step | Should -Be 'Preflight'
+            $result.Error | Should -Match 'Connection reset by 10.0.0.5 port 22'
+            @($result.Checks | Where-Object Status -EQ 'Fail') | Should -BeNullOrEmpty
+        }
+
         It 'never throws: an unexpected error becomes a failed result' {
             Mock -CommandName Invoke-NexusHostCommand -ParameterFilter { $Command -eq 'true' } -MockWith { throw 'something unexpected' }
 
