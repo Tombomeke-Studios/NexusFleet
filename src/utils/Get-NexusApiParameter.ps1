@@ -31,5 +31,6 @@ function Get-NexusApiParameter {
         TimeoutSeconds       = $Session.TimeoutSeconds
         RetryCount           = $Session.RetryCount
         AllowUnencryptedHttp = [bool]$Session.AllowUnencryptedHttp
+        SkipCertificateCheck = [bool]$Session.SkipCertificateCheck
     }
 }

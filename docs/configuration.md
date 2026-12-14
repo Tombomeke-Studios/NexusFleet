@@ -89,6 +89,7 @@ With `Platform = 'Portainer'` these keys describe the Portainer server: `BaseUrl
 | `TimeoutSeconds` | `30` | 1-300 | Time-out per API request. |
 | `RetryCount` | `2` | 0-10 | Extra attempts, for GET requests after a network error or 502/503/504 only. Changing requests are never repeated. |
 | `AllowUnencryptedHttp` | `$false` | boolean | Allow sending the API token over plain `http://` to a host other than this machine. Set it only on a trusted lab network; see [security.md](security.md). |
+| `SkipCertificateCheck` | `$false` | boolean | Do not check the server's certificate (K40). Only for a self-signed certificate, such as Portainer's own on port 9443, on a network you trust: NexusFleet then cannot tell the server from one that pretends to be it. `Connect-NexusFleet` warns once per session. Better: give the server a certificate this computer trusts. |
 | `SecretName` | `NexusFleet-ApiToken` | secret name | Where `Connect-NexusInfra -Save` stores the token with SecretManagement. |
 
 ### `Agent`: the NexusInfra node agent on each host

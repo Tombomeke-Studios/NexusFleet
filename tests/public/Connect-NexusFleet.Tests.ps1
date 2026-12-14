@@ -55,6 +55,36 @@ Describe 'Connect-NexusFleet' {
         $session.BaseUrl | Should -Be 'https://panel.test'
     }
 
+    It 'skips the certificate check only with Api.SkipCertificateCheck, warns once, and keeps it in the session (K40)' {
+        & $module { if (-not $script:NexusConnectorRegistry.ContainsKey('CertPlatform')) {
+                Register-NexusConnector -Name 'CertPlatform' -Operation @{
+                    Connect = { param([hashtable]$Context) [pscustomobject]@{ User = "skip=$($Context.Api.SkipCertificateCheck)"; Role = 'admin'; Features = @() } }
+                } } }
+        $selfSigned = @{ Platform = 'CertPlatform'; Api = $config.Api.Clone() }
+        $selfSigned.Api.SkipCertificateCheck = $true
+        Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { $selfSigned }
+
+        $connection = Connect-NexusFleet -Token $token -WarningVariable warnings -WarningAction SilentlyContinue
+
+        $connection.User | Should -Be 'skip=True'
+        @($warnings | Where-Object { "$_" -like '*does not check the certificate of panel.test*' }) | Should -HaveCount 1
+        (& $module { Get-NexusSession }).SkipCertificateCheck | Should -BeTrue
+    }
+
+    It 'checks certificates without the config switch, and says nothing about it (K40)' {
+        & $module { if (-not $script:NexusConnectorRegistry.ContainsKey('CertPlatform')) {
+                Register-NexusConnector -Name 'CertPlatform' -Operation @{
+                    Connect = { param([hashtable]$Context) [pscustomobject]@{ User = "skip=$($Context.Api.SkipCertificateCheck)"; Role = 'admin'; Features = @() } }
+                } } }
+        Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { @{ Platform = 'CertPlatform'; Api = $config.Api } }
+
+        $connection = Connect-NexusFleet -Token $token -WarningVariable warnings -WarningAction SilentlyContinue
+
+        $connection.User | Should -Be 'skip=False'
+        $warnings | Should -BeNullOrEmpty
+        (& $module { Get-NexusSession }).SkipCertificateCheck | Should -BeFalse
+    }
+
     It 'accepts -Platform when it is the platform of the config' {
         (Connect-NexusFleet -Platform 'TestPlatform' -Token $token).Platform | Should -Be 'TestPlatform'
     }

@@ -31,6 +31,24 @@ Describe 'Invoke-NexusApi' {
         Mock -CommandName Start-Sleep -MockWith { }
     }
 
+    Context 'certificates (K40)' {
+        It 'checks the certificate by default' {
+            Mock -CommandName Invoke-RestMethod -MockWith { 'ok' }
+
+            $null = Invoke-NexusApi @https -Method GET -Path '/me'
+
+            Should -Invoke -CommandName Invoke-RestMethod -Times 1 -Exactly -ParameterFilter { -not $SkipCertificateCheck }
+        }
+
+        It 'skips the certificate check only with -SkipCertificateCheck (a self-signed Portainer)' {
+            Mock -CommandName Invoke-RestMethod -MockWith { 'ok' }
+
+            $null = Invoke-NexusApi @https -Method GET -Path '/me' -SkipCertificateCheck
+
+            Should -Invoke -CommandName Invoke-RestMethod -Times 1 -Exactly -ParameterFilter { $SkipCertificateCheck }
+        }
+    }
+
     Context 'successful requests' {
         It 'sends a GET with the bearer token, the time-out and the full URL, and returns the answer' {
             Mock -CommandName Invoke-RestMethod -MockWith { @([pscustomobject]@{ id = 'node-a' }) }

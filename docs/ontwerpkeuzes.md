@@ -1104,3 +1104,29 @@ die NexusFleet over `127.0.0.1:2241` bereikt en Portainer op `172.29.60.21:9001`
 
 **Gevolg.** In `docs/inventory.md` staat bij `agentUrl` wat het voor Portainer betekent. Een `agentUrl` zonder poort
 (`https://host`) geeft poort 443: wie een `agentUrl` invult, schrijft de poort er dus bij.
+
+### K40 — Een zelfondertekend certificaat alleen met een uitdrukkelijke schakelaar (#278, voorstel van Claude Code, door Tom te bevestigen)
+
+**Vraag.** Een nieuwe Portainer luistert op `https://...:9443` met een certificaat dat hij zelf maakt. `Invoke-NexusApi`
+controleert certificaten, dus NexusFleet weigerde zo'n Portainer. Mag NexusFleet die controle overslaan, en hoe?
+
+**Gekozen.**
+- Een configsleutel `Api.SkipCertificateCheck`, standaard `$false`. Alleen als iemand hem zelf op `$true` zet, geeft
+  `Invoke-NexusApi` `-SkipCertificateCheck` door aan `Invoke-RestMethod`.
+- De sessie onthoudt de keuze (`Get-NexusApiParameter` geeft ze door), zodat elke cmdlet en elke stap hetzelfde doet.
+- `Connect-NexusFleet` waarschuwt één keer per sessie, zoals bij `http://` (K5): zonder controle kan NexusFleet de
+  server niet onderscheiden van een andere die zich voordoet als hem, en die zou de API-sleutel krijgen.
+- Het lab bewijst het: de Portainer-test verbindt ook met Portainers eigen `https://127.0.0.1:29443/api`, eerst zonder
+  de sleutel (geweigerd), dan met (verbonden).
+
+**Verworpen.**
+- *Een vastgepind certificaat (de vingerafdruk in de config)*: veiliger, maar `Invoke-RestMethod` heeft geen
+  parameter om een certificaat zelf te controleren. Dan moet NexusFleet een eigen `HttpClient` met een callback bouwen,
+  naast `Invoke-RestMethod`: veel meer code die Tom moet kunnen uitleggen, voor één geval.
+- *Een eigen CA laten vertrouwen*: dat is een instelling van de computer (de certificaatopslag), niet van NexusFleet;
+  dat kan nu al zonder enige wijziging, en `docs/security.md` raadt het aan.
+- *Overslaan voor elk adres op het lokale netwerk*: dan beslist NexusFleet over de veiligheid in plaats van de
+  gebruiker.
+
+**Gevolg.** Een parameter `-SkipCertificateCheck` op `Connect-NexusFleet` is er bewust niet: een schakelaar in de
+config is een keuze die je één keer maakt en ziet staan, geen vlag die je uit gewoonte meegeeft.

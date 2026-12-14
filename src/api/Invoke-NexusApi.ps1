@@ -45,6 +45,10 @@ function Invoke-NexusApi {
     .PARAMETER AllowUnencryptedHttp
     Allow sending the token over http:// to a host other than this machine (config: Api.AllowUnencryptedHttp).
 
+    .PARAMETER SkipCertificateCheck
+    Do not check the server's certificate (config: Api.SkipCertificateCheck, off by default; K40). Only for a server
+    with a self-signed certificate, such as Portainer's own on port 9443, on a network you trust.
+
     .PARAMETER Form
     Optional data to send as a multipart form instead of JSON (Portainer creates an environment that way). Not
     together with -Body.
@@ -94,6 +98,8 @@ function Invoke-NexusApi {
 
         [switch]$AllowUnencryptedHttp,
 
+        [switch]$SkipCertificateCheck,
+
         [hashtable]$Form,
 
         [ValidatePattern('^([A-Za-z][A-Za-z0-9-]*)?$')]
@@ -141,6 +147,11 @@ function Invoke-NexusApi {
         if (-not $TokenHeader) {
             $request.AllowUnencryptedAuthentication = $true
         }
+    }
+
+    # Only when the config asks for it (K40); Connect-NexusFleet warns once per session.
+    if ($SkipCertificateCheck) {
+        $request.SkipCertificateCheck = $true
     }
 
     if ($PSBoundParameters.ContainsKey('Body')) {

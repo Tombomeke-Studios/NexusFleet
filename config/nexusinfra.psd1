@@ -16,6 +16,9 @@
         # The API token is only sent over plain http:// to this machine (localhost). Set to $true in your
         # local file only when the panel runs without TLS on a trusted network.
         AllowUnencryptedHttp = $false
+        # Do not check the server's certificate (K40). Only for a self-signed certificate (Portainer's own on 9443) on
+        # a network you trust: NexusFleet then cannot tell the server from an impostor. Connect-NexusFleet warns.
+        SkipCertificateCheck = $false
         # Name under which Connect-NexusInfra -Save stores the API token with SecretManagement.
         SecretName           = 'NexusFleet-ApiToken'
     }

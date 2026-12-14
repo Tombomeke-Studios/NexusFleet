@@ -80,6 +80,15 @@ another machine.
 The token needs `write` and `admin`. Create a separate token for NexusFleet in the panel, so it can be revoked without
 touching anything else.
 
+### A self-signed certificate (K40)
+
+Over `https://` NexusFleet checks the server's certificate, like every `Invoke-RestMethod` call. Portainer serves its
+own self-signed certificate on port 9443 at first, which fails that check. `Api.SkipCertificateCheck = $true` turns
+the check off for the platform's API, and `Connect-NexusFleet` then warns once for the whole session: without the
+check, NexusFleet cannot tell the server from another one that pretends to be it, and would hand that one the API key.
+Off by default, and never needed for NexusInfra behind a real certificate. Better: give the server a certificate this
+computer trusts (Portainer's `--sslcert`/`--sslkey`, or a proxy with a public certificate in front of it).
+
 ## SSH
 
 - **Keys only.** ssh runs with `BatchMode=yes`, so it never asks for a password and never waits for input. The one
