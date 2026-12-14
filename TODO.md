@@ -83,8 +83,8 @@ Tom, 2026-12-10: rollbacks, help pages and logging must be perfect. Found in an 
 ## Bug hunt before the demo (2026-12-14)
 
 Found by reading every file of `src/` and `runner/` against CLAUDE.md section 8 (findings in the PR descriptions).
-- [ ] Keep the running agent when the new agent image cannot be pulled (#279)
-- [ ] `Start-NexusFleetSetup -WhatIf` must not prepare hosts or save settings (#280)
+- [x] Keep the running agent when the new agent image cannot be pulled (#279)
+- [x] `Start-NexusFleetSetup -WhatIf` must not prepare hosts or save settings (#280)
 - [x] Name the right port and the real problem in three error messages (#281)
 
 ## Phase 4f — Usability after the first lab-VM demo

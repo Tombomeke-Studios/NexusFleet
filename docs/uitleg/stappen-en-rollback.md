@@ -104,6 +104,27 @@ ook de nieuwe weg, en had de node géén agent meer. Daarom:
 
    Faalt het opruimen, dan is de host toch in orde; dat wordt een waarschuwing in het log, niets meer.
 
+**Een rollback die niets mag doen (#279).** De runner draait ook de mislukte stap zelf terug als zijn `Apply` begonnen
+was. Bij `AgentContainer` kon dat een werkende node offline halen: het image werd binnen het grote script gedownload,
+vóór de oude agent opzij stond. Lukte `docker pull` niet (een tikfout in `Agent.Image` bij `Update-NexusNode`, een
+registry die plat lag), dan deed de `Rollback` `docker rm -f` op de agent die nog gewoon draaide, en wiste zijn
+env-bestand. Nu:
+
+1. `Apply` doet de `docker pull` eerst, als een apart commando. Faalt dat, dan is er op de host nog niets veranderd.
+2. Pas daarna zet `Apply` een vlag, en het grote script zet de oude agent als éérste opzij (vóór het nieuwe
+   env-bestand geschreven wordt):
+
+   ```powershell
+   $Context.State.AgentChanged = $true
+   ```
+3. `Rollback` begint met die vlag. Zonder vlag heeft deze run de agent niet aangeraakt, dus is er niets terug te zetten:
+
+   ```powershell
+   if (-not $Context.State.AgentChanged) {
+       return
+   }
+   ```
+
 `RegisterNode` onthoudt in zijn `Test` het record zoals het was (`State.PreviousRecord`); zijn `Rollback` stuurt die
 oude naam, locatie en agentUrl terug met `POST /nodes`. Een outbound-agent waarvan de link werkt, houdt zijn eigen
 link-token (op de host gelezen), want een nieuw token zou de link van de oude agent verbreken.
@@ -208,3 +229,5 @@ Register-NexusStep -Name 'Firewall' -Order 20 -Test { $true } -Apply { }    # Or
 7. Waarom maakt NexusFleet geen nieuw link-token voor een outbound-agent waarvan de link werkt?
 8. De stap Docker werd uitgevoerd op een host waar Docker CE stond met een gestopte daemon. Wat doet `Apply` daar,
    en wat doet de `Rollback` als een latere stap faalt?
+9. `Update-NexusNode` draait met een `Agent.Image` waarvan de tag niet bestaat. Wat gebeurt er met de agent die op de
+   node draait, en welke regel in `AgentContainer.ps1` zorgt daarvoor?
