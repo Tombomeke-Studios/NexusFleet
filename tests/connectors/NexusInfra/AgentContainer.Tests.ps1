@@ -110,6 +110,23 @@ Describe 'Step AgentContainer' {
             $context.State.AgentStarted | Should -BeTrue
         }
 
+        It 'pulls the image on its own first, without secrets, so a failed pull changes nothing (#279)' {
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -Times 1 -Exactly -ParameterFilter {
+                $Command -match "^sudo -n docker pull -q 'ghcr.io/tombomeke-studios/nexusinfra/node-agent:community'" -and
+                $Command -notmatch 'docker run|docker stop|tee' -and -not $Secret
+            }
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -Times 0 -Exactly -ParameterFilter {
+                $Command -match 'docker run' -and $Command -match 'docker pull'
+            }
+        }
+
+        It 'keeps the running agent as -previous before it writes the new env file (#279)' {
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -Times 1 -Exactly -ParameterFilter {
+                $Command -match 'docker run' -and
+                $Command.IndexOf("docker rename 'nexusinfra-node-agent' 'nexusinfra-node-agent-previous'") -lt $Command.IndexOf("tee '/etc/nexusinfra/agent.env'")
+            }
+        }
+
         It 'sends the two secrets on stdin, in order, and never in the command' {
             Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -Times 1 -Exactly -ParameterFilter {
                 $Secret.Count -eq 2 -and
@@ -295,6 +312,25 @@ Describe 'Step AgentContainer' {
     }
 
     Context 'Rollback' {
+        BeforeEach {
+            # Apply got as far as the host: the agent that ran is kept, the new one may have started.
+            $context.State.AgentChanged = $true
+        }
+
+        It 'changes nothing when Apply stopped before it touched the agent, e.g. the image could not be pulled (#279)' {
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith {
+                if ($Command -match 'docker pull') { Get-TestCommandResult -ExitCode 1 -StdErr 'Error response from daemon: manifest unknown' }
+                else { Get-TestCommandResult }
+            }
+            $context.State.Remove('AgentChanged')
+
+            { & $step.Apply $context } | Should -Throw '*pull the agent image*manifest unknown*'
+            & $step.Rollback $context
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -Times 1 -Exactly
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -Times 0 -Exactly -ParameterFilter { $Command -match 'docker rm|rm -f' }
+        }
+
         It 'removes the container and the env file, never the backups volume' {
             Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-TestCommandResult }
 
