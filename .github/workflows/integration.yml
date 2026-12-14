@@ -209,6 +209,12 @@ jobs:
       - name: Run the Portainer integration tests
         run: ./tools/Invoke-NexusTests.ps1 -Suite Portainer -CI | Out-Null
 
+      # The artifact keeps every log; this puts the ends of Portainer's and the agents' logs in the job log itself,
+      # where a failure is read first.
+      - name: Show the Portainer and agent logs
+        if: failure()
+        run: ./lab/portainer-lab/Start-PortainerLab.ps1 -ShowLogs
+
       - uses: ./.github/actions/collect-lab-logs
         if: always()
         with:
@@ -242,6 +248,10 @@ jobs:
               Write-Output "::error::Klaar als does not hold for Portainer: $($criterion.Criterion). $($criterion.Detail)"
           }
           if ($notHolding) { exit 1 }
+
+      - name: Show the Portainer and agent logs
+        if: failure()
+        run: ./lab/portainer-lab/Start-PortainerLab.ps1 -ShowLogs
 
       - uses: ./.github/actions/collect-lab-logs
         if: always()

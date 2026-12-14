@@ -20,6 +20,10 @@ printed or put on a command line.
 .PARAMETER Remove
 Stops the lab and deletes its containers and volumes (the .keys folder stays; delete it by hand for new secrets).
 
+.PARAMETER ShowLogs
+Prints the last lines of Portainer's log and of the Portainer agent on each host, and changes nothing (CI does this
+after a failure).
+
 .EXAMPLE
 ./lab/portainer-lab/Start-PortainerLab.ps1
 
@@ -32,7 +36,9 @@ Starts the lab; then ./tools/Invoke-NexusTests.ps1 -Suite Portainer runs the Por
     Justification = 'Lab-only secrets, created by this script in the git-ignored .keys folder.')]
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    [switch]$Remove
+    [switch]$Remove,
+
+    [switch]$ShowLogs
 )
 # The agent image of the same Portainer release as the server (docker-compose.yml), pinned by digest.
 $agentImage = 'portainer/agent:2.45.5@sha256:e6415d010372784d42693789b3d5f4931aa7d5edf9fa2fd3490755fedb0325da'
@@ -41,6 +47,17 @@ $baseUrl = 'http://127.0.0.1:29000/api'
 $keyFolder = Join-Path -Path $PSScriptRoot -ChildPath '.keys'
 $envFile = Join-Path -Path $keyFolder -ChildPath '.env'
 $compose = @('compose', '--project-directory', $PSScriptRoot, '--env-file', $envFile)
+
+if ($ShowLogs) {
+    docker @compose logs --tail 80 portainer
+    $keyPath = Join-Path -Path $keyFolder -ChildPath 'id_ed25519'
+    foreach ($port in 2241, 2242) {
+        Write-Output "== the Portainer agent on 127.0.0.1:$port"
+        ssh -i $keyPath -o "UserKnownHostsFile=$(Join-Path -Path $keyFolder -ChildPath 'known_hosts')" -o BatchMode=yes `
+            -o StrictHostKeyChecking=accept-new -p $port fleet@127.0.0.1 'sudo -n docker ps -a; sudo -n docker logs --tail 80 portainer_agent' 2>&1
+    }
+    return
+}
 
 if ($Remove) {
     if ($PSCmdlet.ShouldProcess('nexusfleet-portainer-lab', 'Remove the lab containers and volumes')) {
