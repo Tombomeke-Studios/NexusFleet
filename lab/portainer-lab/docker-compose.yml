@@ -1,0 +1,55 @@
+# The Portainer lab: a Portainer CE server and two fresh "hosts" for Install-NexusNode with Platform = 'Portainer'
+# (#270, docs/connectors.md#portainer). Started and filled by Start-PortainerLab.ps1, which also writes .keys/.env
+# (secrets), the API key, the lab config override and the lab inventory.
+#
+# Fixed addresses on one network of its own (next to the node lab's 172.29.50.0/24, so both labs can run together):
+#   172.29.60.10 portainer   the server; calls the agents at tcp://172.29.60.2x:9001 (the hosts' agentUrl, K38)
+#   172.29.60.21 host1       ssh on 127.0.0.1:2241
+#   172.29.60.22 host2       ssh on 127.0.0.1:2242
+# Only Portainer's HTTP port (127.0.0.1:29000, --http-enabled), its own HTTPS port with the self-signed certificate
+# it makes at its first start (127.0.0.1:29443, for the test of Api.SkipCertificateCheck, K40) and the two ssh ports
+# are published, and only on this machine.
+#
+# The hosts are the node lab's host image (../node-lab/node: an OpenSSH server and a sudo user "fleet", no Docker):
+# Install-NexusNode installs Docker in them and starts the Portainer agent there.
+name: nexusfleet-portainer-lab
+
+services:
+  portainer:
+    # Portainer CE 2.45.5, the LTS release of 2026 (the tag lts pointed here on 2026-12-14), pinned by digest.
+    image: portainer/portainer-ce:2.45.5@sha256:5511b5ce4f5d40edc4cacb639e1e901cb13483caebbe921fd8b2818bfe556d6a
+    command: ['--http-enabled']
+    environment:
+      # The secret the server shares with every agent (K28); the agents get it from Install-NexusNode -AgentSecret.
+      AGENT_SECRET: ${AGENT_SECRET}
+    volumes: ['portainer-data:/data']
+    ports: ['127.0.0.1:29000:9000', '127.0.0.1:29443:9443']
+    networks: { lab: { ipv4_address: 172.29.60.10 } }
+
+  host1: &host
+    build: { context: ../node-lab/node, args: { PUBKEY: '${LAB_PUBKEY}' } }
+    image: nexusfleet-portainer-lab-host:latest
+    hostname: host1
+    # Privileged so the Docker daemon that Install-NexusNode installs can run in here; its data in a volume
+    # (overlay on overlay does not work).
+    privileged: true
+    volumes: ['host1-docker:/var/lib/docker']
+    ports: ['127.0.0.1:2241:22']
+    networks: { lab: { ipv4_address: 172.29.60.21 } }
+
+  host2:
+    <<: *host
+    hostname: host2
+    volumes: ['host2-docker:/var/lib/docker']
+    ports: ['127.0.0.1:2242:22']
+    networks: { lab: { ipv4_address: 172.29.60.22 } }
+
+volumes:
+  portainer-data:
+  host1-docker:
+  host2-docker:
+
+networks:
+  lab:
+    ipam:
+      config: [{ subnet: 172.29.60.0/24 }]
