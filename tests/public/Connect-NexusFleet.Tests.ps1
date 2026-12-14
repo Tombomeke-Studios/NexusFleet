@@ -56,10 +56,13 @@ Describe 'Connect-NexusFleet' {
     }
 
     It 'skips the certificate check only with Api.SkipCertificateCheck, warns once, and keeps it in the session (K40)' {
-        & $module { if (-not $script:NexusConnectorRegistry.ContainsKey('CertPlatform')) {
+        & $module {
+            if (-not $script:NexusConnectorRegistry.ContainsKey('CertPlatform')) {
                 Register-NexusConnector -Name 'CertPlatform' -Operation @{
                     Connect = { param([hashtable]$Context) [pscustomobject]@{ User = "skip=$($Context.Api.SkipCertificateCheck)"; Role = 'admin'; Features = @() } }
-                } } }
+                }
+            }
+        }
         $selfSigned = @{ Platform = 'CertPlatform'; Api = $config.Api.Clone() }
         $selfSigned.Api.SkipCertificateCheck = $true
         Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { $selfSigned }
@@ -72,10 +75,13 @@ Describe 'Connect-NexusFleet' {
     }
 
     It 'checks certificates without the config switch, and says nothing about it (K40)' {
-        & $module { if (-not $script:NexusConnectorRegistry.ContainsKey('CertPlatform')) {
+        & $module {
+            if (-not $script:NexusConnectorRegistry.ContainsKey('CertPlatform')) {
                 Register-NexusConnector -Name 'CertPlatform' -Operation @{
                     Connect = { param([hashtable]$Context) [pscustomobject]@{ User = "skip=$($Context.Api.SkipCertificateCheck)"; Role = 'admin'; Features = @() } }
-                } } }
+                }
+            }
+        }
         Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { @{ Platform = 'CertPlatform'; Api = $config.Api } }
 
         $connection = Connect-NexusFleet -Token $token -WarningVariable warnings -WarningAction SilentlyContinue
