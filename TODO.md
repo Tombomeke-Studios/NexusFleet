@@ -201,8 +201,14 @@ Design: K33–K35 in `docs/ontwerpkeuzes.md` (proposals of Claude Code, for Tom 
 - [x] `Get-NexusBackup` and `Backup-NexusFleet`: list and start server backups across the fleet, through NexusInfra's own backups (K30, K32) (#256)
 - [x] `Test-NexusBackupRetention` and `Set-NexusBackupRetention`: check every server's retention policy against `Backup.KeepLast`/`KeepDays`, and set it so NexusInfra removes the rest (K31) (#257)
 - [ ] **[Tom]** Confirm K30–K32 (proposals of Claude Code in `docs/ontwerpkeuzes.md`) (#265)
-- [ ] **[Tom]** Lab VMs: `Backup-NexusFleet` on a real running server, then `Get-NexusBackup`, `Test-`/`Set-NexusBackupRetention -KeepLast 1` (the node lab runs no servers, so CI only checks the routes) (#266)
+- [ ] **[Tom]** Lab VMs: `Backup-NexusFleet` on a real running server, then `Get-NexusBackup`, `Test-`/`Set-NexusBackupRetention -KeepLast 1` (CI now does this on the node lab, #274; the steps and what to see: `lab/demo/README.md`, "5. Backups (extra)") (#266)
 - [ ] **[Tom]** Decide whether NexusInfra should get a fleet-wide backup list (`GET /backups?nodeId=`) and show a server's plan ceiling (`maxBackupsPerServer`): today NexusFleet needs one or two requests per server and cannot see the ceiling (#267)
+
+### `feature/backup-demo`
+Design: K36–K37 in `docs/ontwerpkeuzes.md` (proposals of Claude Code, for Tom to confirm).
+- [x] Node lab: a real running server through NexusInfra's API (`lab/node-lab/New-NexusLabServer.ps1`), and an integration test of the four backup cmdlets on it, against NexusInfra 0.4.0, 0.4.1 and dev (K36) (#274)
+- [x] Demo: the backup extra as a section of `summary.md`, with times and five checks, in CI and for the lab VMs (`lab/demo/Invoke-NexusBackupDemo.ps1`, K37) (#275)
+- [ ] **[Tom]** Confirm K36–K37 (#283)
 
 ### `feature/publish`
 - [ ] Publish to the PowerShell Gallery from CI on a tag
