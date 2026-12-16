@@ -84,6 +84,23 @@ Pas bij "yes" gaat het verder.
 `Get-NexusFleetStatus`. Voor de gelukte hosts biedt de wizard aan ze te bewaren met `Save-NexusUserInventory`, na
 `ShouldProcess`. De status komt als objecten terug, zodat PowerShell er een tabel van maakt.
 
+**`-WhatIf` verandert niets (#280).** De wizard heeft `SupportsShouldProcess`, en zijn help belooft dat met `-WhatIf`
+niets onthouden of bewaard wordt. Twee dingen deed hij toch: een verse machine klaarzetten (sleutel en sudoers-bestand
+op de machine) en de plaats van de `.env` in `config.psd1` schrijven. Elk van die twee vraagt nu eerst
+`ShouldProcess`; onder `-WhatIf` is het antwoord `$false`:
+
+```powershell
+if (-not $PSCmdlet.ShouldProcess($hostInfo.Name, "Prepare for NexusFleet: ...")) {
+    Write-NexusSetupMessage -Message "  $($hostInfo.Name) is not prepared (-WhatIf), so it cannot pass the checks and is left out."
+    break
+}
+```
+
+`break` verlaat de lus van die ene machine; de wizard vraagt dan of je nog een machine wilt toevoegen. De cmdlets die
+de wizard zelf aanroept (`Connect-NexusInfra`, `Set-NexusAgentSecret`, `Install-NexusNode`) erven `-WhatIf` vanzelf
+(`$WhatIfPreference`); een interne functie zoals `Invoke-NexusHostBootstrap` of `Save-NexusUserConfig` heeft geen
+`-WhatIf`, dus daar moet de wizard het zelf vragen.
+
 ## 4. Waarom zo
 
 - **Alleen bestaande cmdlets.** Een eigen installatiepad zou uit elkaar groeien met `Install-NexusNode`. Wat de wizard
@@ -151,3 +168,4 @@ Invoke-Pester -Path ./tests/public/Start-NexusFleetSetup.Tests.ps1, ./tests/util
 3. Wat gebeurt er met de geheimen als er geen kluis is, en waarom maakt de wizard er geen aan?
 4. Waarom wordt de config in stap 3 opnieuw gelezen?
 5. Hoe zorgt de wizard ervoor dat er niets geïnstalleerd wordt vóór je het plan zag?
+6. Waarom erft `Install-NexusNode` de `-WhatIf` van de wizard vanzelf, maar `Invoke-NexusHostBootstrap` niet?
