@@ -18,7 +18,7 @@ BeforeDiscovery {
         'Connect-NexusFleet', 'Connect-NexusInfra', 'Import-NexusInventory', 'Test-NexusHost', 'Install-NexusNode',
         'Get-NexusFleetStatus', 'Export-NexusFleetStatus', 'Remove-NexusNode', 'Get-NexusServer', 'Invoke-NexusFleetAction',
         'Sync-NexusFleet', 'Set-NexusAgentSecret', 'Add-NexusNode', 'Update-NexusNode', 'Get-NexusBackup',
-        'Backup-NexusFleet', 'Test-NexusBackupRetention', 'Set-NexusBackupRetention'
+        'Backup-NexusFleet', 'Test-NexusBackupRetention', 'Set-NexusBackupRetention', 'Export-NexusFleetCertificate'
     )
 }
 
@@ -38,24 +38,25 @@ BeforeAll {
 
     # Each exported cmdlet with every parameter it would otherwise ask for.
     $calls = [ordered]@{
-        'Connect-NexusFleet'        = { Connect-NexusFleet -Platform 'NexusInfra' -BaseUrl 'https://panel.example.com' -Token $secret -Confirm:$false }
-        'Connect-NexusInfra'        = { Connect-NexusInfra -BaseUrl 'https://panel.example.com' -Token $secret -Confirm:$false }
-        'Import-NexusInventory'     = { Import-NexusInventory -Path $inventory }
-        'Test-NexusHost'            = { $hostInfo | Test-NexusHost -ThrottleLimit 1 }
-        'Install-NexusNode'         = { $hostInfo | Install-NexusNode -RabbitMqUrl $brokerUrl -InternalApiToken $secret -ThrottleLimit 1 -Confirm:$false }
-        'Get-NexusFleetStatus'      = { $hostInfo | Get-NexusFleetStatus -ThrottleLimit 1 }
-        'Export-NexusFleetStatus'   = { $status | Export-NexusFleetStatus -Path (Join-Path -Path $TestDrive -ChildPath 'status.json') -Format Json -Confirm:$false }
-        'Remove-NexusNode'          = { $hostInfo | Remove-NexusNode -ThrottleLimit 1 -Confirm:$false }
-        'Get-NexusServer'           = { Get-NexusServer -Node 'node-web01' -Status 'running' -Name 'web' }
-        'Invoke-NexusFleetAction'   = { Invoke-NexusFleetAction -Action 'restart' -Id 'server-1' -Confirm:$false }
-        'Sync-NexusFleet'           = { $hostInfo | Sync-NexusFleet -RabbitMqUrl $brokerUrl -InternalApiToken $secret -ThrottleLimit 1 -Confirm:$false }
-        'Set-NexusAgentSecret'      = { Set-NexusAgentSecret -BrokerUser 'nexusinfra' -BrokerPassword $secret -InternalApiToken $secret -Confirm:$false }
-        'Add-NexusNode'             = { Add-NexusNode -Address '10.0.0.5' -User 'fleet' -Password $secret -SudoPassword $secret -RabbitMqUrl $brokerUrl -InternalApiToken $secret -ThrottleLimit 1 -Confirm:$false }
-        'Update-NexusNode'          = { $hostInfo | Update-NexusNode -Servers 'Keep' -RabbitMqUrl $brokerUrl -InternalApiToken $secret -Confirm:$false }
-        'Get-NexusBackup'           = { Get-NexusBackup -Node 'node-web01' -Name 'web' }
-        'Backup-NexusFleet'         = { Backup-NexusFleet -Node 'node-web01' -Name 'web' -Confirm:$false }
-        'Test-NexusBackupRetention' = { Test-NexusBackupRetention -Node 'node-web01' -KeepLast 7 -KeepDays 30 }
-        'Set-NexusBackupRetention'  = { Set-NexusBackupRetention -Node 'node-web01' -KeepLast 7 -KeepDays 30 -Confirm:$false }
+        'Connect-NexusFleet'           = { Connect-NexusFleet -Platform 'NexusInfra' -BaseUrl 'https://panel.example.com' -Token $secret -Confirm:$false }
+        'Connect-NexusInfra'           = { Connect-NexusInfra -BaseUrl 'https://panel.example.com' -Token $secret -Confirm:$false }
+        'Import-NexusInventory'        = { Import-NexusInventory -Path $inventory }
+        'Test-NexusHost'               = { $hostInfo | Test-NexusHost -ThrottleLimit 1 }
+        'Install-NexusNode'            = { $hostInfo | Install-NexusNode -RabbitMqUrl $brokerUrl -InternalApiToken $secret -ThrottleLimit 1 -Confirm:$false }
+        'Get-NexusFleetStatus'         = { $hostInfo | Get-NexusFleetStatus -ThrottleLimit 1 }
+        'Export-NexusFleetStatus'      = { $status | Export-NexusFleetStatus -Path (Join-Path -Path $TestDrive -ChildPath 'status.json') -Format Json -Confirm:$false }
+        'Remove-NexusNode'             = { $hostInfo | Remove-NexusNode -ThrottleLimit 1 -Confirm:$false }
+        'Get-NexusServer'              = { Get-NexusServer -Node 'node-web01' -Status 'running' -Name 'web' }
+        'Invoke-NexusFleetAction'      = { Invoke-NexusFleetAction -Action 'restart' -Id 'server-1' -Confirm:$false }
+        'Sync-NexusFleet'              = { $hostInfo | Sync-NexusFleet -RabbitMqUrl $brokerUrl -InternalApiToken $secret -ThrottleLimit 1 -Confirm:$false }
+        'Set-NexusAgentSecret'         = { Set-NexusAgentSecret -BrokerUser 'nexusinfra' -BrokerPassword $secret -InternalApiToken $secret -Confirm:$false }
+        'Add-NexusNode'                = { Add-NexusNode -Address '10.0.0.5' -User 'fleet' -Password $secret -SudoPassword $secret -RabbitMqUrl $brokerUrl -InternalApiToken $secret -ThrottleLimit 1 -Confirm:$false }
+        'Update-NexusNode'             = { $hostInfo | Update-NexusNode -Servers 'Keep' -RabbitMqUrl $brokerUrl -InternalApiToken $secret -Confirm:$false }
+        'Get-NexusBackup'              = { Get-NexusBackup -Node 'node-web01' -Name 'web' }
+        'Backup-NexusFleet'            = { Backup-NexusFleet -Node 'node-web01' -Name 'web' -Confirm:$false }
+        'Test-NexusBackupRetention'    = { Test-NexusBackupRetention -Node 'node-web01' -KeepLast 7 -KeepDays 30 }
+        'Set-NexusBackupRetention'     = { Set-NexusBackupRetention -Node 'node-web01' -KeepLast 7 -KeepDays 30 -Confirm:$false }
+        'Export-NexusFleetCertificate' = { Export-NexusFleetCertificate -Path (Join-Path -Path $TestDrive -ChildPath 'nexusfleet-ca.pem') -Confirm:$false }
     }
 }
 
