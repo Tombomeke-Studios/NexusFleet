@@ -135,14 +135,115 @@ For every `reach: direct` host the next `Install-NexusNode` (or `Sync-NexusFleet
 address; behind NAT its public (or gateway) address. NexusFleet does not guess it. Because Caddy runs on the host
 network and not behind a Docker-published port, `ufw` on the host applies to port 9101 as well.
 
-What it does not do (yet):
-- **No TLS** between the orchestrator and the proxy: the `INTERNAL_API_TOKEN` still crosses the network readable, only
-  to and from the allowlisted address. The orchestrator accepts an `https://` agent URL but checks the certificate
-  against Node's public CAs, so a certificate NexusFleet makes would need the orchestrator to trust NexusFleet's CA
-  (K34). For a node outside your own network, use `reach: outbound`: its agent link is `wss://`.
+What it does not do on its own:
+- **TLS** between the orchestrator and the proxy is a second switch, `Agent.Proxy.Tls`: see
+  [TLS to the agent proxy](#tls-to-the-agent-proxy). Without it the `INTERNAL_API_TOKEN` crosses the network readable,
+  only to and from the allowlisted address. For a node outside your own network, `reach: outbound` is the other way:
+  its agent link is `wss://`.
 - **Docker before version 28** could let a machine on the same network segment reach a port published on `127.0.0.1`
   (by sending packets for `127.0.0.1` to the host's MAC address). Check `docker version` on your hosts.
 - A host with an explicit `agentUrl` in the inventory keeps it: put the proxy's port in it.
+
+### TLS to the agent proxy
+
+K34 and K43 in [ontwerpkeuzes.md](ontwerpkeuzes.md) (Dutch). With `Agent.Proxy.Tls.Enabled` the agent proxy speaks
+**https only**, so the `INTERNAL_API_TOKEN` in every request of the orchestrator is encrypted on the network. It needs
+the proxy (`Agent.Proxy.Enabled`) and is off by default.
+
+**How it works.**
+- NexusFleet has **one CA** of its own, made the first time it is needed in `<user folder>/tls`
+  ([configuration.md](configuration.md#your-user-folder)): an ECDSA P-256 key, valid for 10 years, that may only
+  sign certificates. It is made with .NET, the same on Windows, Linux and macOS (no openssl).
+- **Its private key never leaves that folder.** Windows: `nexusfleet-ca.key.clixml`, encrypted with DPAPI (only your
+  Windows account on this computer can read it). Linux and macOS: `nexusfleet-ca.key`, mode `600` in a folder with mode
+  `700`, like an SSH key; NexusFleet refuses to use it when other users may read it (`NexusFleet.CaKeyUnprotected`).
+  **Back up that folder**: a new CA means giving the orchestrator a new file and a new certificate to every node.
+- Every node gets **its own certificate and key** (ECDSA P-256, `Agent.Proxy.Tls.ValidDays`, 365 by default), for the
+  address of its agentUrl as subject alternative name (an IP address or a DNS name), only for a server. Both go to the
+  host over the stdin of ssh, never on a command line or in a log, into `Agent.Proxy.Tls.CertificateFile` and `KeyFile`
+  (mode `600`, owned by root), and Caddy serves them with `tls <cert> <key>`.
+- A host's default agentUrl becomes `https://<address>:<Agent.Proxy.Port>`. An inventory entry with an `http://`
+  agentUrl is refused (`NexusFleet.AgentUrlNotHttps`): remove it or write `https://`.
+- The step AgentProxy reads the certificate on the host back and checks it as the orchestrator does: signed by this
+  CA, for that address, and valid for at least `Agent.Proxy.Tls.RenewDays` (30) more days. Otherwise it makes a new one.
+  So a second run changes nothing, and **`Sync-NexusFleet` renews certificates**: it reports one that is about to expire
+  as drift and repairs it. Running `Sync-NexusFleet` once a month (a scheduled task) is enough.
+- Turning TLS off again gives the proxy plain `http` back and removes the certificate and key from the host.
+
+**The orchestrator must trust the CA first.** NexusInfra's orchestrator calls the agents with Node's `fetch` (checked
+in NexusInfra's `services/orchestrator/src/api.ts`: `agentFetch` uses the global `fetch` with Node's default trust; no
+own dispatcher, no `rejectUnauthorized`). Node trusts an extra CA only through the environment variable
+`NODE_EXTRA_CA_CERTS`, read when the process starts. NexusInfra's bundles do not set it, but Docker Compose reads a
+`docker-compose.override.yml` next to `docker-compose.yml` by itself, so you add it there. This works with every
+released NexusInfra and changes nothing of NexusInfra itself. Do this **before** the first installation with TLS, or the
+step AgentReachable fails ("NexusInfra cannot reach the agent") and the installation is rolled back.
+
+1. On the computer that runs NexusFleet, write the CA's certificate (the public part only; the CA is made the first
+   time):
+
+   ```powershell
+   Export-NexusFleetCertificate -Path ./nexusfleet-ca.pem
+   ```
+
+2. Copy it to the NexusInfra server, into the folder of the bundle: the one with `docker-compose.yml` and `.env`
+   (`community/` or `hosted/` where you unpacked NexusInfra):
+
+   ```bash
+   scp ./nexusfleet-ca.pem admin@panel.example.com:~/nexusinfra/community/
+   ```
+
+3. In that folder, create `docker-compose.override.yml`. The service is called `orchestrator` in both bundles:
+
+   ```yaml
+   # NexusFleet: the orchestrator trusts the NexusFleet CA, for TLS to the agent proxies (docs/security.md).
+   services:
+     orchestrator:
+       environment:
+         - NODE_EXTRA_CA_CERTS=/etc/nexusfleet/nexusfleet-ca.pem
+       volumes:
+         - ./nexusfleet-ca.pem:/etc/nexusfleet/nexusfleet-ca.pem:ro
+   ```
+
+   Compose adds this to the service: the bundle's own environment and volumes stay.
+
+4. **If `.env` has a line `COMPOSE_FILE=...`** (NexusInfra's installer writes one on a machine with an NVIDIA GPU),
+   Compose reads only the files named there. Add the override at the end of that line:
+   `COMPOSE_FILE=docker-compose.yml:docker-compose.gpu.yml:docker-compose.override.yml`.
+
+5. Recreate the orchestrator, so Node starts with the variable, and check it:
+
+   ```bash
+   docker compose up -d orchestrator
+   docker compose exec orchestrator printenv NODE_EXTRA_CA_CERTS
+   docker compose logs orchestrator | grep -i 'extra certs'   # nothing: Node read the file
+   ```
+
+   Node only warns ("Ignoring extra certs from ...") when it cannot read the file; it then trusts only the public CAs.
+
+6. Turn TLS on in your NexusFleet config and install (or `Sync-NexusFleet`) as usual:
+
+   ```powershell
+   @{ Agent = @{ Proxy = @{ Enabled = $true; AllowFrom = @('192.168.1.10'); Tls = @{ Enabled = $true } } } }
+   ```
+
+   Every node is then reached on `https://<address>:9101`, and AgentReachable proves that NexusInfra trusts its
+   certificate.
+
+The node lab does exactly this (`lab/node-lab/docker-compose.yml`), and CI's integration test
+(`tests/public/Install-NexusNode.Tls.Integration.Tests.ps1`) checks it against NexusInfra 0.4.0, 0.4.1 and `dev`.
+
+**Newer NexusInfra versions** take the CA through a setting of their own, so steps 3 and 4 become one line in `.env`.
+
+> TODO (NexusInfra `feature/fleet-agent-security`, not released yet): the name of that setting, and the first version
+> that has it.
+
+Until you run such a version, the override file is the way. A `fleet-support:` change in NexusInfra is how that setting
+comes about ([nexusinfra-wijzigingen.md](nexusinfra-wijzigingen.md)); NexusFleet itself needs nothing of it.
+
+**What it does not do.** The orchestrator does not check whether a node certificate was revoked (a NexusFleet CA
+publishes no revocation list): a node you remove keeps a valid certificate until it expires, which is why it is valid
+for a year and not longer. Anyone who has the CA's key can make a certificate for any node: guard the `tls` folder like
+your SSH keys.
 
 ### The broker
 
