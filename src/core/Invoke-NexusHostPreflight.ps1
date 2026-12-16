@@ -129,6 +129,11 @@ if command -v docker >/dev/null 2>&1; then echo "docker=$(docker --version 2>/de
             }
             $script += "`n"
             $answer = Invoke-NexusHostCommand @ssh -Command $script
+            # The first call got in, this one did not (the connection dropped, the host refused a second login): then
+            # nothing was read, and every fact would look empty ("OS '' is not supported"). Say what really happened.
+            if ($answer.TransportFailed) {
+                throw "ssh to $($HostInfo.Address):$($HostInfo.Port) failed while reading the host's facts: $($answer.StdErr)"
+            }
 
             $facts = ConvertFrom-NexusFactLine -Text $answer.StdOut
 
