@@ -22,6 +22,16 @@ Describe 'ConvertTo-NexusHostList' {
         $list.Hosts[1].AgentUrl | Should -BeNullOrEmpty
     }
 
+    It 'gives an https agentUrl with -AgentScheme https (the agent proxy with TLS, K34), and keeps an explicit one' {
+        $list = ConvertTo-NexusHostList -AgentPort 9101 -AgentScheme 'https' -Defaults @{ user = 'fleet'; location = 'home' } -Entry @(
+            @{ name = 'node-a'; address = '10.0.0.5' }
+            @{ name = 'node-b'; address = '10.0.0.6'; agentUrl = 'https://node-b.example.com:9101' }
+        )
+
+        $list.Hosts[0].AgentUrl | Should -Be 'https://10.0.0.5:9101'
+        $list.Hosts[1].AgentUrl | Should -Be 'https://node-b.example.com:9101'
+    }
+
     It 'collects every problem with the host it belongs to, duplicates included' {
         $list = ConvertTo-NexusHostList -AgentPort 9100 -Entry @(
             @{ name = 'Node_A'; address = '10.0.0.5'; user = 'fleet'; location = 'home' }

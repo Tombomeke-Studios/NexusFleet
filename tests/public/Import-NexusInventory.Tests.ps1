@@ -72,6 +72,14 @@ Describe 'Import-NexusInventory' {
             (Import-NexusInventory -Path $path).AgentUrl | Should -Be 'http://10.0.0.5:9101'
         }
 
+        It 'builds an https agent URL when the proxy does TLS (K34)' {
+            $tlsConfig = @{ Agent = @{ Port = 9100; Proxy = @{ Enabled = $true; Port = 9101; Tls = @{ Enabled = $true } } } }
+            Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { $tlsConfig }
+            $path = Write-TestInventory @{ hosts = @(@{ name = 'node-a'; address = '10.0.0.5'; user = 'fleet'; location = 'home' }) }
+
+            (Import-NexusInventory -Path $path).AgentUrl | Should -Be 'https://10.0.0.5:9101'
+        }
+
         It 'reaches a host directly unless it says otherwise, and an outbound host has no agent URL' {
             $path = Write-TestInventory @{
                 defaults = @{ user = 'fleet'; location = 'home' }
