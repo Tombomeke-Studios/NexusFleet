@@ -29,7 +29,7 @@ One responsibility per folder in `src/`. All functions below are internal (not e
 | `transports` | `Invoke-NexusHostCommand`, `Invoke-NexusSshClient`, `Get-NexusSshProxyCommand`, `Get-NexusSshPath` | Running a command on a host (native ssh), straight or through a jump host |
 | `api` | `Invoke-NexusApi` | The only caller of a platform's REST API (NexusInfra; Portainer through `Invoke-NexusPortainerApi`) |
 | `connectors` | `NexusInfra/`, `Portainer/` (`Invoke-NexusPortainerApi`) | One folder per platform: its operations and its steps ([connectors.md](connectors.md)) |
-| `steps` | `Docker` (10), `RegisterNode` (20), `AgentContainer` (30), `AgentProxy` (35, NexusInfra connector), `VerifyHealthy` (40), `AgentReachable` (50) | One file per installation step, each calling `Register-NexusStep` |
+| `steps` | `Docker` (10), `RegisterNode` (20), `BrokerUser` (26, NexusInfra connector, only with `Broker.PerNodeUser`), `AgentContainer` (30), `AgentProxy` (35, NexusInfra connector), `VerifyHealthy` (40), `AgentReachable` (50) | One file per installation step, each calling `Register-NexusStep` |
 | `public` | `Connect-NexusInfra`, `Import-NexusInventory`, `Test-NexusHost`, `Install-NexusNode`, `Get-NexusFleetStatus`, `Export-NexusFleetStatus`, `Get-NexusServer`, `Invoke-NexusFleetAction`, `Remove-NexusNode`, `Sync-NexusFleet`, `Update-NexusNode` | The exported cmdlets |
 
 ## Contracts
@@ -38,7 +38,9 @@ One responsibility per folder in `src/`. All functions below are internal (not e
 
 A step is registered with `Register-NexusStep -Name -Order -Description -Test -Apply -Rollback -Complete`; each file
 in `src/steps/` registers one step when the module loads (the loader loads `core` before `steps`). Names and
-`Order` values are unique. All four script blocks receive one argument, the step context:
+`Order` values are unique. With `-Switch 'Section.Key'` a step runs only when that config value is `$true`:
+`Get-NexusStep -Config` leaves it out otherwise, so a run with the switch off is the run without the step
+(`BrokerUser`, `Broker.PerNodeUser`, K45). All four script blocks receive one argument, the step context:
 
 | Block | Contract |
 |---|---|
@@ -106,8 +108,8 @@ Import-NexusInventory ──► Install-NexusNode (process: collect hosts)
                                Invoke-NexusHostLoop -ThrottleLimit N ──► per host, in its runspace:
                                    Invoke-NexusHostInstall
                                      Invoke-NexusHostPreflight ── not ready ──► result (nothing touched)
-                                     Invoke-NexusStepSequence (Get-NexusStep)
-                                       Docker → RegisterNode → AgentContainer → AgentProxy → VerifyHealthy → AgentReachable
+                                     Invoke-NexusStepSequence (Get-NexusStep -Config: a switched step only when on)
+                                       Docker → RegisterNode → [BrokerUser] → AgentContainer → AgentProxy → VerifyHealthy → AgentReachable
                                        failure ──► rollback of what this run applied, in reverse
                                      NexusFleet.InstallResult
                           one result per host, summary in run.log
@@ -254,6 +256,7 @@ for what the run itself changed, and it restores what was there before (#243, #2
 | `Docker` | — | removes the package only when this run installed it (a Docker that was there but stopped is only started, and stays, #249) | — |
 | `RegisterNode` | the record as it was (`State.PreviousRecord`) | deletes a record this run created; gives a record it changed its old name, location, connection and agentUrl back | — |
 | `AgentContainer` | the running agent, stopped, as `<name>-previous`, and its env file as `.previous`; first pulls the image on its own, so a failed pull changes nothing (#279) | nothing when Apply stopped before the agent was touched (`State.AgentChanged` not set); else removes the new container, renames the old one back, puts its env file back and starts it; without one, removes the new env file | removes `<name>-previous` and `.previous` |
+| `BrokerUser` (K45) | — | deletes the broker user only when this run created it (`State.BrokerUserCreated`); a user that existed keeps its new password (the agent before the run did not use it) | — |
 | `AgentProxy` (K33) | the running proxy, stopped, as `<name>-previous`, and its Caddyfile as `.previous` | removes the new proxy; puts the old Caddyfile back (or removes the new one) and renames and starts the old proxy | removes `<name>-previous` and `.previous` |
 | `VerifyHealthy`, `AgentReachable` | — | nothing (they change nothing) | — |
 
