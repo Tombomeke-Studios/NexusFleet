@@ -59,6 +59,17 @@ Import-NexusInventory ./config/inventory.json | Test-NexusHost
    ```
 
    PowerShell splitst de regels op `=` in een hashtable en beoordeelt elk feit: `Pass`, `Fail` of `Warning`.
+   Faalt deze tweede oproep zelf op ssh-niveau (exitcode 255: de verbinding viel weg, de server weigerde een tweede
+   login), dan is er niets gelezen. Zonder controle zou elk feit leeg zijn en zei het resultaat "OS '' is not
+   supported". Daarom stopt de functie dan met de fout van ssh (#281):
+
+   ```powershell
+   if ($answer.TransportFailed) {
+       throw "ssh to $($HostInfo.Address):$($HostInfo.Port) failed while reading the host's facts: $($answer.StdErr)"
+   }
+   ```
+
+   De `catch` onderaan maakt daar een mislukt resultaat van, met `Step` = `Preflight`.
 3. **Het resultaat:** `Success` (geen enkele `Fail`), `Step` (de eerste `Fail`), `Error` (de uitleg) en alle
    `Checks`. Alles zit in een `try`: ook een onverwachte fout wordt een gewoon, mislukt resultaat.
 
@@ -131,3 +142,5 @@ Invoke-Pester -Path ./tests/public -TagFilter Integration -Output Detailed
 4. Waarom is een ontbrekende Docker een waarschuwing en een onbereikbare broker een fout?
 5. Waarom wordt de broker vanaf de server getest en niet vanaf de laptop van de beheerder?
 6. Waar komt de zin met `Fix:` in een foutmelding van de preflight vandaan, en waarom staat die in de melding zelf en niet in een apart veld?
+7. Wat zou de preflight melden als de tweede ssh-oproep wegvalt en `TransportFailed` niet gecontroleerd werd, en waarom
+   is dat misleidend?

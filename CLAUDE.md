@@ -291,7 +291,9 @@ never committed.
   `tests/utils/Write-NexusLog.Tests.ps1`). Module variables do not carry over either: pass a context object.
   Always pass `-ThrottleLimit` from a parameter.
 - **`-WhatIf` is inherited** (`$WhatIfPreference`) by every command below a cmdlet. Anything that must happen
-  in a dry run too (logging) uses `-WhatIf:$false` explicitly.
+  in a dry run too (logging) uses `-WhatIf:$false` explicitly. An internal function that changes something but has no
+  `-WhatIf` (`Invoke-NexusHostBootstrap`, `Save-NexusUserConfig`, `Save-NexusUserInventory`) is not stopped by it: the
+  calling cmdlet asks `$PSCmdlet.ShouldProcess` first (#280).
 - **In a `catch`, save the error first** (`$caught = $_`): inside a `switch` (and `ForEach-Object`, `Where-Object`)
   `$_` is that block's current value, not the error.
 - **`$x = if (...) { $list }` turns an empty list into `$null`** (and a one-item list into the item): the output of an

@@ -221,6 +221,20 @@ Describe 'Start-NexusFleetSetup' {
             Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostBootstrap -Times 2 -Exactly
         }
 
+        It 'does not prepare it with -WhatIf, says so, and leaves the machine out (#280)' {
+            $answers = Get-HappyAnswer
+            $answers['Prepare it now'] = @('prepare')
+            $answers['Add another machine'] = @('no')
+            Initialize-Answer -Answer $answers
+
+            $null = Start-NexusFleetSetup -WhatIf
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostBootstrap -Times 0 -Exactly
+            Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusSshKey -Times 0 -Exactly
+            Should -Invoke -ModuleName NexusFleet -CommandName Install-NexusNode -Times 0 -Exactly
+            ($messages -join "`n") | Should -Match 'not prepared \(-WhatIf\)'
+        }
+
         It 'uses NexusFleet''s key when the machine was prepared before' {
             $state.Prepared = $true
             Mock -ModuleName NexusFleet -CommandName Get-NexusHostReadiness -MockWith { [pscustomobject]@{ Host = $HostInfo.Name; State = 'Ready'; KeyFile = '/user-folder/ssh/nexusfleet_ed25519' } }
@@ -382,6 +396,26 @@ Describe 'Start-NexusFleetSetup' {
         Should -Invoke -ModuleName NexusFleet -CommandName Install-NexusNode -Times 1 -Exactly -ParameterFilter {
             -not $PesterBoundParameters['WhatIf'] -and [System.Net.NetworkCredential]::new('', $RabbitMqUrl).Password -eq 'amqp://nexusinfra:from-env@panel.test:5672'
         }
+    }
+
+    It 'does not remember where the .env is with -WhatIf (#280)' {
+        Mock -ModuleName NexusFleet -CommandName Get-NexusControlPlaneSecret -MockWith {
+            @{ RabbitMqUrl = [System.Net.NetworkCredential]::new('', 'amqp://nexusinfra:from-env@panel.test:5672').SecurePassword; InternalApiToken = $secret }
+        }
+        Mock -ModuleName NexusFleet -CommandName Save-NexusUserConfig -MockWith { Join-Path -Path $TestDrive -ChildPath 'config.psd1' }
+        $answers = Get-HappyAnswer
+        foreach ($key in 'Broker user', 'Broker password', 'INTERNAL_API_TOKEN', 'Store these secrets') {
+            $answers.Remove($key)
+        }
+        $answers["Where is NexusInfra's"] = @('here')
+        $answers['Path of the .env'] = @('/srv/nexusinfra/.env')
+        Initialize-Answer -Answer $answers
+
+        $null = Start-NexusFleetSetup -WhatIf
+
+        Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusControlPlaneSecret -Times 1 -Exactly
+        Should -Invoke -ModuleName NexusFleet -CommandName Save-NexusUserConfig -Times 0 -Exactly
+        ($messages -join "`n") | Should -Match 'not remembered \(-WhatIf\)'
     }
 
     It 'asks nothing about the agent when the place of the .env is already set' {

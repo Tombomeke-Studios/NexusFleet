@@ -92,7 +92,9 @@ Elke andere verbinding wordt meteen dichtgedaan.
 5. **Terugdraaien (K26).** Draait er al een proxy, dan stopt Apply hem en hernoemt hem naar
    `nexusfleet-agent-proxy-previous`; zijn Caddyfile wordt `Caddyfile.previous`. Faalt een latere stap (bijvoorbeeld
    AgentReachable, omdat de orchestrator niet in de allowlist staat), dan zet Rollback beide terug en start de oude
-   proxy. Lukt alles, dan ruimt Complete ze op.
+   proxy. Lukt alles, dan ruimt Complete ze op. De foutmelding van AgentReachable noemt dan de poort van de proxy
+   (`Get-NexusAgentPort`: 9101, niet 9100) en vraagt of het adres van de orchestrator in `Agent.Proxy.AllowFrom`
+   staat (#281).
 
 6. **Uitzetten.** Staat de proxy uit (of is de host `outbound`) en draait er nog een, dan is de Test niet in orde en
    haalt Apply hem weg. `Remove-NexusNode` verwijdert de proxy en zijn Caddyfile samen met de agent.

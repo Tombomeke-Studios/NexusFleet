@@ -254,7 +254,11 @@ function Start-NexusFleetSetup {
             $rabbitMqUrl = $read.RabbitMqUrl
             $internalApiToken = $read.InternalApiToken
             # Remember where the .env is, never its values: every next run reads them again, so a changed password is
-            # picked up and nothing secret is stored on this computer.
+            # picked up and nothing secret is stored on this computer. Not under -WhatIf (#280).
+            if (-not $PSCmdlet.ShouldProcess('your NexusFleet settings (config.psd1 in the user folder)', 'Remember where NexusInfra''s .env is')) {
+                Write-NexusSetupMessage -Message '  Read. Where the .env is is not remembered (-WhatIf).'
+                continue
+            }
             $settingsPath = Save-NexusUserConfig -Setting @{
                 'ControlPlane.EnvFile' = $place.EnvFile
                 'ControlPlane.Host'    = $place.Host
@@ -301,6 +305,11 @@ function Start-NexusFleetSetup {
             $next = 'retry'
             while ($next -in 'retry', 'prepare') {
                 if ($next -eq 'prepare') {
+                    # Preparing changes the machine (its authorized_keys, a sudoers file): not under -WhatIf (#280).
+                    if (-not $PSCmdlet.ShouldProcess($hostInfo.Name, "Prepare for NexusFleet: add the key, sudo without a password for $($hostInfo.User)")) {
+                        Write-NexusSetupMessage -Message "  $($hostInfo.Name) is not prepared (-WhatIf), so it cannot pass the checks and is left out."
+                        break
+                    }
                     if (-not $setupPassword) {
                         $setupPassword = Read-NexusAnswer -Prompt "Password of $($hostInfo.User) on $($hostInfo.Address)" -AsSecureString
                         if ($setupPassword) { Add-NexusLogSecret -Context $run -Secret ([System.Net.NetworkCredential]::new('', $setupPassword).Password) }

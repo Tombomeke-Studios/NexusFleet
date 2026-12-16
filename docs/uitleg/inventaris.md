@@ -36,6 +36,10 @@ leest dat bestand, vult ontbrekende velden aan met de standaardwaarden, controle
 
 1. Bestaat het bestand niet: `NexusFleet.InventoryNotFound`.
 2. `ConvertFrom-Json -AsHashtable` leest de JSON. Is het geen geldige JSON: `NexusFleet.InventoryInvalid`.
+   Elke server moet een JSON-object zijn. Staat er alleen een adres (`"hosts": ["10.0.0.5"]`), dan zegt de inventaris
+   welke server en hoe hij eruit moet zien (`{ "address": "10.0.0.5" }`), in plaats van PowerShell's eigen "Cannot
+   convert ... to type Hashtable" die geen server noemt (#281). De `-isnot [hashtable]`-controle gebeurt vóór
+   `ConvertTo-NexusHostList`, want die functie neemt alleen hashtables aan (`[hashtable[]]$Entry`).
 3. Per server:
    - een onbekend veld (bijvoorbeeld `adress`) geeft een **waarschuwing**;
    - voor elk veld geldt: de waarde op de server zelf, anders die uit `defaults`, en voor `port` anders 22;
@@ -101,3 +105,5 @@ Import-NexusInventory "$env:TEMP/kapot.json"
 3. Waarom zijn twee servers met dezelfde naam een probleem voor NexusInfra?
 4. Waarom is een onbekend veld een waarschuwing en geen fout?
 5. Waarom geeft de cmdlet de servers één voor één aan de pijplijn, en niet als één lijst?
+6. Wat zou er gebeuren met `"hosts": ["10.0.0.5"]` als `Import-NexusInventory` de servers niet eerst op hun type
+   controleerde, en waarom is die fout slechter dan `NexusFleet.InventoryInvalid`?

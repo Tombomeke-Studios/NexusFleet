@@ -114,10 +114,18 @@ function Import-NexusInventory {
         $problems = [System.Collections.Generic.List[string]]::new()
         $hosts = @()
 
+        # Every host must be a JSON object. A plain address ("hosts": ["10.0.0.5"]) would otherwise stop with
+        # PowerShell's own "Cannot convert ... to type Hashtable", which names no host.
+        for ($i = 0; $i -lt $entries.Count; $i++) {
+            if ($null -ne $entries[$i] -and $entries[$i] -isnot [hashtable]) {
+                $problems.Add("host $($i + 1): '$($entries[$i])' is not an object; write each host as { `"address`": `"$($entries[$i])`" }, with `"user`" there or in `"defaults`"")
+            }
+        }
+
         if ($entries.Count -eq 0 -or $null -eq $entries[0]) {
             $problems.Add('the inventory has no hosts (expected a "hosts" list)')
         }
-        else {
+        elseif ($problems.Count -eq 0) {
             # The checks and the objects are shared with Add-NexusNode (ConvertTo-NexusHostList).
             $list = ConvertTo-NexusHostList -Entry $entries -Defaults $defaults -AgentPort (Get-NexusAgentPort -Config $config)
             $hosts = $list.Hosts
