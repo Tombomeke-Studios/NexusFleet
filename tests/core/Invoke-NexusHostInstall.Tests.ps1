@@ -34,8 +34,9 @@ Describe 'Invoke-NexusHostInstall' {
         Add-FakeHost -Fake $fake -Address '10.0.0.5'
         $preflightFails = $null
         Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostPreflight -MockWith { Get-FakePreflight -HostInfo $HostInfo -FailStep $preflightFails }
-        Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Invoke-FakeHostCommand -Fake $fake -HostName $HostName -Command $Command }
+        Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Invoke-FakeHostCommand -Fake $fake -HostName $HostName -Command $Command -Secret $PesterBoundParameters.Secret }
         Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith { Invoke-FakeApi -Fake $fake -Method $Method -Path $Path -Body $Body }
+        Mock -ModuleName NexusFleet -CommandName Invoke-NexusBrokerCommand -MockWith { Invoke-FakeBrokerCommand -Fake $fake -Script $Script -Secret $PesterBoundParameters.Secret }
         Mock -ModuleName NexusFleet -CommandName Start-Sleep -MockWith { }
     }
 
@@ -411,6 +412,108 @@ Describe 'Invoke-NexusHostInstall' {
             $fake.Hosts['10.0.0.5'].Proxy | Should -BeNullOrEmpty
             $fake.Hosts['10.0.0.5'].Agent | Should -BeFalse
             $fake.Nodes.Count | Should -Be 0
+        }
+    }
+
+    Context 'a broker user per node (K45)' {
+        BeforeAll {
+            $userConfig = & $module { Get-NexusConfig }
+            $userConfig.Health.VerifyTimeoutSeconds = 6
+            $userConfig.Health.PollIntervalSeconds = 2
+            $userConfig.Broker.PerNodeUser = $true
+            $userConfig.ControlPlane.Host = 'cp.example.com'
+            $userConfig.ControlPlane.User = 'admin'
+            $installUser = {
+                param([switch]$PlanOnly)
+                & $module {
+                    param($HostInfo, $Config, $Session, $Secrets, $PlanOnly)
+                    Invoke-NexusHostInstall -HostInfo $HostInfo -Config $Config -Session $Session -Secrets $Secrets -PlanOnly:$PlanOnly
+                } $hostInfo $userConfig $session (Get-FakeSecretSet) $PlanOnly
+            }
+            $wanted = & $module { Get-NexusBrokerPermission -NodeName 'node-web01' }
+        }
+
+        It 'gives a fresh host its own broker user with only the agent''s rights; a second run changes nothing' {
+            $first = & $installUser
+            $fake.Changes.Clear()
+            $second = & $installUser
+
+            $first.Success | Should -BeTrue -Because $first.Error
+            $first.Steps.Step | Should -Be @('Docker', 'RegisterNode', 'BrokerUser', 'AgentContainer', 'AgentProxy', 'VerifyHealthy', 'AgentReachable')
+            $user = $fake.BrokerUsers['nexusfleet-node-web01']
+            $user.Password | Should -Match '^[0-9a-f]{48}$'
+            $user.Permission.configure | Should -Be $wanted.Configure
+            $user.Permission.read | Should -Be $wanted.Read
+            # The agent got the URL of its own user, on the broker of the shared URL.
+            $fake.Hosts['10.0.0.5'].BrokerUrl | Should -Be "amqp://nexusfleet-node-web01:$($user.Password)@broker:5672"
+            $second.Changed | Should -BeFalse
+            $second.Steps.Outcome | Should -Not -Contain 'Applied'
+            $fake.Changes | Should -BeNullOrEmpty
+        }
+
+        It 'moves an agent that used the shared user to its own user' {
+            $null = & $install
+            $fake.Hosts['10.0.0.5'].BrokerUrl | Should -BeLike 'amqp://fleet:*'
+
+            $result = & $installUser
+
+            ($result.Steps | Where-Object Step -EQ 'BrokerUser').Outcome | Should -Be 'Applied'
+            ($result.Steps | Where-Object Step -EQ 'AgentContainer').Outcome | Should -Be 'Applied'
+            ($result.Steps | Where-Object Step -EQ 'AgentContainer').Detail | Should -Be 'the agent gets its own broker user'
+            $fake.Hosts['10.0.0.5'].BrokerUrl | Should -BeLike 'amqp://nexusfleet-node-web01:*'
+        }
+
+        It 'gives a user with other rights the right ones, and leaves the agent running' {
+            $null = & $installUser
+            $fake.BrokerUsers['nexusfleet-node-web01'].Permission = [pscustomobject]@{ vhost = '/'; configure = '.*'; write = '.*'; read = '.*' }
+            $fake.Changes.Clear()
+
+            $result = & $installUser
+
+            ($result.Steps | Where-Object Step -EQ 'BrokerUser').Outcome | Should -Be 'Applied'
+            ($result.Steps | Where-Object Step -EQ 'AgentContainer').Outcome | Should -Be 'AlreadyDone'
+            $fake.Changes | Should -Be @('broker set rights nexusfleet-node-web01')
+            $fake.BrokerUsers['nexusfleet-node-web01'].Permission.write | Should -Be $wanted.Write
+        }
+
+        It 'gives a user the agent has no password for a new one (a host made again)' {
+            $fake.BrokerUsers['nexusfleet-node-web01'] = @{ Password = 'old'; Permission = $null }
+
+            $result = & $installUser
+
+            $result.Success | Should -BeTrue -Because $result.Error
+            $fake.Changes | Should -Contain 'broker new password nexusfleet-node-web01'
+            $fake.BrokerUsers['nexusfleet-node-web01'].Password | Should -Not -Be 'old'
+        }
+
+        It 'deletes the user it created when a later step fails' {
+            $fake.NeverHealthy = $true
+
+            $result = & $installUser
+
+            $result.Step | Should -Be 'VerifyHealthy'
+            $fake.Changes | Should -Contain 'broker delete user nexusfleet-node-web01'
+            $fake.BrokerUsers.Keys | Should -Not -Contain 'nexusfleet-node-web01'
+        }
+
+        It 'plans the user and the new agent without changing the broker (-WhatIf)' {
+            $result = & $installUser -PlanOnly
+
+            ($result.Steps | Where-Object Step -EQ 'BrokerUser').Outcome | Should -Be 'WouldApply'
+            ($result.Steps | Where-Object Step -EQ 'BrokerUser').Detail | Should -Match 'the broker has no user nexusfleet-node-web01'
+            ($result.Steps | Where-Object Step -EQ 'AgentContainer').Outcome | Should -Be 'WouldApply'
+            $fake.BrokerUsers.Count | Should -Be 0
+        }
+
+        It 'fails the step with the Fix when the control plane cannot be reached, and touches nothing after it' {
+            $fake.BrokerUnreachable = $true
+
+            $result = & $installUser
+
+            $result.Success | Should -BeFalse
+            $result.Step | Should -Be 'BrokerUser'
+            $result.Error | Should -Match 'Fix: check that this computer reaches cp.example.com'
+            $fake.Hosts['10.0.0.5'].Agent | Should -BeFalse
         }
     }
 

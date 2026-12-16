@@ -9,6 +9,8 @@ function Invoke-NexusHostRemoval {
       2. Node   the connector's GetNodes: is the node registered?
       3. Node   the connector's RemoveNode. The platform may refuse (NexusFleet.NodeInUse: NexusInfra while the node
                 hosts a running server); the host is then left alone, so a refused removal changes nothing.
+      3b. Access the node's own access to the platform, when the connector has RemoveNodeAccess (NexusInfra: its
+                broker user with Broker.PerNodeUser, K45), before the agent goes, so its credentials stop working at once.
       4. Agent  removes the agent container and its env file (it holds the secrets) from the host, and the agent
                 proxy with its Caddyfile when there is one (Agent.Proxy, K33).
       5. Node   a heartbeat the agent sent just before it stopped can make the platform create the node again
@@ -16,11 +18,12 @@ function Invoke-NexusHostRemoval {
     Only what is there is removed, so a second run changes nothing (Changed = $false). Docker and the backups volume
     stay: Docker may have been on the host before NexusFleet, and the volume is data.
 
-    With -PlanOnly only 1 and 2 run (the dry run of -WhatIf). A dry run cannot see whether the platform would refuse
+    With -PlanOnly only 1, 2 and the look-up of 3b run (the dry run of -WhatIf). A dry run cannot see whether the platform would refuse
     the node: only the removal itself answers that.
 
     Returns one NexusFleet.RemoveResult: Host, Success, PlanOnly, Changed, Step (where it failed), Error, Node and
-    Agent (Absent, Present, Removed, WouldRemove, or Unknown for a host that was not reached).
+    Agent (Absent, Present, Removed, WouldRemove, or Unknown for a host that was not reached), and BrokerUser (NotUsed,
+    Absent, WouldRemove or Removed).
 
     .PARAMETER HostInfo
     A NexusFleet.Host from Import-NexusInventory.
@@ -76,6 +79,7 @@ function Invoke-NexusHostRemoval {
         Error      = $null
         Node       = 'Unknown'
         Agent      = 'Unknown'
+        BrokerUser = 'NotUsed'
     }
     $name = $HostInfo.Name
 
@@ -121,9 +125,16 @@ function Invoke-NexusHostRemoval {
         $nodeThere = [bool]$node
         $result.Node = if ($nodeThere) { 'Present' } else { 'Absent' }
 
+        # A platform may give each node its own access, to revoke on removal (NexusInfra: a broker user, K45).
+        $revoke = $Config.Platform -and (Get-NexusConnector -Name $Config.Platform).Operation.ContainsKey('RemoveNodeAccess')
+
         if ($PlanOnly) {
             if ($nodeThere) { $result.Node = 'WouldRemove' }
             if ($agentThere) { $result.Agent = 'WouldRemove' }
+            if ($revoke) {
+                $result.Step = 'Access'
+                $result.BrokerUser = Invoke-NexusPlatformOperation -Name 'RemoveNodeAccess' -Config $Config -Context @{ Name = $name; PlanOnly = $true }
+            }
         }
         else {
             # 3. Deregister first: the platform may refuse (NexusInfra: running servers), and then the host stays as it is.
@@ -140,6 +151,15 @@ function Invoke-NexusHostRemoval {
                 }
                 $result.Node = 'Removed'
                 $result.Changed = $true
+            }
+
+            # 3b. Its own access next, before the agent goes: from here on the node's credentials no longer work.
+            if ($revoke) {
+                $result.Step = 'Access'
+                $result.BrokerUser = Invoke-NexusPlatformOperation -Name 'RemoveNodeAccess' -Config $Config -Context @{ Name = $name; PlanOnly = $false }
+                if ($result.BrokerUser -eq 'Removed') {
+                    $result.Changed = $true
+                }
             }
 
             # 4. The agent container and its env file. Only what step 1 saw, so a missing one is not an error.

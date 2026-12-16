@@ -21,6 +21,8 @@ function Get-FakeFleet {
         Busy         = [System.Collections.Generic.List[string]]::new()
         FailAt       = $null
         Changes      = [System.Collections.Generic.List[string]]::new()
+        # The broker's users by name (K45): Password, and Permission (configure/write/read on '/') or $null.
+        BrokerUsers  = @{}
     }
 }
 
@@ -69,7 +71,8 @@ function Get-FakeCommandResult {
 }
 
 function Invoke-FakeHostCommand {
-    param([hashtable]$Fake, [string]$HostName, [string]$Command, [securestring]$Password)
+    # -Secret: what the step sends on stdin; the first line of the agent's is its broker URL (kept as BrokerUrl).
+    param([hashtable]$Fake, [string]$HostName, [string]$Command, [securestring]$Password, [securestring[]]$Secret)
     $state = $Fake.Hosts[$HostName]
     if (-not $state) {
         return Get-FakeCommandResult -HostName $HostName -ExitCode 255 -StdErr 'Connection timed out'
@@ -124,6 +127,11 @@ function Invoke-FakeHostCommand {
             $state.ProxyPrevious = $null
             return Get-FakeCommandResult -HostName $HostName
         }
+        # The step BrokerUser (K45) reads the broker URL from the agent's env file.
+        "sed -n 's/\^RABBITMQ_URL=" {
+            $url = if ($state.Agent) { $state.BrokerUrl } else { $null }
+            return Get-FakeCommandResult -HostName $HostName -StdOut @($url | Where-Object { $_ })
+        }
         'visudo' {
             $Fake.Changes.Add("$HostName prepare")
             $state.Readiness = ''
@@ -163,6 +171,7 @@ function Invoke-FakeHostCommand {
             $Fake.Changes.Add("$HostName start agent")
             if (& $fail 'AgentContainer') { return Get-FakeCommandResult -HostName $HostName -ExitCode 125 -StdErr 'docker: port is already allocated.' }
             $state.Agent = $true
+            if ($Secret) { $state.BrokerUrl = [System.Net.NetworkCredential]::new('', $Secret[0]).Password }
             $state.NodeId = [regex]::Match($Command, "'NODE_ID' '([^']+)'").Groups[1].Value
             $state.LinkUrl = [regex]::Match($Command, "'AGENT_LINK_URL' '([^']+)'").Groups[1].Value
             $state.AgentUrl = [regex]::Match($Command, "'AGENT_URL' '([^']+)'").Groups[1].Value
@@ -226,6 +235,57 @@ function Invoke-FakeHostCommand {
         }
     }
     throw "the fake host does not know this command: $Command"
+}
+
+function Invoke-FakeBrokerCommand {
+    # The mock of Invoke-NexusBrokerCommand (K45): rabbitmqctl on the control plane, against $Fake.BrokerUsers.
+    # FailAt 'BrokerUser' makes creating a user fail; BrokerUnreachable makes every call fail as an unreachable
+    # control plane does.
+    param([hashtable]$Fake, [string]$Script, [securestring]$Secret)
+    $ok = { param([string[]]$StdOut = @()) Get-FakeCommandResult -HostName 'control-plane' -StdOut $StdOut }
+    if ($Fake.BrokerUnreachable) {
+        throw [System.Management.Automation.ErrorRecord]::new([System.InvalidOperationException]::new(
+                'Could not reach the broker: cannot reach the control plane cp.example.com over ssh (Connection timed out). Fix: check that this computer reaches cp.example.com over ssh as admin (ControlPlane.Host, User, Port, KeyFile).'),
+            'NexusFleet.ControlPlaneUnreachable', 'ConnectionError', 'cp.example.com')
+    }
+    $name = [regex]::Match($Script, "(add_user |change_password |delete_user |set_permissions -p / |list_user_permissions --formatter json )'([^']+)'").Groups[2].Value
+    $password = if ($Secret) { [System.Net.NetworkCredential]::new('', $Secret).Password }
+    switch -Regex ($Script) {
+        'add_user' {
+            $Fake.Changes.Add("broker add user $name")
+            if ($Fake.FailAt -eq 'BrokerUser') { throw 'Could not create the broker user: Error: user already exists' }
+            $Fake.BrokerUsers[$name] = @{ Password = $password; Permission = $null }
+            return & $ok
+        }
+        'change_password' {
+            $Fake.Changes.Add("broker new password $name")
+            $Fake.BrokerUsers[$name].Password = $password
+            return & $ok
+        }
+        'set_permissions' {
+            $rights = [regex]::Matches($Script, "'([^']+)'") | ForEach-Object { $_.Groups[1].Value }
+            $permission = [pscustomobject]@{ vhost = '/'; configure = $rights[1]; write = $rights[2]; read = $rights[3] }
+            if (($Fake.BrokerUsers[$name].Permission | ConvertTo-Json -Compress) -ne ($permission | ConvertTo-Json -Compress)) {
+                $Fake.Changes.Add("broker set rights $name")
+            }
+            $Fake.BrokerUsers[$name].Permission = $permission
+            return & $ok
+        }
+        'delete_user' {
+            $Fake.Changes.Add("broker delete user $name")
+            $Fake.BrokerUsers.Remove($name)
+            return & $ok
+        }
+        'list_users --formatter json' {
+            $users = @($Fake.BrokerUsers.Keys | ForEach-Object { @{ user = $_; tags = @() } }) + @(@{ user = 'fleet'; tags = @('administrator') })
+            $permissions = @($Fake.BrokerUsers[$name].Permission | Where-Object { $_ })
+            return & $ok @((ConvertTo-Json -InputObject $users -Depth 3), '--nexusfleet--', (ConvertTo-Json -InputObject $permissions -Depth 3))
+        }
+        'list_users' {
+            return & $ok
+        }
+    }
+    throw "the fake broker does not know this script: $Script"
 }
 
 function Invoke-FakeApi {

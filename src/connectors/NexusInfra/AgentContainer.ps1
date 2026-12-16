@@ -13,6 +13,11 @@ Register-NexusStep -Connector 'NexusInfra' -Name 'AgentContainer' -Order 30 -Des
         $Context.State.Detail = 'recreating the agent was asked (-Force)'
         return $false
     }
+    # The step BrokerUser (26, K45) gives this agent a broker user of its own: a new URL, so a new container.
+    if ($Context.State.BrokerUrlChanging) {
+        $Context.State.Detail = 'the agent gets its own broker user'
+        return $false
+    }
     $agent = $Context.Config.Agent
     $hostInfo = $Context.HostInfo
     $outbound = $hostInfo.Reach -eq 'outbound'
@@ -130,7 +135,12 @@ sudo -n docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$c"
     # interrupted run left: it is kept.
     # How the control plane reaches this agent. Direct: on its own address, so the port is published and AGENT_URL
     # says where. Outbound: the agent dials the link with a link token, the third line on stdin.
-    $secrets = @($Context.Secrets.RabbitMqUrl, $Context.Secrets.InternalApiToken)
+    # With Broker.PerNodeUser the URL of the node's own broker user (step BrokerUser, K45), else the shared one.
+    $brokerUrl = $Context.Secrets.RabbitMqUrl
+    if ($Context.State.BrokerUrl) {
+        $brokerUrl = $Context.State.BrokerUrl
+    }
+    $secrets = @($brokerUrl, $Context.Secrets.InternalApiToken)
     $keepToken = ''
     if ($outbound) {
         # A new link token cuts the link of the agent that runs now (NexusInfra keeps only the newest), so a rollback
