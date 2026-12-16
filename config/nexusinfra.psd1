@@ -70,6 +70,20 @@
             AllowFrom     = @()
             # On the host: the proxy's Caddyfile, written by NexusFleet.
             ConfigFile    = '/etc/nexusinfra/agent-proxy/Caddyfile'
+            # TLS between the orchestrator and the proxy (K34, docs/security.md#tls-to-the-agent-proxy). Off by
+            # default, and only with Enabled. On: every node gets a certificate of the NexusFleet CA (made once in
+            # the user folder, K43) with its address as SAN, the proxy speaks only https, and a host's default
+            # agentUrl becomes https://<address>:<Port>. The orchestrator must trust the CA first
+            # (Export-NexusFleetCertificate and a docker-compose.override.yml), or it cannot reach a node.
+            Tls           = @{
+                Enabled         = $false
+                # How long a node certificate is valid, and how many days before its end it is renewed.
+                ValidDays       = 365
+                RenewDays       = 30
+                # On the host: the certificate and its key, both mode 600, owned by root.
+                CertificateFile = '/etc/nexusinfra/agent-proxy/agent.crt'
+                KeyFile         = '/etc/nexusinfra/agent-proxy/agent.key'
+            }
         }
     }
 
