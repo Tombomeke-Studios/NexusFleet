@@ -36,4 +36,27 @@ Describe 'ConvertTo-NexusCaddyfile' {
     It 'is the same text every time, so its hash can tell whether the host has the current one' {
         ConvertTo-NexusCaddyfile -Port 9101 -TargetPort 9100 -AllowFrom '10.0.0.2', '192.168.1.0/24' | Should -BeExactly $text
     }
+
+    Context 'with -Tls (K34)' {
+        BeforeAll {
+            $tlsText = ConvertTo-NexusCaddyfile -Port 9101 -TargetPort 9100 -AllowFrom '10.0.0.2' -Tls
+            $tlsLines = $tlsText -split "`n"
+        }
+
+        It 'listens with https only, with the certificate NexusFleet put on the host' {
+            $tlsLines | Should -Contain 'https://:9101 {'
+            $tlsLines | Should -Contain '    tls /etc/caddy/agent.crt /etc/caddy/agent.key'
+            $tlsLines | Should -Not -Contain 'http://:9101 {'
+        }
+
+        It 'keeps the allowlist and the target, and asks no certificate authority for anything' {
+            $tlsLines | Should -Contain '    abort @denied'
+            $tlsLines | Should -Contain '    reverse_proxy 127.0.0.1:9100'
+            $tlsLines | Should -Contain '    auto_https off'
+        }
+
+        It 'differs from the Caddyfile without TLS, so turning TLS on or off makes the proxy again' {
+            $tlsText | Should -Not -Be (ConvertTo-NexusCaddyfile -Port 9101 -TargetPort 9100 -AllowFrom '10.0.0.2')
+        }
+    }
 }

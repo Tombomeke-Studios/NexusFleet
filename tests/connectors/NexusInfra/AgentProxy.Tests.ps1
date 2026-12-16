@@ -25,6 +25,28 @@ BeforeAll {
         foreach ($key in $Replace.Keys) { $lines[$key] = $Replace[$key] }
         Get-TestCommandResult -StdOut @($lines.Values)
     }
+    # A context with TLS on (K34): the agentUrl is https on the proxy's port.
+    function Get-TlsContext {
+        $context = Get-ProxyContext
+        $context.Config.Agent.Proxy.Tls.Enabled = $true
+        $context.HostInfo.AgentUrl = 'https://10.0.0.5:9101'
+        $context
+    }
+    # What the inspect script prints for a TLS proxy serving -Certificate (New-NexusNodeCertificate's answer).
+    function Get-TlsInspect {
+        param([hashtable]$Context, [pscustomobject]$Certificate, [hashtable]$Replace = @{})
+        $base64 = [System.Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($Certificate.CertificatePem))
+        $all = @{ certfile = "certfile=$base64"; keyfile = 'keyfile=yes'; certificate = "certificate=$($Certificate.Thumbprint)" }
+        foreach ($key in $Replace.Keys) { $all[$key] = $Replace[$key] }
+        $inspect = Get-ProxyInspect -Context $Context -Replace $Replace
+        $inspect.StdOut = (@($inspect.StdOut) + $all.certfile + $all.keyfile + $all.certificate) -join "`n"
+        $inspect
+    }
+    $savedUserFolder = $env:NEXUSFLEET_HOME
+}
+
+AfterAll {
+    $env:NEXUSFLEET_HOME = $savedUserFolder
 }
 
 AfterAll {
@@ -78,6 +100,14 @@ Describe 'Step AgentProxy (K33)' {
             $context.State.Detail | Should -Match 'does not ask for one'
         }
 
+        It 'is not in order when a TLS certificate is left on the host: it is removed' {
+            $context = Get-TestStepContext -Module $module
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-TestCommandResult -StdOut 'certfile=LS0t', 'keyfile=yes', 'exists=no' }
+
+            & $step.Test $context | Should -BeFalse
+            $context.State.Detail | Should -Match 'TLS certificate'
+        }
+
         It 'wants no proxy on a host with reach outbound, even with the proxy on: it publishes nothing' {
             $context = Get-ProxyContext -Outbound
             Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-TestCommandResult -StdOut 'exists=no' }
@@ -112,7 +142,8 @@ Describe 'Step AgentProxy (K33)' {
         It 'keeps a proxy that runs now as -previous, and its Caddyfile as .previous, before it starts the new one' {
             Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -ParameterFilter {
                 $Command -match "docker rename 'nexusfleet-agent-proxy' 'nexusfleet-agent-proxy-previous'" -and
-                $Command -match "mv -f '/etc/nexusinfra/agent-proxy/Caddyfile' '/etc/nexusinfra/agent-proxy/Caddyfile.previous'" -and
+                $Command -match "for f in '/etc/nexusinfra/agent-proxy/Caddyfile' '/etc/nexusinfra/agent-proxy/agent.crt' '/etc/nexusinfra/agent-proxy/agent.key'" -and
+                $Command -match 'mv -f "\$f" "\$f.previous"' -and
                 $Command.IndexOf('docker rename') -lt $Command.IndexOf('docker run')
             }
         }
@@ -143,7 +174,8 @@ Describe 'Step AgentProxy (K33)' {
 
             Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -Times 1 -Exactly -ParameterFilter {
                 $Command -match "docker rm -f 'nexusfleet-agent-proxy'" -and
-                $Command -match "mv -f '/etc/nexusinfra/agent-proxy/Caddyfile.previous' '/etc/nexusinfra/agent-proxy/Caddyfile'" -and
+                $Command -match "for f in '/etc/nexusinfra/agent-proxy/Caddyfile' '/etc/nexusinfra/agent-proxy/agent.crt'" -and
+                $Command -match 'mv -f "\$f.previous" "\$f"; else sudo -n rm -f "\$f"' -and
                 $Command -match "docker rename 'nexusfleet-agent-proxy-previous' 'nexusfleet-agent-proxy'" -and
                 $Command -match "docker start 'nexusfleet-agent-proxy'"
             }
@@ -165,8 +197,112 @@ Describe 'Step AgentProxy (K33)' {
             & $step.Complete $context
 
             Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -Times 1 -Exactly -ParameterFilter {
-                $Command -match "docker rm -f 'nexusfleet-agent-proxy-previous'" -and $Command -match "rm -f '/etc/nexusinfra/agent-proxy/Caddyfile.previous'"
+                $Command -match "docker rm -f 'nexusfleet-agent-proxy-previous'" -and
+                $Command -match "rm -f '/etc/nexusinfra/agent-proxy/Caddyfile.previous' '/etc/nexusinfra/agent-proxy/agent.crt.previous' '/etc/nexusinfra/agent-proxy/agent.key.previous'"
             }
+        }
+    }
+
+    Context 'TLS (K34)' {
+        BeforeAll {
+            $env:NEXUSFLEET_HOME = Join-Path -Path $TestDrive -ChildPath 'tls-home'
+            $null = & $module { Get-NexusCertificateAuthority -Create }
+            $good = & $module { New-NexusNodeCertificate -Address '10.0.0.5' -ValidDays 365 }
+        }
+
+        BeforeEach {
+            $context = Get-TlsContext
+        }
+
+        It 'is in order when the proxy serves a valid certificate of the CA for the agentUrl''s address' {
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-TlsInspect -Context $context -Certificate $good }
+
+            & $step.Test $context | Should -BeTrue
+        }
+
+        It 'is not in order when <Why>' -ForEach @(
+            @{ Why = 'there is no certificate on the host'; Replace = @{ certfile = 'certfile=' }; Detail = 'no readable certificate' }
+            @{ Why = 'its key is missing'; Replace = @{ keyfile = 'keyfile=no' }; Detail = 'the key of the certificate is on the host' }
+            @{ Why = 'the proxy serves another certificate'; Replace = @{ certificate = 'certificate=abc' }; Detail = 'it serves the certificate on the host' }
+            @{ Why = 'the proxy was started without TLS'; Replace = @{ label = 'label=abc' }; Detail = 'current allowlist' }
+        ) {
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-TlsInspect -Context $context -Certificate $good -Replace $Replace }
+
+            & $step.Test $context | Should -BeFalse
+            $context.State.Detail | Should -Match ([regex]::Escape($Detail))
+        }
+
+        It 'is not in order when the certificate is for another address' {
+            $context.HostInfo.AgentUrl = 'https://10.0.0.9:9101'
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-TlsInspect -Context $context -Certificate $good }
+
+            & $step.Test $context | Should -BeFalse
+            $context.State.Detail | Should -Match 'not for 10\.0\.0\.9'
+        }
+
+        It 'renews a certificate that ends within RenewDays' {
+            $short = & $module { New-NexusNodeCertificate -Address '10.0.0.5' -ValidDays 10 }
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-TlsInspect -Context $context -Certificate $short }
+
+            & $step.Test $context | Should -BeFalse
+            $context.State.Detail | Should -Match 'within 30 days'
+        }
+
+        It 'is not in order without a CA (a dry run before the first install)' {
+            $env:NEXUSFLEET_HOME = Join-Path -Path $TestDrive -ChildPath 'no-ca'
+            try {
+                Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-TlsInspect -Context $context -Certificate $good }
+                & $step.Test $context | Should -BeFalse
+                $context.State.Detail | Should -Match 'no NexusFleet CA yet'
+            }
+            finally {
+                $env:NEXUSFLEET_HOME = Join-Path -Path $TestDrive -ChildPath 'tls-home'
+            }
+        }
+
+        Context 'Apply' {
+            BeforeEach {
+                $sent = @{ Secrets = $null }
+                Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { $sent.Secrets = $Secret; Get-TestCommandResult }
+                & $step.Apply $context
+            }
+
+            It 'sends a new certificate for the agentUrl''s address and its key over stdin, never in the command' {
+                $sent.Secrets | Should -HaveCount 2
+                $lines = $sent.Secrets | ForEach-Object { [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String([System.Net.NetworkCredential]::new('', $_).Password)) }
+                $lines[0] | Should -Match 'BEGIN CERTIFICATE'
+                $lines[1] | Should -Match 'BEGIN PRIVATE KEY'
+                $certificate = [System.Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem($lines[0])
+                $certificate.MatchesHostname('10.0.0.5', $false, $false) | Should -BeTrue
+                Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -ParameterFilter { $Command -notmatch 'PRIVATE KEY' -and $Command -notmatch 'BEGIN CERTIFICATE' }
+            }
+
+            It 'reads stdin first, and writes both files with mode 600 before their content' {
+                Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -ParameterFilter {
+                    $Command -match "(?s)^set -eu\nIFS= read -r certificate\nIFS= read -r key\n" -and
+                    $Command -match "install -m 600 /dev/null '/etc/nexusinfra/agent-proxy/agent.key'\nprintf '%s' `"\`$key`" \| base64 -d \| sudo -n tee '/etc/nexusinfra/agent-proxy/agent.key'" -and
+                    $Command -match "install -m 600 /dev/null '/etc/nexusinfra/agent-proxy/agent.crt'"
+                }
+            }
+
+            It 'mounts both read-only into Caddy, labels the fingerprint, and serves https' {
+                Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -ParameterFilter {
+                    $Command -match "--label 'nexusfleet\.certificate=[0-9a-f]{64}'" -and
+                    $Command -match "-v '/etc/nexusinfra/agent-proxy/agent.crt:/etc/caddy/agent.crt:ro' -v '/etc/nexusinfra/agent-proxy/agent.key:/etc/caddy/agent.key:ro'" -and
+                    $Command -match 'https://:9101 \{' -and $Command -match 'tls /etc/caddy/agent.crt /etc/caddy/agent.key'
+                }
+            }
+        }
+
+        It 'Apply adds the key to the secrets of the run, so no log can show it' {
+            $context.RunContext = & $module { param($Root) Initialize-NexusRunContext -LogRoot $Root } $TestDrive
+            $sent = @{ Secrets = $null }
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { $sent.Secrets = $Secret; Get-TestCommandResult }
+
+            & $step.Apply $context
+
+            $key = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String([System.Net.NetworkCredential]::new('', $sent.Secrets[1]).Password))
+            $context.RunContext.Secrets | Should -Contain $key
         }
     }
 }
