@@ -48,6 +48,11 @@ function Register-NexusStep {
     .PARAMETER Connector
     The platform this step belongs to (see Register-NexusConnector). Default: none, a step every platform uses.
 
+    .PARAMETER Switch
+    A config key that turns this step on, as Section.Key (e.g. Broker.PerNodeUser, K45). The step runs only when that
+    value is $true; Get-NexusStep -Config leaves it out otherwise, so a run with the switch off is exactly the run
+    without the step. Default: none, the step always runs.
+
     .EXAMPLE
     Register-NexusStep -Name 'Docker' -Order 10 -Description 'Install Docker Engine' `
         -Test { param($Context) ... } -Apply { param($Context) ... } -Rollback { param($Context) ... }
@@ -75,7 +80,10 @@ function Register-NexusStep {
         [scriptblock]$Complete = { },
 
         [ValidatePattern('^([A-Za-z][A-Za-z0-9]*)?$')]
-        [string]$Connector = ''
+        [string]$Connector = '',
+
+        [ValidatePattern('^([A-Za-z]+\.[A-Za-z]+)?$')]
+        [string]$Switch = ''
     )
 
     # The steps that can run together with this one: for a shared step every step, for a platform's step the shared
@@ -101,5 +109,6 @@ function Register-NexusStep {
         Rollback    = $Rollback
         Complete    = $Complete
         Connector   = $Connector
+        Switch      = $Switch
     }
 }

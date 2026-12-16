@@ -138,7 +138,7 @@ function Sync-NexusFleet {
                 ThrottleLimit   = $ThrottleLimit
                 Activity        = 'NexusFleet sync: compare'
             }
-            $steps = @(Get-NexusStep -Connector $config.Platform)
+            $steps = @(Get-NexusStep -Connector $config.Platform -Config $config)
             $results = @(Invoke-NexusHostLoop @loop | ForEach-Object { ConvertTo-NexusSyncResult -Plan $_ -Step $steps })
 
             # 2. Nodes the platform knows that the inventory does not (the connector's GetNodes). A failure here is a
