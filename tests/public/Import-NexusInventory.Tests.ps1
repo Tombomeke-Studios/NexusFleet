@@ -147,6 +147,12 @@ Describe 'Import-NexusInventory' {
             { Import-NexusInventory -Path $path } | Should -Throw -ExpectedMessage '*no hosts*'
         }
 
+        It 'refuses a host that is not an object, and shows the shape it needs (#281)' {
+            $path = Write-TestInventory '{ "defaults": { "user": "fleet" }, "hosts": [ "10.0.0.5", { "address": "10.0.0.6" } ] }'
+
+            { Import-NexusInventory -Path $path } | Should -Throw -ErrorId 'NexusFleet.InventoryInvalid*' -ExpectedMessage '*host 1*10.0.0.5*not an object*{ "address": "10.0.0.5" }*'
+        }
+
         It 'refuses an invalid host address: <Address>' -ForEach @(
             @{ Address = 'web01; rm -rf /' }
             @{ Address = '-oProxyCommand=evil' }
