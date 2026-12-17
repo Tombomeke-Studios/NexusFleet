@@ -86,6 +86,7 @@ Found by reading every file of `src/` and `runner/` against CLAUDE.md section 8 
 - [x] Keep the running agent when the new agent image cannot be pulled (#279)
 - [x] `Start-NexusFleetSetup -WhatIf` must not prepare hosts or save settings (#280)
 - [x] Name the right port and the real problem in three error messages (#281)
+- [x] Keep the runner running when a caller disconnects before its answer (#288)
 
 ## Phase 4f — Usability after the first lab-VM demo
 
