@@ -220,6 +220,39 @@ Describe 'Invoke-NexusRunnerRequest' {
     }
 }
 
+Describe 'Send-NexusRunnerAnswer' {
+    BeforeEach {
+        # A stand-in for an HttpListenerResponse: the properties and methods the runner uses.
+        $stream = [System.IO.MemoryStream]::new()
+        $response = [pscustomobject]@{ StatusCode = 0; ContentType = $null; OutputStream = $stream; Closed = $false; Aborted = $false }
+        $response | Add-Member -MemberType ScriptMethod -Name Close -Value { $this.Closed = $true }
+        $response | Add-Member -MemberType ScriptMethod -Name Abort -Value { $this.Aborted = $true }
+    }
+
+    It 'writes the answer as JSON with its status, and closes the response' {
+        $sent = Send-NexusRunnerAnswer -Response $response -Answer @{ Status = 202; Body = @{ id = 'abc'; state = 'queued' } }
+
+        $sent | Should -BeTrue
+        $response.StatusCode | Should -Be 202
+        $response.ContentType | Should -Be 'application/json'
+        $response.Closed | Should -BeTrue
+        $sentBody = [System.Text.Encoding]::UTF8.GetString($stream.ToArray()) | ConvertFrom-Json
+        $sentBody.id | Should -Be 'abc'
+        $sentBody.state | Should -Be 'queued'
+    }
+
+    It 'only warns when the caller is gone, so the runner keeps running (#288)' {
+        $stream.Dispose()
+
+        $sent = Send-NexusRunnerAnswer -Response $response -Answer @{ Status = 200; Body = @{ ok = $true } } -WarningVariable warnings -WarningAction SilentlyContinue
+
+        $sent | Should -BeFalse
+        $warnings | Should -HaveCount 1
+        "$($warnings[0])" | Should -BeLike '*could not be sent*'
+        $response.Aborted | Should -BeTrue
+    }
+}
+
 Describe 'Invoke-NexusRunnerQueue' {
     It 'runs one job at a time, in order, and drops the token once the job has started' {
         $started = [System.Collections.Generic.List[string]]::new()
