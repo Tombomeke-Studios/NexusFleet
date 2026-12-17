@@ -6,8 +6,8 @@ Creates one small, real server on a node through NexusInfra's own API, and waits
 The node lab runs no servers, so a backup needs one first. Creating servers is NexusInfra's work, not NexusFleet's
 (K36), so this lab helper asks NexusInfra for one, exactly as the panel does:
   1. GET /deployments?q=<Name>: a server with this name already there is used again (the helper can run twice).
-  2. Otherwise POST /deployments with the image, the node, and the directory it keeps (persistPaths). NexusInfra
-     sends the start to the node's agent, which pulls the image and starts the container.
+  2. Otherwise POST /deployments with the image, the node, the directory it keeps (persistPaths) and autoRestart.
+     NexusInfra sends the start to the node's agent, which pulls the image and starts the container.
   3. GET /deployments/<id> every two seconds until the status is running (or failed, crashed, stopped: an error).
 With -Remove it deletes the server again (DELETE /deployments/<id>); the node then allows its own removal again.
 
@@ -125,11 +125,15 @@ else {
     if (-not $PSCmdlet.ShouldProcess("server $Name on node $Node", "Create from $Image")) {
         return
     }
+    # autoRestart: a node whose agent just started reports what it runs; when that report comes after this
+    # request, NexusInfra marks a server that is still pending as stopped, unless it asked to be kept alive.
+    # Then it starts it again instead (reconcile, NexusInfra #244).
     $body = @{
         name         = $Name
         dockerImage  = $Image
         nodeId       = $Node
         persistPaths = @($DataPath)
+        autoRestart  = $true
     } | ConvertTo-Json
     $created = Invoke-RestMethod @api -Method Post -Uri "$BaseUrl/deployments" -Body $body
     $id = $created.id

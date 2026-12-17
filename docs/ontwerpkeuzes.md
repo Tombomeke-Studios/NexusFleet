@@ -1103,6 +1103,10 @@ publiceren). Standaard blijft het `amqp://`.
   - *Een egg (Minecraft en dergelijke)*: honderden MB en minuten om te starten, voor een test die alleen een map nodig
     heeft.
   - *De server aanmaken met `docker run` op de host*: NexusInfra kent hem dan niet, dus er is geen back-up mogelijk.
+- **`autoRestart: true`** (gevonden in CI, 2026-12-16): een agent die net gestart is, meldt welke containers hij draait.
+  Komt die melding na het aanmaken van de server, dan zet NexusInfra een server die nog `pending` is op `stopped`
+  ("the node restarted before this server was confirmed started"), behalve als de server vraagt om in leven gehouden te
+  worden: dan start NexusInfra hem opnieuw. Het hulpscript vraagt dat dus altijd.
 - **Gevolg:** de node haalt `registry:3` de eerste keer van Docker Hub. Dependabot werkt de digest bij in
   `docker-compose.yml`, niet in het script: bij een nieuwe digest daar ook het script aanpassen.
 
