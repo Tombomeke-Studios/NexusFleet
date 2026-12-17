@@ -55,6 +55,16 @@ Describe 'Step AgentReachable' {
             { & $step.Apply $context } | Should -Throw -ExpectedMessage "*cannot reach the agent of node-web01 at $($context.HostInfo.AgentUrl)*the node answered 401*port 9100*INTERNAL_API_TOKEN*"
         }
 
+        It 'names the proxy''s port and its allowlist when the agent proxy is on (#281)' {
+            $context.Config.Agent.Proxy.Enabled = $true
+            $context.Config.Agent.Proxy.AllowFrom = @('10.0.0.2')
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith { throw 'NexusInfra says: the node did not answer' }
+
+            $message = { & $step.Apply $context } | Should -Throw -PassThru | ForEach-Object { $_.Exception.Message }
+            $message | Should -BeLike '*port 9101*Agent.Proxy.AllowFrom*INTERNAL_API_TOKEN*'
+            $message | Should -Not -BeLike '*port 9100*'
+        }
+
         It 'points an outbound host at its agent link, not at a port (#114)' {
             $context = Get-TestStepContext -Module $module -Outbound
             Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith { throw 'NexusInfra says: the node has no agent link' }

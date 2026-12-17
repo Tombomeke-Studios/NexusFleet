@@ -47,7 +47,8 @@ Inventory './config/inventory.json' is not valid:
 - host 4: name is missing
 ```
 
-It also refuses two hosts with the same name, and two hosts with the same address and port behind the same jump host
+Every host is a JSON object: a bare address (`"hosts": ["10.0.0.5"]`) is refused with the shape it needs
+(`{ "address": "10.0.0.5" }`). It also refuses two hosts with the same name, and two hosts with the same address and port behind the same jump host
 (the same private address behind two different jump hosts is two machines). A field it does not know
 gives a warning, since it is probably a typo (`adress`), and the import continues.
 
