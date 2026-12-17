@@ -124,6 +124,21 @@ Describe 'Installing a Portainer environment' {
         $fake.Environments.Count | Should -Be 0
     }
 
+    It 'keeps the running agent when the new agent image cannot be pulled (as #279 for NexusInfra)' {
+        $null = & $install
+        $fake.Changes.Clear()
+        $fake.FailAt = 'Pull'
+
+        $result = & $install -Force
+
+        $result.Success | Should -BeFalse
+        $result.Step | Should -Be 'PortainerAgent'
+        $result.Error | Should -Match 'pull the Portainer agent image'
+        $fake.Hosts['10.0.0.5'].Agent | Should -BeTrue
+        $fake.Hosts['10.0.0.5'].Previous | Should -BeFalse
+        $fake.Changes | Should -BeNullOrEmpty
+    }
+
     It 'deletes the environment it created when the check fails afterwards, and brings the old agent back' {
         $null = & $install
         $created = ($fake.Environments.Values | Select-Object -First 1).Id

@@ -58,6 +58,12 @@ function Invoke-FakePortainerHostCommand {
         return Get-FakePortainerCommandResult -HostName $HostName -ExitCode 255 -StdErr 'Connection timed out'
     }
     switch -Regex ($Command) {
+        '^sudo -n docker pull ' {
+            # The agent image, pulled in a command of its own before anything changes (#279). FailAt 'Pull': a
+            # mistyped PortainerAgent.Image or a registry that is down, and the image is not on the host either.
+            if ($Fake.FailAt -eq 'Pull') { return Get-FakePortainerCommandResult -HostName $HostName -ExitCode 1 -StdErr 'Error response from daemon: manifest unknown' }
+            return Get-FakePortainerCommandResult -HostName $HostName
+        }
         'apt-get .*install' {
             $Fake.Changes.Add("$HostName install docker")
             $state.Docker = $true
