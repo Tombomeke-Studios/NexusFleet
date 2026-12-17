@@ -50,6 +50,19 @@ dat in een terminal zou doen, en geeft het resultaat terug aan het panel.
    van de runner (zie [host-klaarzetten.md](host-klaarzetten.md)). Zonder wachtwoord vraagt het niets, want in de
    runner kan niemand antwoorden. Daarna leest het de logregels van die host.
    Het gooit nooit een fout: een fout komt terug als `Error`.
+6. **Het antwoord.** `Send-NexusRunnerAnswer` schrijft het antwoord als JSON terug. Had het panel de verbinding al
+   gesloten (zijn eigen time-out, een herstart), dan gooit het schrijven een fout. Het startscript draait met
+   `$ErrorActionPreference = 'Stop'`, dus die fout stopte vroeger de hele lus: de runner sloot af, en alle jobs in de
+   wachtrij waren weg (#288). Nu vangt de functie de fout op, schrijft een waarschuwing en breekt alleen die ene
+   verbinding af (`Abort()`):
+
+   ```powershell
+   catch {
+       Write-Warning "The answer could not be sent (the caller closed the connection?): $($_.Exception.Message)"
+       try { $Response.Abort() } catch { ... }
+       $false
+   }
+   ```
 
 ## 4. Waarom zo
 
@@ -106,3 +119,5 @@ Invoke-RestMethod http://localhost:9501/ssh-key
 4. Hoe zorgt de runner ervoor dat er geen tweede manier is om een node te installeren?
 5. Wat test `tests/runner/NexusFleetRunner.Tests.ps1` zonder netwerk, en wat bewijst alleen de CI-stap "Runner image"?
 6. Waarom leest de wachtrij het log al terwijl de job loopt, en waarom stopt ze een job na 15 minuten, en waarom precies 15?
+7. Wat gebeurde er met de jobs in de wachtrij als het panel de verbinding sloot vóór het antwoord, en hoe voorkomt
+   `Send-NexusRunnerAnswer` dat?
