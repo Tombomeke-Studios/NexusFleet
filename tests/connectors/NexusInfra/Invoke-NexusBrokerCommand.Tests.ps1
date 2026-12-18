@@ -69,6 +69,14 @@ Describe 'Invoke-NexusBrokerCommand' {
         }
     }
 
+    It 'passes one line of stdin into the container, and gives it to rabbitmqctl through a pipe that ends (rmq_in)' {
+        $null = & $run
+
+        Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -ParameterFilter {
+            $Command -match [regex]::Escape('rmq_in() { timeout 60 $d exec -i "$c" sh -c ''IFS= read -r p; printf "%s\n" "$p" | rabbitmqctl -q "$@"'' rmq_in "$@"; }')
+        }
+    }
+
     It 'reads no stdin without a password' {
         $null = & $run
 

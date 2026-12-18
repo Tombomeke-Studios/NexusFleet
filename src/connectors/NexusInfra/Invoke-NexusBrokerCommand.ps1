@@ -8,7 +8,10 @@ function Invoke-NexusBrokerCommand {
     settings (Host, User, Port, KeyFile, like a node) and runs a short script there. The script first finds out how
     this user may run docker: as itself (group docker), else with sudo -n (sudo without a password, never a prompt).
     Then it checks that the broker container (Broker.ContainerName) exists, and runs the lines of -Script. Those use two
-    shell functions: rmq runs rabbitmqctl in the container, rmq_in does the same with stdin passed on, for a password.
+    shell functions: rmq runs rabbitmqctl in the container, rmq_in does the same with one line of stdin passed on, for a
+    password. rmq_in reads that line inside the container first (read stops at the line break) and hands it to rabbitmqctl
+    through a pipe of its own: so rabbitmqctl sees the end of its input at once, also where docker exec does not pass on
+    the end of the ssh input (the add_user of the integration test waited until the time-out without this).
 
     A password comes in through -Secret, as stdin of ssh, never on a command line. The script reads it into the shell
     variable password; a line like printf '%s\n' "$password" | rmq_in add_user <name> hands it to rabbitmqctl, which
@@ -90,7 +93,7 @@ else echo 'docker cannot be used, not as this user and not with sudo -n' >&2; ex
 fi
 if ! `$d inspect "`$c" >/dev/null 2>&1; then echo "there is no container `$c" >&2; exit 91; fi
 rmq() { timeout $TimeoutSeconds `$d exec "`$c" rabbitmqctl -q "`$@"; }
-rmq_in() { timeout $TimeoutSeconds `$d exec -i "`$c" rabbitmqctl -q "`$@"; }
+rmq_in() { timeout $TimeoutSeconds `$d exec -i "`$c" sh -c 'IFS= read -r p; printf "%s\n" "`$p" | rabbitmqctl -q "`$@"' rmq_in "`$@"; }
 $Script
 "@
     $result = if ($Secret) {
