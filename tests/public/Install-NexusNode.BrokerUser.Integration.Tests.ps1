@@ -87,19 +87,30 @@ Describe 'A broker user per node in the node lab (K45)' -Tag 'Integration' {
         Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { $config }
         $null = Connect-NexusInfra -Token $token
 
+        # Each phase says when it starts: a phase that hangs is then visible in the CI log.
+        $phase = { param([string]$Name) Write-Information -MessageData "[$([datetime]::UtcNow.ToString('HH:mm:ss'))] broker user test: $Name" -InformationAction Continue }
+        & $phase 'the broker answers over ssh'
+        $null = & $broker -Script 'rmq list_users --formatter json'
         # From a clean node: an earlier test may have left it installed with the shared user.
+        & $phase 'remove node-lab1'
         $null = $labHost | Remove-NexusNode -Confirm:$false
+        & $phase 'preflight'
         $preflight = @($labHost | Test-NexusHost)
 
+        & $phase 'first install'
         $first = @($labHost | Install-NexusNode -RabbitMqUrl $rabbitMqUrl -InternalApiToken $internalToken)
+        & $phase 'read the broker'
         $userAfterInstall = & $getUser
         $connections = (& $broker -Script 'rmq list_connections user --formatter json').StdOut | ConvertFrom-Json
         $password = & $agentPassword
+        & $phase 'authenticate with the agent''s password'
         $acceptedBefore = & $authenticates -Password $password
         $nodes = @(& $module { param($Api) Invoke-NexusApi @Api -Method GET -Path '/nodes' } @{ BaseUrl = $config.Api.BaseUrl; Token = $token })
 
+        & $phase 'second install'
         $second = @($labHost | Install-NexusNode -RabbitMqUrl $rabbitMqUrl -InternalApiToken $internalToken)
 
+        & $phase 'remove'
         $removed = @($labHost | Remove-NexusNode -Confirm:$false)
         $userAfterRemove = & $getUser
         $acceptedAfter = & $authenticates -Password $password
