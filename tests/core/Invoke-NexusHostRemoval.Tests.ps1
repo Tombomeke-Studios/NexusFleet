@@ -75,7 +75,7 @@ Describe 'Invoke-NexusHostRemoval' {
             }
         }
 
-        It 'also removes the agent proxy and its Caddyfile, with what an interrupted installation kept of it (K33)' {
+        It 'also removes the agent proxy, its Caddyfile and TLS files (K34), with what an interrupted installation kept of it (K33)' {
             $fake.Hosts['10.0.0.5'].Proxy = @{ Hash = 'abc'; Image = 'caddy:2.10.2-alpine' }
 
             $result = & $remove
@@ -85,7 +85,7 @@ Describe 'Invoke-NexusHostRemoval' {
             $fake.Hosts['10.0.0.5'].Proxy | Should -BeNullOrEmpty
             Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -Times 1 -Exactly -ParameterFilter {
                 $Command -match "docker rm -f 'nexusfleet-agent-proxy' 'nexusfleet-agent-proxy-previous'" -and
-                $Command -match "rm -f '/etc/nexusinfra/agent-proxy/Caddyfile' '/etc/nexusinfra/agent-proxy/Caddyfile.previous'"
+                $Command -match "rm -f '/etc/nexusinfra/agent-proxy/Caddyfile' '/etc/nexusinfra/agent-proxy/Caddyfile.previous' '/etc/nexusinfra/agent-proxy/agent.crt' '/etc/nexusinfra/agent-proxy/agent.crt.previous' '/etc/nexusinfra/agent-proxy/agent.key' '/etc/nexusinfra/agent-proxy/agent.key.previous'"
             }
         }
 

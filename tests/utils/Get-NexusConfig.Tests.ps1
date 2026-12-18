@@ -324,6 +324,32 @@ Describe 'Get-NexusConfig' {
 
             { Get-NexusConfig -Path $repoConfig -LocalPath $localPath } | Should -Throw -ExpectedMessage '*Agent.Proxy.Port must differ from Agent.Port*'
         }
+
+        It 'has TLS off by default, with a certificate of a year renewed 30 days before its end (K34)' {
+            $tls = (Get-NexusConfig -Path $repoConfig -LocalPath $localPath).Agent.Proxy.Tls
+
+            $tls.Enabled | Should -BeFalse
+            $tls.ValidDays | Should -Be 365
+            $tls.RenewDays | Should -Be 30
+        }
+
+        It 'accepts TLS on together with the proxy' {
+            Set-Content -Path $localPath -Value "@{ Agent = @{ Proxy = @{ Enabled = `$true; AllowFrom = '10.0.0.2'; Tls = @{ Enabled = `$true } } } }"
+
+            (Get-NexusConfig -Path $repoConfig -LocalPath $localPath).Agent.Proxy.Tls.Enabled | Should -BeTrue
+        }
+
+        It 'refuses TLS without the proxy: the proxy serves the certificate' {
+            Set-Content -Path $localPath -Value "@{ Agent = @{ Proxy = @{ Tls = @{ Enabled = `$true } } } }"
+
+            { Get-NexusConfig -Path $repoConfig -LocalPath $localPath } | Should -Throw -ExpectedMessage '*Agent.Proxy.Tls.Enabled needs Agent.Proxy.Enabled*'
+        }
+
+        It 'refuses a RenewDays that is not less than ValidDays' {
+            Set-Content -Path $localPath -Value '@{ Agent = @{ Proxy = @{ Tls = @{ ValidDays = 30; RenewDays = 30 } } } }'
+
+            { Get-NexusConfig -Path $repoConfig -LocalPath $localPath } | Should -Throw -ExpectedMessage '*Agent.Proxy.Tls.RenewDays must be less than*'
+        }
     }
 
     It 'lists every problem at once, not only the first' {

@@ -23,7 +23,10 @@ function ConvertTo-NexusHostList {
     Values for the fields an entry does not set.
 
     .PARAMETER AgentPort
-    The agent's port (config Agent.Port), for the default agentUrl http://<address>:<port>.
+    The agent's port (config Agent.Port, Get-NexusAgentPort), for the default agentUrl <scheme>://<address>:<port>.
+
+    .PARAMETER AgentScheme
+    The scheme of the default agentUrl: http, or https when the agent proxy does TLS (Get-NexusAgentScheme, K34).
 
     .EXAMPLE
     $list = ConvertTo-NexusHostList -Entry @(@{ name = 'node-a'; address = '10.0.0.5'; user = 'fleet'; location = 'home' }) -AgentPort 9100
@@ -38,7 +41,10 @@ function ConvertTo-NexusHostList {
         [hashtable]$Defaults = @{},
 
         [Parameter(Mandatory)]
-        [int]$AgentPort
+        [int]$AgentPort,
+
+        [ValidateSet('http', 'https')]
+        [string]$AgentScheme = 'http'
     )
 
     $knownFields = 'name', 'address', 'port', 'user', 'location', 'role', 'keyFile', 'reach', 'agentUrl', 'jumpHost', 'jumpKeyFile'
@@ -119,7 +125,7 @@ function ConvertTo-NexusHostList {
         # An outbound agent is never called on an address of its own, so it has no agent URL.
         $agentUrl = if ($value.reach -eq 'outbound') { $null }
         elseif ($value.agentUrl) { $value.agentUrl }
-        else { "http://$($value.address):$AgentPort" }
+        else { "${AgentScheme}://$($value.address):$AgentPort" }
         $hosts.Add([pscustomobject]@{
                 PSTypeName  = 'NexusFleet.Host'
                 Name        = $value.name

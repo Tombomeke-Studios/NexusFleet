@@ -71,7 +71,8 @@ function Get-FakeCommandResult {
 }
 
 function Invoke-FakeHostCommand {
-    # -Secret: what the step sends on stdin; the first line of the agent's is its broker URL (kept as BrokerUrl).
+    # -Secret: the stdin lines of the command. The agent's first line is its broker URL (kept as BrokerUrl, K45); the
+    # agent proxy with TLS (K34) needs them too.
     param([hashtable]$Fake, [string]$HostName, [string]$Command, [securestring]$Password, [securestring[]]$Secret)
     $state = $Fake.Hosts[$HostName]
     if (-not $state) {
@@ -88,7 +89,8 @@ function Invoke-FakeHostCommand {
 
     switch -Regex ($Command) {
         # The step AgentProxy (K33): its commands name the proxy container and never the agent's. Proxy holds the hash
-        # of the Caddyfile it runs with; ProxyPrevious the one kept until the installation succeeded.
+        # of the Caddyfile it runs with; ProxyPrevious the one kept until the installation succeeded. With TLS (K34) it
+        # also holds the certificate written on the host (the first stdin line, base64) and the fingerprint label.
         '(?s)^(?!.*nexusinfra-node-agent).*nexusfleet-agent-proxy' {
             if ($Command -match 'restored=yes') {
                 if ($state.Proxy) { $Fake.Changes.Add("$HostName remove proxy") }
@@ -111,8 +113,10 @@ function Invoke-FakeHostCommand {
                     $Fake.Changes.Add("$HostName start proxy")
                     if (& $fail 'AgentProxy') { return Get-FakeCommandResult -HostName $HostName -ExitCode 125 -StdErr 'docker: address already in use.' }
                     $state.Proxy = @{
-                        Hash  = [regex]::Match($Command, "nexusfleet\.caddyfile=([0-9a-f]+)").Groups[1].Value
-                        Image = [regex]::Match($Command, "docker run .* '([^']+)' >/dev/null").Groups[1].Value
+                        Hash             = [regex]::Match($Command, "nexusfleet\.caddyfile=([0-9a-f]+)").Groups[1].Value
+                        Image            = [regex]::Match($Command, "docker run .* '([^']+)' >/dev/null").Groups[1].Value
+                        CertificateLabel = [regex]::Match($Command, "nexusfleet\.certificate=([0-9a-f]+)").Groups[1].Value
+                        Certificate      = if ($Secret) { [System.Net.NetworkCredential]::new('', $Secret[0]).Password } else { '' }
                     }
                 }
                 return Get-FakeCommandResult -HostName $HostName
@@ -120,7 +124,9 @@ function Invoke-FakeHostCommand {
             if ($Command -match 'sha256sum') {
                 if (-not $state.Proxy) { return Get-FakeCommandResult -HostName $HostName -StdOut 'exists=no' }
                 return Get-FakeCommandResult -HostName $HostName -StdOut 'exists=yes', "image=$($state.Proxy.Image)", 'running=true',
-                'restart=unless-stopped', 'network=host', "label=$($state.Proxy.Hash)", "file=$($state.Proxy.Hash)"
+                'restart=unless-stopped', 'network=host', "label=$($state.Proxy.Hash)", "file=$($state.Proxy.Hash)",
+                "certfile=$($state.Proxy.Certificate)", "keyfile=$(if ($state.Proxy.Certificate) { 'yes' } else { 'no' })",
+                "certificate=$($state.Proxy.CertificateLabel)"
             }
             # Complete: the kept proxy goes.
             if ($state.ProxyPrevious) { $Fake.Changes.Add("$HostName remove previous proxy") }

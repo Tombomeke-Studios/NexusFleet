@@ -18,6 +18,7 @@ the PowerShell Gallery and for a clone of the repository:
 | `config.psd1` | Your settings, in the same structure as `config/nexusinfra.psd1`, with only the keys you change |
 | `secrets/` | Stored secrets, on Windows (see [`Secrets.Store`](#secrets-where-secrets-are-kept)) |
 | `logs/` | One folder per run (see [`Log.Directory`](#log-the-run-logs)) |
+| `tls/` | The NexusFleet CA for TLS to the agent proxy (K34, K43): `nexusfleet-ca.pem` (public) and its key (Windows: DPAPI-encrypted `.clixml`; Linux, macOS: mode `600`). Made the first time it is needed; back it up ([security.md](security.md#tls-to-the-agent-proxy)) |
 
 The environment variable `NEXUSFLEET_HOME` names another folder (the tests use it, so they never touch your files).
 
@@ -121,6 +122,11 @@ With `Platform = 'Portainer'` these keys describe the Portainer server: `BaseUrl
 | `Proxy.Port` | `9101` | 1-65535, not `Agent.Port` | Where the proxy listens, on every address of the host (it runs on the host network, so `ufw` applies to it). |
 | `Proxy.AllowFrom` | `@()` | IP addresses or CIDR ranges | Who reaches the agent: the address the orchestrator connects from as the nodes see it (behind NAT: its public or gateway address), e.g. `@('192.168.1.10')` or `@('10.0.0.0/24')`. No host names. Required when `Proxy.Enabled` is `$true`; every other connection is closed at once. |
 | `Proxy.ConfigFile` | `/etc/nexusinfra/agent-proxy/Caddyfile` | absolute Linux path | The proxy's Caddyfile on each host, written by NexusFleet. |
+| `Proxy.Tls.Enabled` | `$false` | `$true`/`$false`, only with `Proxy.Enabled` | TLS between the orchestrator and the proxy ([security.md](security.md#tls-to-the-agent-proxy), K34). On, every `reach: direct` node gets a certificate of the NexusFleet CA for the address of its agentUrl, the proxy speaks https only, and a host's default agentUrl becomes `https://<address>:<Proxy.Port>`. The orchestrator must trust the CA first (`Export-NexusFleetCertificate` and a `docker-compose.override.yml`). Off again: plain http, and the certificate leaves the host. |
+| `Proxy.Tls.ValidDays` | `365` | 1-3650 | How long a node certificate is valid (never longer than the CA). |
+| `Proxy.Tls.RenewDays` | `30` | 0-3650, less than `ValidDays` | A certificate valid for fewer days than this is renewed by the next `Install-NexusNode` or `Sync-NexusFleet`. |
+| `Proxy.Tls.CertificateFile` | `/etc/nexusinfra/agent-proxy/agent.crt` | absolute Linux path | The node certificate on each host (mode `600`, root). |
+| `Proxy.Tls.KeyFile` | `/etc/nexusinfra/agent-proxy/agent.key` | absolute Linux path | Its private key on each host (mode `600`, root); it arrives over the stdin of ssh. |
 
 ### `Docker`: installing Docker on a host that has none
 

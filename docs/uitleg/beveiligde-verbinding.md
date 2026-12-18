@@ -165,7 +165,138 @@ Op een node, na de installatie: `curl http://<node>:9100/health` vanaf een ander
 
 ---
 
-# Een broker-gebruiker per node (K45, K46)
+# Deel 2: TLS naar de agent-proxy (K34)
+
+## Wat het doet
+
+Met de proxy van deel 1 komt alleen de orchestrator bij de agent, maar wat hij stuurt (met het `INTERNAL_API_TOKEN`
+erin) is nog leesbaar op het netwerk. Met `Agent.Proxy.Tls.Enabled` spreekt de proxy alleen nog `https`. NexusFleet
+heeft daarvoor één eigen certificaatautoriteit (CA) die voor elke node een certificaat tekent; de orchestrator krijgt
+één keer het certificaat van die CA, zodat hij de nodes gelooft.
+
+## Waar het staat
+
+| Wat | Bestand |
+|---|---|
+| De keuzes en wat verworpen werd | `docs/ontwerpkeuzes.md`, K34 (TLS), K43 (de sleutel van de CA), K44 (sleuteltype en levensduur) |
+| De instellingen | `config/nexusinfra.psd1`: `Agent.Proxy.Tls` (`Enabled`, `ValidDays`, `RenewDays`, `CertificateFile`, `KeyFile`); regels in `src/utils/Get-NexusConfig.ps1` |
+| De CA maken en lezen | `src/utils/Get-NexusCertificateAuthority.ps1` |
+| De sleutel van de CA bewaren en lezen | `src/utils/Save-NexusCaKey.ps1`, `src/utils/Get-NexusCaKey.ps1` |
+| Een certificaat per node, en het controleren | `src/utils/New-NexusNodeCertificate.ps1`, `src/utils/Test-NexusNodeCertificate.ps1` |
+| `https` in de agent-URL | `src/utils/Get-NexusAgentScheme.ps1`, `src/utils/ConvertTo-NexusHostList.ps1` (`-AgentScheme`) |
+| De stap op de host | `src/connectors/NexusInfra/AgentProxy.ps1` (Test, Apply, Rollback, Complete) |
+| De CA maken vóór de parallelle lus, en een `http://`-agentUrl weigeren | `src/public/Install-NexusNode.ps1` |
+| Het CA-certificaat voor de orchestrator | `src/public/Export-NexusFleetCertificate.ps1`; de handleiding met `docker-compose.override.yml` in `docs/security.md` |
+| Het lab en de test | `lab/node-lab/docker-compose.yml` (`NODE_EXTRA_CA_CERTS`), `tests/public/Install-NexusNode.Tls.Integration.Tests.ps1` |
+
+## Hoe het werkt
+
+1. **De CA, één keer.** `Install-NexusNode` roept vóór de parallelle lus `Get-NexusCertificateAuthority -Create` op. Is er
+   nog geen CA, dan maakt die een sleutel en een certificaat met .NET:
+
+   ```powershell
+   $key = [System.Security.Cryptography.ECDsa]::Create([System.Security.Cryptography.ECCurve+NamedCurves]::nistP256)
+   $request = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new($nameBuilder.Build(), $key, [System.Security.Cryptography.HashAlgorithmName]::SHA256)
+   $request.CertificateExtensions.Add([System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($true, $true, 0, $true))
+   $certificate = $request.CreateSelfSigned($now.AddHours(-1), $now.AddYears($Years))
+   ```
+
+   Vóór de lus, omdat twee hosts tegelijk anders elk hun eigen CA zouden maken. Eerst wordt de sleutel bewaard
+   (`Save-NexusCaKey`), dan pas het certificaat: zo blijft er nooit een certificaat zonder sleutel achter.
+2. **De sleutel bewaren (K43).** Op Windows een `SecureString` met `Export-Clixml` (DPAPI). Op Linux en macOS eerst een
+   leeg bestand, dan de rechten, dan pas de inhoud:
+
+   ```powershell
+   $null = New-Item -Path $file -ItemType File
+   [System.IO.File]::SetUnixFileMode($file, [System.IO.UnixFileMode]'UserRead, UserWrite')
+   Set-Content -LiteralPath $file -Value (...) -NoNewline
+   ```
+
+   `Get-NexusCaKey` weigert de sleutel als de groep of anderen hem mogen lezen (`-band` met hun bits).
+3. **De Test van AgentProxy** laat de host het certificaat als één base64-regel afdrukken (het is publiek) en zeggen of
+   de sleutel er is. Lokaal wordt het teruggelezen en gecontroleerd door `Test-NexusNodeCertificate`: een `X509Chain`
+   met alleen onze CA als vertrouwde wortel, `MatchesHostname` voor het adres van de agentUrl, en het aantal dagen dat
+   het nog geldig is. Daarnaast moet het label `nexusfleet.certificate` op de container de vingerafdruk (SHA-256) van
+   dat certificaat zijn: dan serveert Caddy precies dat certificaat.
+4. **Apply** maakt een nieuw certificaat en een nieuwe sleutel (`New-NexusNodeCertificate`), zet de sleutel bij de
+   geheimen van de run (`Add-NexusLogSecret`), en stuurt beide als base64-regels over stdin. Het script leest ze eerst:
+
+   ```bash
+   IFS= read -r certificate
+   IFS= read -r key
+   ...
+   sudo -n install -m 600 /dev/null '/etc/nexusinfra/agent-proxy/agent.key'
+   printf '%s' "$key" | base64 -d | sudo -n tee '/etc/nexusinfra/agent-proxy/agent.key' >/dev/null
+   ```
+
+   `install -m 600 /dev/null` maakt een leeg bestand met mode 600, dus de sleutel is nooit leesbaar voor anderen.
+   `printf` is een ingebouwd commando van bash: de sleutel staat nergens op een opdrachtregel. De Caddyfile krijgt
+   `https://:9101` en `tls /etc/caddy/agent.crt /etc/caddy/agent.key`; beide bestanden worden read-only in de container
+   gezet.
+5. **Rollback en Complete** behandelen certificaat en sleutel zoals de Caddyfile: Apply zet ze opzij als `.previous`,
+   Rollback zet ze terug, Complete ruimt ze op (K26).
+6. **De orchestrator** gebruikt de gewone `fetch` van Node. Node gelooft een extra CA alleen via
+   `NODE_EXTRA_CA_CERTS`. Dat zet de beheerder in een `docker-compose.override.yml`, met het bestand van
+   `Export-NexusFleetCertificate` als volume. Het node-lab doet hetzelfde.
+
+## Waarom zo
+
+- **Een eigen CA, geen zelfondertekend certificaat per node:** dan zou de orchestrator elk certificaat apart moeten
+  kennen. Nu kent hij er één, en elke nieuwe node werkt meteen. `NODE_TLS_REJECT_UNAUTHORIZED=0` werd verworpen: dat
+  zet de controle van elk certificaat uit.
+- **.NET in plaats van openssl:** werkt op elke pc met PowerShell 7, en de sleutel komt nooit op een opdrachtregel.
+- **Een bestand met mode 600 op Linux en macOS** (K43) en niet SecretManagement: de CA is nodig bij elke installatie,
+  ook onbewaakt, en een kluis vraagt een wachtwoord per sessie. NexusFleet bewaart zijn SSH-sleutel al zo.
+- **Het adres van de agentUrl als SAN**, niet het ssh-adres: in het lab en achter een jump host verschillen die, en Node
+  controleert het adres waarnaar hij verbindt.
+- **Elke Apply een nieuw certificaat** (K44): eenvoudiger dan "het oude hergebruiken als het nog goed is".
+
+## PowerShell-concepten
+
+- **`CertificateRequest`**: maakt certificaten in .NET, ook zelf ondertekend.
+  https://learn.microsoft.com/dotnet/api/system.security.cryptography.x509certificates.certificaterequest
+- **`X509Chain` met `CustomRootTrust`**: controleert een certificaat tegen alleen de CA's die je zelf opgeeft.
+  https://learn.microsoft.com/dotnet/api/system.security.cryptography.x509certificates.x509chainpolicy.customtruststore
+- **`File.SetUnixFileMode`**: zet de rechten van een bestand zonder `chmod` aan te roepen.
+  https://learn.microsoft.com/dotnet/api/system.io.file.setunixfilemode
+- **`Export-Clixml` met een `SecureString`**: op Windows met DPAPI versleuteld.
+  https://learn.microsoft.com/powershell/module/microsoft.powershell.utility/export-clixml
+- **`-band`**: bitsgewijs "en", hier om te zien of een rechtenbit van de groep of anderen aan staat.
+  https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_arithmetic_operators
+- **`Mock` met `$Secret`** in de nep-fleet: de test leest de stdin-regels die naar de host zouden gaan.
+  https://pester.dev/docs/usage/mocking
+
+## Zelf proberen
+
+```powershell
+Import-Module ./NexusFleet.psd1 -Force
+# Het certificaat van de CA (de CA wordt de eerste keer gemaakt in je gebruikersmap, map tls):
+Export-NexusFleetCertificate -Path ./nexusfleet-ca.pem
+# Een nodecertificaat bekijken zoals NexusFleet het maakt:
+& (Get-Module NexusFleet) { (New-NexusNodeCertificate -Address '10.0.0.5' -ValidDays 365).CertificatePem }
+
+# Zien falen: TLS aan zonder de proxy
+#   @{ Agent = @{ Proxy = @{ Tls = @{ Enabled = $true } } } }  ->  "Agent.Proxy.Tls.Enabled needs Agent.Proxy.Enabled"
+# Zien falen (Linux/macOS): de sleutel leesbaar maken voor anderen
+#   chmod 644 ~/.config/nexusfleet/tls/nexusfleet-ca.key  ->  NexusFleet.CaKeyUnprotected
+
+# De tests
+Invoke-Pester -Path ./tests/utils/NexusCertificate.Tests.ps1, ./tests/connectors/NexusInfra/AgentProxy.Tests.ps1 -Output Detailed
+```
+
+## Controlevragen
+
+1. Waarom maakt `Install-NexusNode` de CA vóór de parallelle lus, en niet de stap AgentProxy op elke host?
+2. Waarom komt de sleutel van een node over stdin naar de host, en waarom eerst `install -m 600 /dev/null` en dan pas de
+   inhoud?
+3. Welke drie dingen controleert `Test-NexusNodeCertificate`, en waarom is "van deze CA" niet genoeg?
+4. Waarom is het adres in het certificaat dat van de agentUrl, en niet het ssh-adres van de host?
+5. Wat moet de beheerder op de NexusInfra-server doen voor de eerste installatie met TLS, en wat gebeurt er als hij het
+   vergeet?
+
+---
+
+# Deel 3: een broker-gebruiker per node (K45, K46)
 
 ## Wat het doet
 

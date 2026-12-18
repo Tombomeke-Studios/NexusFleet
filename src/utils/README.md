@@ -31,6 +31,11 @@ Small internal functions the rest of the module builds on. None is exported.
 | `ConvertTo-NexusCaddyfile.ps1` | The agent proxy's Caddyfile: only the allowlist reaches `127.0.0.1:<agent port>`, every other connection is closed (K33) |
 | `Get-NexusAgentProxyHash.ps1` | The SHA-256 of that Caddyfile, which the step AgentProxy compares with the label and the file on the host |
 | `Get-NexusAgentPort.ps1` | The port the control plane calls the agent on: `Agent.Proxy.Port` with the proxy on, else `Agent.Port`; used for a host's default agentUrl |
+| `Get-NexusAgentScheme.ps1` | `https` when the agent proxy does TLS (K34), else `http`: the scheme of a host's default agentUrl |
+| `Get-NexusCertificateAuthority.ps1` | The NexusFleet CA's certificate from `tls/` in the user folder; `-Create` makes the CA once (ECDSA P-256, 10 years, .NET `CertificateRequest`) |
+| `Save-NexusCaKey.ps1`, `Get-NexusCaKey.ps1` | The only two that know where the CA's private key lives (K43): DPAPI file on Windows, mode `600` file on Linux and macOS (refused when others may read it) |
+| `New-NexusNodeCertificate.ps1` | A certificate and key for one node's agent proxy, signed by the CA, with the agentUrl's address as SAN |
+| `Test-NexusNodeCertificate.ps1` | Checks a certificate as the orchestrator would: signed by this CA, for that address, not too close to its end |
 | `Test-NexusLoopbackHost.ps1` | Whether an address is this computer's own (localhost, 127.x, ::1): never valid for the broker or the agent link a node gets (K25) |
 | **Talking to hosts** | |
 | `Get-NexusSshParameter.ps1` | The ssh settings of one host (from the inventory and the config), as a splat for `Invoke-NexusHostCommand` |

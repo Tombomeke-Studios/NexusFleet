@@ -108,7 +108,8 @@ function Install-NexusNode {
     space, and the broker reachable from the host; the orchestrator must reach each host's agentUrl. Store the
     agent's secrets once with Set-NexusAgentSecret (it asks for them and builds the broker URL).
     Error ids: NexusFleet.BrokerUrlInvalid (also a broker on localhost), NexusFleet.AgentLinkLoopback (an outbound
-    host, and an agent link URL on localhost), NexusFleet.TokenNotStored (no secret stored and no .env set),
+    host, and an agent link URL on localhost), NexusFleet.AgentUrlNotHttps (Agent.Proxy.Tls on, and an agentUrl with
+    http://), NexusFleet.TokenNotStored (no secret stored and no .env set),
     NexusFleet.EnvFileUnreadable, NexusFleet.EnvFileIncomplete, NexusFleet.NotConnected.
     Logs: logs/<RunId>/<host>.log per host and run.log for the run, in your NexusFleet user folder. Called by
     Add-NexusNode, Update-NexusNode or Sync-NexusFleet, it writes into the run of that command.
@@ -171,6 +172,20 @@ function Install-NexusNode {
             }
         }
 
+        # With TLS to the agent proxy (K34) the proxy speaks https only: an agentUrl with http:// would leave the node
+        # unreachable for the orchestrator. Stop before any host is touched. (The default agentUrl is https already.)
+        $tls = $config.Agent.Proxy.Enabled -and $config.Agent.Proxy.Tls.Enabled
+        if ($tls) {
+            $plainHosts = @($hosts | Where-Object { $_.Reach -ne 'outbound' -and $_.AgentUrl -notmatch '^https://' })
+            if ($plainHosts.Count -gt 0) {
+                $message = "Agent.Proxy.Tls.Enabled is on, so the agent proxy speaks https only, but these hosts have an agentUrl that is not https: " +
+                "$(($plainHosts | ForEach-Object { "$($_.Name) ($($_.AgentUrl))" }) -join ', '). Fix: remove agentUrl from the inventory " +
+                "(the default is https://<address>:$($config.Agent.Proxy.Port)), or write it with https://."
+                $PSCmdlet.ThrowTerminatingError([System.Management.Automation.ErrorRecord]::new(
+                        [System.ArgumentException]::new($message), 'NexusFleet.AgentUrlNotHttps', 'InvalidArgument', $plainHosts[0].Name))
+            }
+        }
+
         # The agent's secrets, only when something will really be installed (a dry run needs none).
         $secrets = $null
         if (@($work | Where-Object { -not $_.PlanOnly }).Count -gt 0) {
@@ -193,6 +208,13 @@ function Install-NexusNode {
                             [System.ArgumentException]::new($message), 'NexusFleet.AgentLinkLoopback', 'InvalidArgument', $linkUrl))
                 }
             }
+        }
+
+        # The NexusFleet CA signs each node's certificate (K34). It is made here, once, before the hosts run in
+        # parallel: two hosts must never each make a CA of their own. A dry run makes nothing.
+        if ($tls -and @($work | Where-Object { -not $_.PlanOnly -and $_.HostInfo.Reach -ne 'outbound' }).Count -gt 0) {
+            $authority = Get-NexusCertificateAuthority -Create
+            Write-Verbose "Node certificates are signed by $($authority.Subject), valid until $($authority.NotAfter)."
         }
 
         # Every secret of this run is redacted from its logs: the API token, the agent secrets, and a broker password

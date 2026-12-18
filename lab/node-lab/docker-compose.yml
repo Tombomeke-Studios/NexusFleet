@@ -66,8 +66,13 @@ services:
       NODE_AGENT_URL: http://172.29.50.21:9100
       # Empty unless Start-NodeLab.ps1 -WithRunner: then the New node button installs through the runner below.
       FLEET_RUNNER_URL: ${FLEET_RUNNER_URL:-}
-    # The database in a volume, so the migrations above and the orchestrator see the same file.
-    volumes: ['orchestrator-data:/data']
+      # TLS to the agent proxy (K34): Node's fetch trusts the NexusFleet CA too, as docs/security.md tells an admin.
+      NODE_EXTRA_CA_CERTS: /etc/nexusfleet/nexusfleet-ca.pem
+    # The database in a volume, so the migrations above and the orchestrator see the same file. The CA certificate,
+    # exported by Start-NodeLab.ps1 before the start, read-only.
+    volumes:
+      - orchestrator-data:/data
+      - ./.keys/nexusfleet-ca.pem:/etc/nexusfleet/nexusfleet-ca.pem:ro
     depends_on:
       rabbitmq: { condition: service_started }
       # Skipped when the profile "migrate" is off (NexusInfra 0.4.x).

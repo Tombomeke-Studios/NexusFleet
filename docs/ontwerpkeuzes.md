@@ -1012,32 +1012,55 @@ niets, K11.)
   met een integratietest in het node-lab (#259): node-lab1 mag node-lab2 niet meer bereiken op 9100, de proxy moet zijn
   verbinding sluiten, en NexusInfra moet de node nog besturen.
 
-### K34 — TLS tussen de orchestrator en de agent-proxy (#262, voorstel van Claude Code, door Tom te bevestigen)
+### K34 — TLS tussen de orchestrator en de agent-proxy (#262, gebouwd; bouwen bevestigd door Tom op 2026-12-14)
 
 **Vraag.** Met K33 ziet alleen de orchestrator de agent, maar het verkeer (met het `INTERNAL_API_TOKEN` in elke
 aanvraag) gaat nog leesbaar over het netwerk. Kan de proxy TLS doen?
 
-**Wat NexusInfra kan.** `https://` in `AGENT_URL` werkt, maar de orchestrator controleert het certificaat tegen de
-publieke CA's van Node. Een zelfondertekend certificaat (Caddy's `tls internal`, een eigen CA per node) wordt dus
-geweigerd, en een publiek certificaat (Let's Encrypt) vraagt een domeinnaam per node en een open poort 80 of 443.
+**Wat NexusInfra kan** (nagelezen in `services/orchestrator/src/api.ts`, alleen gelezen). `agentFetch` roept de gewone
+`fetch` van Node op, zonder eigen dispatcher en zonder `rejectUnauthorized`; in 0.4.0 net zo. `https://` in `AGENT_URL`
+werkt dus, maar het certificaat wordt gecontroleerd tegen de publieke CA's van Node. Een zelfondertekend certificaat
+wordt geweigerd, en een publiek certificaat (Let's Encrypt) vraagt een domeinnaam per node en een open poort 80 of 443.
+Een eigen CA vertrouwt Node alleen via de omgevingsvariabele `NODE_EXTRA_CA_CERTS`, die de bundels niet doorgeven.
 
-**Voorstel (niet gebouwd).**
-- NexusFleet maakt één eigen CA in de gebruikersmap (met .NET `CertificateRequest`, zonder openssl), en geeft elke node
-  een certificaat met zijn adres als SAN. De sleutel gaat over stdin naar de host (mode 600), zoals de geheimen van de
-  agent; Caddy gebruikt het met `tls <cert> <key>`; de `agentUrl` wordt `https://<adres>:9101`.
-- De orchestrator moet die CA vertrouwen: `NODE_EXTRA_CA_CERTS=/certs/nexusfleet-ca.pem` en het bestand als volume in
-  zijn container. Dat is geen codewijziging, maar de compose-bestanden van NexusInfra geven het nog niet door: een
-  `fleet-support:`-wijziging in NexusInfra (een optionele `NODE_EXTRA_CA_CERTS` en een map voor CA's bij de orchestrator),
-  of een `docker-compose.override.yml` die de beheerder zelf schrijft.
+**Gebouwd (Tom besliste op 2026-12-14 dat K34 gebouwd wordt, zonder NexusInfra te veranderen).**
+- Een schakelaar `Agent.Proxy.Tls.Enabled`, standaard **uit**, en alleen geldig met de proxy aan. De demo, de bestaande
+  tests en bestaande nodes veranderen niet.
+- NexusFleet maakt één eigen CA in de gebruikersmap (`tls/`), met .NET `CertificateRequest` (geen openssl), op Windows,
+  Linux en macOS gelijk. Hoe de sleutel bewaard wordt: K43. Sleuteltype en levensduur: K44.
+- Elke node krijgt een eigen certificaat met het adres van zijn agentUrl als SAN. Certificaat en sleutel gaan over stdin
+  naar de host, in bestanden met mode 600; Caddy gebruikt ze met `tls <cert> <key>` op `Agent.Proxy.Port`. De
+  standaard-agentUrl wordt `https://<adres>:9101` (`Get-NexusAgentScheme`); een `http://`-agentUrl in de inventaris wordt
+  geweigerd (`NexusFleet.AgentUrlNotHttps`).
+- De stap AgentProxy leest het certificaat op de host terug en controleert het zoals de orchestrator: van deze CA, voor
+  dit adres, nog minstens `RenewDays` geldig, en de proxy serveert precies dat certificaat (vingerafdruk als label).
+  Een tweede run verandert dus niets; Rollback en Complete zoals K26/K33 (certificaat en sleutel ook als `.previous`).
+- De orchestrator vertrouwt de CA via een **`docker-compose.override.yml`** die de beheerder naast het compose-bestand
+  van NexusInfra zet: `NODE_EXTRA_CA_CERTS` en het bestand van `Export-NexusFleetCertificate` als read-only volume
+  (stap voor stap in `docs/security.md`). Dat werkt met elke uitgebrachte NexusInfra. Let op: staat er in `.env` een
+  regel `COMPOSE_FILE` (het installatiescript zet die bij een GPU), dan moet het override-bestand daar bij.
+- Het node-lab doet hetzelfde in zijn eigen compose, en een integratietest
+  (`tests/public/Install-NexusNode.Tls.Integration.Tests.ps1`) bewijst het op NexusInfra 0.4.0, 0.4.1 en `dev`.
+
+**Een `fleet-support:`-wijziging in NexusInfra** haalt de handmatige override weg. Tom keurde ze goed; ze staat sinds
+NexusInfra PR #584 op `dev` (nog niet uitgebracht, niet vanuit deze branch gemaakt): de bundels geven
+`NODE_EXTRA_CA_CERTS` door aan de orchestrator en zetten de map `certs/` van de bundel read-only op `/certs`
+(`EXTRA_CA_CERTS_DIR` kiest een andere map). Vanaf de volgende release is het dus: het PEM-bestand in `certs/` en
+`NODE_EXTRA_CA_CERTS=/certs/nexusfleet-ca.pem` in `.env`. De override blijft de weg voor 0.4.0 en 0.4.1.
+De prijs van beide wegen: Node vertrouwt de CA voor elke naam, niet alleen voor de nodes. Daarom verlaat de sleutel de
+gebruikersmap nooit (K43).
 
 **Verworpen.**
 - *`NODE_TLS_REJECT_UNAUTHORIZED=0`* in de orchestrator: zet de controle van **elk** certificaat uit, ook naar buiten.
 - *Caddy's `tls internal`*: een eigen CA per node, die de orchestrator allemaal zou moeten kennen.
 - *TLS in de agent zelf*: vraagt een wijziging in de agent van NexusInfra; de proxy doet het zonder.
+- *De CA maken met openssl*: niet op elke Windows-pc, en een extern programma met de sleutel op de opdrachtregel of in
+  een tijdelijk bestand. .NET heeft alles in PowerShell zelf.
 
-**Wat Tom moet kiezen.** Bouwen met een `docker-compose.override.yml` als handleiding, of eerst de `fleet-support:`-
-wijziging in NexusInfra vragen. Tot dan: K33 zonder TLS, en voor een node buiten het eigen netwerk `reach: outbound`
-(de agent link gaat over `wss://`).
+**Gevolg.**
+- Zonder de override weigert de orchestrator het certificaat: de stap AgentReachable faalt en de installatie wordt
+  teruggedraaid. Daarom staat de override in de handleiding vóór het aanzetten.
+- Het certificaat van een verwijderde node blijft geldig tot het verloopt (geen intrekkingslijst): daarom één jaar.
 
 ### K35 — Een eigen broker-gebruiker per node, en TLS naar de broker (#260, #261, voorstel van Claude Code, door Tom te bevestigen)
 
@@ -1125,6 +1148,59 @@ publiceren). Standaard blijft het `amqp://`.
     maakt Tom de server in het panel. Twee scripts zijn elk korter en apart te tonen.
 - **Gevolg:** de controles verwachten een server zonder beleid ("keep every backup"). Wie de back-updemo een tweede keer
   wil tonen, zet het beleid in het panel terug of maakt de server opnieuw.
+
+### K43 — De sleutel van de NexusFleet-CA bewaren (#291, voorstel van Claude Code, door Tom te bevestigen)
+
+**Vraag.** De CA van K34 tekent het certificaat van elke node. Wie haar privésleutel heeft, kan zich tegenover de
+orchestrator voordoen als elke node. Waar en hoe bewaart NexusFleet die sleutel?
+
+**Opties.** (1) Zoals de andere geheimen (K20): op Windows een DPAPI-bestand, op Linux en macOS SecretManagement met een
+kluis · (2) op Windows DPAPI, op Linux en macOS een bestand met mode `600` in een map met mode `700` · (3) een met een
+wachtwoord versleuteld PKCS#8-bestand · (4) de sleutel niet bewaren en bij elke run een nieuwe CA.
+
+**Voorstel: optie 2.** De sleutel verlaat de gebruikersmap nooit (`tls/`), en alleen `Save-NexusCaKey` en
+`Get-NexusCaKey` weten waar hij staat:
+- **Windows:** `tls/nexusfleet-ca.key.clixml`, een `SecureString` met `Export-Clixml`, dus met DPAPI versleuteld: alleen
+  hetzelfde Windows-account op dezelfde pc leest hem terug. Hetzelfde mechanisme als de geheimen van K20.
+- **Linux en macOS:** `tls/nexusfleet-ca.key` als PEM, eerst leeg aangemaakt met mode `600` (en de map `700`), pas dan
+  gevuld: geen moment leesbaar voor anderen. `Get-NexusCaKey` weigert een sleutel die de groep of anderen mogen lezen
+  (`NexusFleet.CaKeyUnprotected`), zoals ssh een privésleutel weigert. Zo bewaart NexusFleet ook zijn eigen SSH-sleutel
+  (K24), en die geeft al `sudo` op elke node: de CA-sleutel strenger bewaren dan die, wint weinig.
+
+**Verworpen.**
+- *Optie 1 op Linux en macOS:* SecretManagement vraagt een kluis en (met SecretStore) een kluiswachtwoord per sessie.
+  De CA is nodig bij elke installatie en elke vernieuwing, ook onbewaakt (`Sync-NexusFleet` als geplande taak, de runner
+  van K22 in een container). K20 weigerde een bestand voor geheimen die NexusFleet ook als parameter kan krijgen; een
+  CA-sleutel kan dat niet, en een bestand met mode 600 is wat elke CA-tool en elke SSH-sleutel doet.
+- *Optie 3:* het wachtwoord moet dan ergens bewaard worden: hetzelfde probleem een stap verder (zoals optie b van K20).
+- *Optie 4:* elke nieuwe CA moet opnieuw aan de orchestrator gegeven worden; dat kan niet bij elke run.
+
+**Gevolg.** Wie de map `tls/` verliest, maakt een nieuwe CA: een nieuw bestand voor de orchestrator en een nieuw
+certificaat voor elke node (de volgende `Install-NexusNode` of `Sync-NexusFleet` doet dat vanzelf). Daarom zegt
+`docs/security.md`: maak een back-up van die map, en bewaak hem zoals je SSH-sleutels.
+
+### K44 — Sleuteltype, levensduur en vernieuwing van de certificaten (#292, voorstel van Claude Code, door Tom te bevestigen)
+
+**Keuze.**
+- **ECDSA P-256** voor de CA en voor elke node: kleine sleutels en handtekeningen, snel, en aanvaard door Node (de
+  orchestrator), Caddy en .NET op elk platform. RSA 2048 kan ook, maar is groter en trager zonder voordeel hier.
+- **De CA: 10 jaar**, `CA:true` met padlengte 0 (er kan geen CA onder) en alleen `keyCertSign`/`cRLSign`. De orchestrator
+  krijgt de CA één keer; een korte CA zou die handmatige stap vaak terugbrengen.
+- **Een nodecertificaat: 365 dagen** (`Agent.Proxy.Tls.ValidDays`), vernieuwd als het nog minder dan **30 dagen**
+  (`RenewDays`) geldig is; nooit langer geldig dan de CA. Alleen `serverAuth`, geen CA, met SAN = de host van de
+  agentUrl (IP-adres of DNS-naam: dat adres controleert Node). Een verwijderde node houdt zijn certificaat tot het
+  verloopt, want er is geen intrekkingslijst: een jaar houdt dat venster kort genoeg zonder dat vernieuwen vaak nodig is.
+- **Vernieuwen gebeurt door de gewone stap:** de Test van AgentProxy ziet een certificaat dat bijna verloopt als "niet in
+  orde", dus `Sync-NexusFleet` meldt het als drift en herstelt het. Geen aparte cmdlet en geen planner in NexusFleet.
+- **Elke Apply maakt een nieuw certificaat met een nieuwe sleutel**, ook als alleen de allowlist veranderde. Eenvoudiger
+  uit te leggen dan "het oude hergebruiken als het nog goed is", en de sleutel verlaat de host zo nooit.
+
+**Verworpen.**
+- *Het certificaat voor het ssh-adres maken:* in het lab (ssh via `127.0.0.1`) en achter een jump host is dat niet het
+  adres dat de orchestrator gebruikt. De agentUrl is dat wel.
+- *Een certificaat van 10 jaar:* nooit vernieuwen, maar een gestolen sleutel blijft dan tien jaar bruikbaar.
+- *De sleutel op de host laten maken (CSR):* vraagt openssl op de host en een extra rondgang; nu blijft het één stap
+  met één ssh-opdracht, en de sleutel komt over stdin zoals de geheimen van de agent (K7).
 
 ### K45 — Een broker-gebruiker per node met `rabbitmqctl` over ssh (#261, optie A van K35, gekozen en bevestigd door Tom op 2026-12-14)
 

@@ -517,6 +517,101 @@ Describe 'Invoke-NexusHostInstall' {
         }
     }
 
+    Context 'TLS to the agent proxy (K34)' {
+        BeforeAll {
+            $savedUserFolder = $env:NEXUSFLEET_HOME
+            $env:NEXUSFLEET_HOME = Join-Path -Path $TestDrive -ChildPath 'tls-home'
+            $null = & $module { Get-NexusCertificateAuthority -Create }
+            $tlsConfig = & $module { Get-NexusConfig }
+            $tlsConfig.Health.VerifyTimeoutSeconds = 6
+            $tlsConfig.Health.PollIntervalSeconds = 2
+            $tlsConfig.Agent.Proxy.Enabled = $true
+            $tlsConfig.Agent.Proxy.AllowFrom = @('10.0.0.2')
+            $tlsConfig.Agent.Proxy.Tls.Enabled = $true
+            $tlsHost = Get-FakeHostInfo -Name 'node-web01' -Address '10.0.0.5'
+            $tlsHost.AgentUrl = 'https://10.0.0.5:9101'
+            $plainConfig = & $module { Get-NexusConfig }
+            $plainConfig.Health.VerifyTimeoutSeconds = 6
+            $plainConfig.Health.PollIntervalSeconds = 2
+            $plainConfig.Agent.Proxy.Enabled = $true
+            $plainConfig.Agent.Proxy.AllowFrom = @('10.0.0.2')
+            $plainHost = Get-FakeHostInfo -Name 'node-web01' -Address '10.0.0.5'
+            $plainHost.AgentUrl = 'http://10.0.0.5:9101'
+            $installWith = {
+                param([hashtable]$Config, [pscustomobject]$HostInfo)
+                & $module {
+                    param($HostInfo, $Config, $Session, $Secrets)
+                    Invoke-NexusHostInstall -HostInfo $HostInfo -Config $Config -Session $Session -Secrets $Secrets
+                } $HostInfo $Config $session (Get-FakeSecretSet)
+            }
+            # The certificate the fake host has, as the CA would check it.
+            $hostCertificate = {
+                $pem = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($fake.Hosts['10.0.0.5'].Proxy.Certificate))
+                [System.Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem($pem)
+            }
+        }
+
+        AfterAll {
+            $env:NEXUSFLEET_HOME = $savedUserFolder
+        }
+
+        BeforeEach {
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith {
+                Invoke-FakeHostCommand -Fake $fake -HostName $HostName -Command $Command -Secret $Secret
+            }
+        }
+
+        It 'on: the proxy serves a certificate for the agentUrl''s address, NexusInfra gets https; a second run changes nothing' {
+            $first = & $installWith -Config $tlsConfig -HostInfo $tlsHost
+            $second = & $installWith -Config $tlsConfig -HostInfo $tlsHost
+
+            $first.Success | Should -BeTrue -Because $first.Error
+            (& $hostCertificate).MatchesHostname('10.0.0.5', $false, $false) | Should -BeTrue
+            $fake.Hosts['10.0.0.5'].Proxy.CertificateLabel | Should -Be (& $hostCertificate).GetCertHashString([System.Security.Cryptography.HashAlgorithmName]::SHA256).ToLowerInvariant()
+            $fake.Nodes['node-web01'].agentUrl | Should -Be 'https://10.0.0.5:9101'
+            $second.Changed | Should -BeFalse
+        }
+
+        It 'turning TLS on for a proxy without it makes the proxy and the agent again' {
+            $null = & $installWith -Config $plainConfig -HostInfo $plainHost
+            $fake.Changes.Clear()
+
+            $result = & $installWith -Config $tlsConfig -HostInfo $tlsHost
+
+            $result.Success | Should -BeTrue -Because $result.Error
+            ($result.Steps | Where-Object Step -EQ 'AgentProxy').Outcome | Should -Be 'Applied'
+            $fake.Hosts['10.0.0.5'].Proxy.Certificate | Should -Not -BeNullOrEmpty
+        }
+
+        It 'off again: the proxy is made without a certificate and NexusInfra gets http' {
+            $null = & $installWith -Config $tlsConfig -HostInfo $tlsHost
+
+            $result = & $installWith -Config $plainConfig -HostInfo $plainHost
+
+            $result.Success | Should -BeTrue -Because $result.Error
+            $fake.Hosts['10.0.0.5'].Proxy.Certificate | Should -BeNullOrEmpty
+            $fake.Hosts['10.0.0.5'].ProxyPrevious | Should -BeNullOrEmpty
+            $fake.Nodes['node-web01'].agentUrl | Should -Be 'http://10.0.0.5:9101'
+        }
+
+        It 'a failure after the proxy step brings back the certificate that was served before (K26)' {
+            $null = & $installWith -Config $tlsConfig -HostInfo $tlsHost
+            $before = $fake.Hosts['10.0.0.5'].Proxy.CertificateLabel
+            $changed = & $module { Get-NexusConfig }
+            $changed.Health.VerifyTimeoutSeconds = 6
+            $changed.Health.PollIntervalSeconds = 2
+            $changed.Agent.Proxy.Enabled = $true
+            $changed.Agent.Proxy.AllowFrom = @('10.0.0.3')
+            $changed.Agent.Proxy.Tls.Enabled = $true
+            $fake.Unreachable.Add('node-web01')
+
+            $result = & $installWith -Config $changed -HostInfo $tlsHost
+
+            $result.Step | Should -Be 'AgentReachable'
+            $fake.Hosts['10.0.0.5'].Proxy.CertificateLabel | Should -Be $before
+        }
+    }
+
     Context 'ssh settings' {
         It 'uses the host''s key file and the configured known_hosts file for every step' {
             $withKey = $hostInfo.PSObject.Copy()

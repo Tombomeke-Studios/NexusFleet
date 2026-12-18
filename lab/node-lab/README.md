@@ -83,7 +83,11 @@ revoked. CI runs it in the job `Panel install`.
 - lab-only secrets (`.env`);
 - an API token with `write` and `admin`, checked again on every start;
 - a config override (with the agent link URL, and `ws://` allowed for this lab);
-- an inventory of the two direct hosts (`inventory.lab.json`), and one of the outbound host (`inventory.outbound.json`).
+- an inventory of the two direct hosts (`inventory.lab.json`), and one of the outbound host (`inventory.outbound.json`);
+- `nexusfleet-ca.pem`, the certificate of the NexusFleet CA in your user folder (`Export-NexusFleetCertificate`, made
+  the first time). The lab orchestrator trusts it through `NODE_EXTRA_CA_CERTS`, exactly as
+  [docs/security.md](../../docs/security.md#tls-to-the-agent-proxy) tells an admin to do it, so the TLS integration
+  test (`tests/public/Install-NexusNode.Tls.Integration.Tests.ps1`) can install nodes with `Agent.Proxy.Tls`.
 
 To start over with new secrets, delete `.keys/` after `-Remove`.
 
