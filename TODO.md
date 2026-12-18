@@ -223,6 +223,7 @@ Design: K36–K37 in `docs/ontwerpkeuzes.md` (proposals of Claude Code, for Tom 
 - [x] Node lab: a real running server through NexusInfra's API (`lab/node-lab/New-NexusLabServer.ps1`), and an integration test of the four backup cmdlets on it, against NexusInfra 0.4.0, 0.4.1 and dev (K36) (#274)
 - [x] Demo: the backup extra as a section of `summary.md`, with times and five checks, in CI and for the lab VMs (`lab/demo/Invoke-NexusBackupDemo.ps1`, K37) (#275)
 - [x] Fix the lab backup server: wait until it runs in the container that stays and its data directory can be read; a backup right after a reconcile restart read a removed container (#307)
+- [x] Retry the node lab start when an image registry fails for a moment: a 502 of Docker Hub stopped a CI job before any test ran (#309)
 - [ ] **[Tom]** Confirm K36–K37 (#283)
 
 ### `feature/publish`

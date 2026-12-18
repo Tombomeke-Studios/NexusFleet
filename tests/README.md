@@ -27,7 +27,7 @@ The run writes `TestResults/report-<suite>.md`, with every failure, its reason a
 | [`public/`](public/README.md) | The cmdlets, and the scale tests with 50 and 100 hosts |
 | [`runner/`](runner/README.md) | The runner behind the panel's "New node" button (prototype, K22) |
 | [`tools/`](tools/README.md) | The scripts in `tools/`: lint, build, the test report |
-| [`lab/`](lab/README.md) | The lab scripts CI and the demo rely on: `New-NexusLabServer.ps1` against a fake NexusInfra |
+| [`lab/`](lab/README.md) | The lab scripts CI and the demo rely on: `New-NexusLabServer.ps1` against a fake NexusInfra, `Invoke-NexusLabRetry.ps1` |
 
 ## Tags
 
