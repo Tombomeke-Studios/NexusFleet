@@ -1079,6 +1079,53 @@ publiceren). Standaard blijft het `amqp://`.
 
 **Wat Tom moet kiezen.** Optie A, optie B (met een vraag aan NexusInfra), of de gedeelde gebruiker houden.
 
+### K36 — Een echte server in het node-lab, via de API van NexusInfra (#274, voorstel van Claude Code, door Tom te bevestigen)
+
+- **Vraag:** de back-upcmdlets waren alleen getest tegen een nagebootst platform, omdat het node-lab geen servers
+  draait. Hoe krijgt het lab één kleine, echte server, zonder iets aan NexusInfra te veranderen?
+- **Gevonden** (NexusInfra 0.4.0, 0.4.1 en `dev`, 2026-12-14):
+  - `POST /deployments` met `{ name, dockerImage, nodeId, persistPaths }` maakt een server en start hem meteen: de
+    orchestrator stuurt de start naar de agent, die het image ophaalt. Status in `GET /deployments/:id`
+    (`pending` → `running`, of `failed`/`crashed`), met `events` die zeggen waarom.
+  - Een back-up kopieert de eerste blijvende map van de server (`persistPaths`), anders `/data`; een map die niet
+    bestaat geeft `404`. De agent leest die map met Docker's archief-API, dus elk draaiend image werkt.
+  - Er is geen veld voor een eigen startcommando: het image moet uit zichzelf blijven draaien.
+- **Keuze:** een lab-hulpscript `lab/node-lab/New-NexusLabServer.ps1` (geen cmdlet) dat de server `backup-demo` maakt
+  met `registry:3`, op digest vastgezet, hetzelfde image als de dienst `registry` van het lab. Het is ongeveer 10 MB,
+  blijft draaien zonder instellingen, en bewaart zijn data in `/var/lib/registry`, dat als `persistPaths` meegaat.
+  Het script wacht tot `running`, gebruikt een bestaande server met dezelfde naam opnieuw, en `-Remove` verwijdert hem.
+  De integratietest verwijdert zijn server achteraf, want een node met een server kan niet verwijderd worden.
+- **Verworpen:**
+  - *Een cmdlet `New-NexusServer`*: servers maken is het werk van NexusInfra (het panel); NexusFleet start alleen
+    acties op bestaande servers (K30). Het hulpscript is labgereedschap, niet de module.
+  - *`busybox` of `alpine`*: hun standaardcommando stopt meteen, en NexusInfra kent geen eigen commando: de server
+    crasht.
+  - *Een egg (Minecraft en dergelijke)*: honderden MB en minuten om te starten, voor een test die alleen een map nodig
+    heeft.
+  - *De server aanmaken met `docker run` op de host*: NexusInfra kent hem dan niet, dus er is geen back-up mogelijk.
+- **`autoRestart: true`** (gevonden in CI, 2026-12-16): een agent die net gestart is, meldt welke containers hij draait.
+  Komt die melding na het aanmaken van de server, dan zet NexusInfra een server die nog `pending` is op `stopped`
+  ("the node restarted before this server was confirmed started"), behalve als de server vraagt om in leven gehouden te
+  worden: dan start NexusInfra hem opnieuw. Het hulpscript vraagt dat dus altijd.
+- **Gevolg:** de node haalt `registry:3` de eerste keer van Docker Hub. Dependabot werkt de digest bij in
+  `docker-compose.yml`, niet in het script: bij een nieuwe digest daar ook het script aanpassen.
+
+### K37 — De back-ups als extra deel van de demo, naast "Klaar als" (#275, voorstel van Claude Code, door Tom te bevestigen)
+
+- **Vraag:** hoe toont de demo de back-ups, zonder de drie criteria van het MVP te veranderen?
+- **Keuze:** een eigen script `lab/demo/Invoke-NexusBackupDemo.ps1`, na `Invoke-NexusDemo.ps1`: drie back-ups
+  (`-KeepLast` + 2), de lijst, de controle van het beleid, het beleid zetten, en een tweede run. Elke fase met zijn tijd,
+  en vijf controles (gemaakt, opgelijst, afwijking gemeld, oude verwijderd, tweede run verandert niets). Het voegt de
+  sectie "Backups (extra)" toe aan dezelfde `summary.md` en schrijft `backup.json`. `Invoke-NexusLabDemo.ps1` maakt
+  eerst de server (K36); lukt dat niet, dan wordt dat een controle die niet klopt, met de reden, en blijven de criteria
+  zoals ze waren. De CI-job `Demo` faalt ook als een back-upcontrole niet klopt.
+- **Verworpen:**
+  - *Een vierde criterium*: de criteria komen uit het goedgekeurde voorstel; back-ups zijn een extra.
+  - *Het in `Invoke-NexusDemo.ps1` zelf*: dat script zou dan ook een server moeten maken of vinden, en op de lab-VM's
+    maakt Tom de server in het panel. Twee scripts zijn elk korter en apart te tonen.
+- **Gevolg:** de controles verwachten een server zonder beleid ("keep every backup"). Wie de back-updemo een tweede keer
+  wil tonen, zet het beleid in het panel terug of maakt de server opnieuw.
+
 ## Keuzes voor het Portainer-lab (#270)
 
 ### K38 — Portainer roept de agent aan op de `agentUrl` van de inventaris (#276, voorstel van Claude Code, door Tom te bevestigen)
