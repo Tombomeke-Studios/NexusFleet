@@ -111,6 +111,7 @@
           <TableColumnHeader><Label>Changed</Label></TableColumnHeader>
           <TableColumnHeader><Label>Node</Label></TableColumnHeader>
           <TableColumnHeader><Label>Agent</Label></TableColumnHeader>
+          <TableColumnHeader><Label>BrokerUser</Label></TableColumnHeader>
           <TableColumnHeader><Label>Error</Label></TableColumnHeader>
         </TableHeaders>
         <TableRowEntries>
@@ -122,6 +123,7 @@
               <TableColumnItem><PropertyName>Changed</PropertyName></TableColumnItem>
               <TableColumnItem><PropertyName>Node</PropertyName></TableColumnItem>
               <TableColumnItem><PropertyName>Agent</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>BrokerUser</PropertyName></TableColumnItem>
               <TableColumnItem><PropertyName>Error</PropertyName></TableColumnItem>
             </TableColumnItems>
           </TableRowEntry>

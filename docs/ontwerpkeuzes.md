@@ -1100,7 +1100,7 @@ publiceren). Standaard blijft het `amqp://`.
 - *Een gebruiker per node met de standaardgebruiker van RabbitMQ (`guest`)*: `guest` mag niet van buiten de broker
   verbinden, en mag nergens gebruikt worden.
 
-**Wat Tom moet kiezen.** Optie A, optie B (met een vraag aan NexusInfra), of de gedeelde gebruiker houden.
+**Gekozen (Tom, 2026-12-14): optie A.** Gebouwd achter de schakelaar `Broker.PerNodeUser`: zie K45 en K46.
 
 ### K36 — Een echte server in het node-lab, via de API van NexusInfra (#274, voorstel van Claude Code, door Tom te bevestigen)
 
@@ -1277,3 +1277,83 @@ nieuwe versie van de Portainer-agent uitrollen is net zo goed werk voor een vloo
 
 **Gevolg.** Voor NexusInfra verandert er niets (dezelfde verzoeken, dezelfde tests). De lijst met platform-operaties in
 `docs/connectors.md` krijgt `SetMaintenance`.
+
+### K45 — Een broker-gebruiker per node met `rabbitmqctl` over ssh (#261, optie A van K35, gekozen en bevestigd door Tom op 2026-12-14)
+
+**Wat gebouwd is.** Met `Broker.PerNodeUser = $true` krijgt elke node een eigen RabbitMQ-gebruiker `nexusfleet-<node>`.
+Standaard staat de schakelaar uit: dan verandert er niets (de demo en de bestaande tests blijven hetzelfde).
+- *Waar:* NexusFleet logt met de instellingen van `ControlPlane` (Host, User, Port, KeyFile, dezelfde als voor de
+  `.env` van K23) in op de control plane en draait `docker exec <Broker.ContainerName> rabbitmqctl ...`. Eerst als die
+  gebruiker zelf (groep `docker`), anders met `sudo -n docker`. Alles loopt door één functie,
+  `Invoke-NexusBrokerCommand`, met een `Fix:` per fout (ssh, docker, container, rabbitmqctl).
+- *Het wachtwoord:* per node willekeurig (48 hex-tekens), alleen over stdin: naar `rabbitmqctl add_user` (dat een
+  wachtwoord van stdin leest als het geen argument is; het script leest het eerst in een shell-variabele en geeft het
+  met de ingebouwde `printf` door, dus het staat ook niet in de proceslijst van de control plane) en naar het env-bestand
+  van de agent (mode 600). NexusFleet bewaart niets: de broker is de bron van waarheid.
+- *De rechten:* zo smal als de agent toelaat (opgezocht in NexusInfra `shared/src/rabbitmq.ts` en
+  `services/node-agent/src/index.ts`): configure en write op de eigen queue `nexusinfra.node-agent.<node>` en op de
+  gedeelde `finvault.events`, `finvault.events.dlx` en `finvault.events.dlq`; read op de eigen queue en de twee
+  exchanges. Elke naam is verankerd (`^...$`), zodat `node1` niet ook `node10` dekt (`Get-NexusBrokerPermission`).
+- *Een eigen stap* `BrokerUser` (Order 26, net voor AgentContainer op 30; 25 is van Portainer). De Test vraagt de broker
+  (`list_users`, `list_user_permissions`, als JSON) en leest op de host welke gebruiker in het env-bestand van de agent
+  staat. In orde = de gebruiker bestaat, heeft precies de juiste rechten, en de agent gebruikt hem. Apply maakt de
+  gebruiker (of geeft een bestaande gebruiker waar de agent geen wachtwoord voor heeft een nieuw wachtwoord) en zet de
+  rechten; dan weet AgentContainer via `State.BrokerUrlChanging` dat de agent opnieuw moet starten met de nieuwe URL
+  (`State.BrokerUrl`). Rollback verwijdert alleen een gebruiker die deze run maakte.
+- *Intrekken:* `Remove-NexusNode` verwijdert de gebruiker na het afmelden van de node en vóór de agent (een nieuwe
+  platform-operatie `RemoveNodeAccess`; ook met `-IgnoreUnreachableHost`). RabbitMQ sluit dan meteen de verbindingen
+  van die gebruiker; het oude wachtwoord wordt geweigerd. Het resultaat heeft een kolom `BrokerUser`.
+- *Preflight:* `Test-NexusHost` heeft dan een check `BrokerUsers` met een `Fix:` als de control plane niet bereikbaar
+  is of de gebruiker daar geen docker mag gebruiken.
+
+**Waarom een eigen stap en niet in AgentContainer.** AgentContainer is al de langste stap; een eigen stap heeft een eigen
+Test, een eigen regel in het plan ("de broker heeft geen gebruiker ...") en een eigen rollback, en is uit te leggen zonder
+de agent erbij. De prijs: twee stappen moeten via `State` samenwerken (`BrokerUrl`, `BrokerUrlChanging`).
+
+**Waarom de agent niet opnieuw start als alleen de rechten verkeerd zijn.** Rechten gelden op de broker, niet in de
+agent: `set_permissions` is genoeg. De agent herstart alleen als hij een nieuwe URL krijgt.
+
+**Verworpen.**
+- *Het wachtwoord lokaal bewaren* (SecretManagement): een tweede kopie die kan verlopen of uit de pas lopen; de broker en
+  het env-bestand op de node zijn genoeg om idempotent te zijn.
+- *`-Force` laat het wachtwoord draaien:* `Update-NexusNode` gebruikt `-Force` voor elk onderhoud; elke onderhoudsbeurt
+  zou dan een nieuw wachtwoord geven, wat niemand vroeg. Een nieuw wachtwoord = `Remove-NexusNode` en opnieuw installeren.
+- *Het wachtwoord van een bestaande gebruiker terugzetten bij een rollback:* niet nodig. Een nieuw wachtwoord komt er
+  alleen als de agent vóór de run die gebruiker niet gebruikte, dus er werkt niets minder na de rollback.
+- *De Management API (optie B):* vraagt een `fleet-support:`-wijziging en een tunnel.
+
+**Wat het niet oplost (eerlijk).**
+- De agent declareert de gedeelde exchanges zelf, dus houdt configure-rechten daarop: een overgenomen node zou
+  `finvault.events` kunnen verwijderen (NexusInfra #603). Wel: hij is alleen in te trekken, en hij kan de queue van een
+  andere node niet lezen of verwijderen. Dezelfde regels staan in NexusInfra `docs/security.md` (#605).
+- *Opdrachten worden naar alle nodes gestuurd:* elke queue is gebonden aan `infra.server.*`, en de agent gooit de
+  opdrachten voor andere nodes weg op `nodeId` (NexusInfra #604). Een node *ziet* dus nog elke opdracht.
+- De routing keys zijn niet beperkt (RabbitMQ topic permissions): een node kan nog een heartbeat sturen in naam van een
+  andere node. NexusInfra #605 beschrijft de topic-regels, maar ze zijn nog niet op een echte broker getest: een
+  volgende stap (#298).
+- **Het gedeelde `INTERNAL_API_TOKEN` blijft.** Wie één node overneemt, kan met dat token nog elke andere agent
+  aanroepen; `Remove-NexusNode` trekt het niet in. NexusInfra #602 (op 2026-12-17 in NexusInfra `dev`, nog niet
+  uitgebracht) geeft een token per node (`POST /nodes/:id/agent-token`, `AGENT_TOKEN`); NexusFleet gebruikt het nog niet
+  (#299).
+- De gebruiker op de control plane moet docker mogen gebruiken: dat is in de praktijk root daar, meer dan K23 (alleen de
+  `.env` lezen) vroeg.
+- Elke host vraagt de broker apart (preflight en Test, parallel): bij veel hosts tegelijk kan `MaxStartups` van sshd op
+  de control plane verbindingen weigeren (standaard vanaf 10 tegelijk). `-ThrottleLimit` lager zetten helpt.
+
+### K46 — Een stap met een schakelaar, en een control plane in het node-lab (#261, voorstel van Claude Code, door Tom te bevestigen)
+
+**Vraag.** De stap `BrokerUser` hoort alleen te draaien als `Broker.PerNodeUser` aan staat, zonder dat het plan of het
+resultaat van een gewone installatie verandert. En CI moet het echt bewijzen, met een broker die NexusFleet over ssh
+bereikt.
+
+**Voorstel.**
+- `Register-NexusStep -Switch 'Broker.PerNodeUser'`: een stap met een schakelaar. `Get-NexusStep -Config` laat hem weg
+  als die waarde niet `$true` is; zonder `-Config` (een lijst van alle stappen) staat hij er wel in. Zo is een run met de
+  schakelaar uit precies de run zonder die stap: dezelfde stappen, dezelfde uitkomsten, dezelfde vraag bij `-WhatIf`.
+  Verworpen: de Test laten zeggen "in orde" als de schakelaar uit staat; dan staat `BrokerUser AlreadyDone` in elk
+  resultaat en veranderen alle bestaande verwachtingen, voor een stap die niets doet.
+- Het node-lab krijgt een container `control-plane` (172.29.50.20, ssh `127.0.0.1:2230`, gebruiker `fleet`) met sshd, de
+  Docker-client en de Docker-socket van de machine. `sudo -n docker exec nexusfleet-node-lab-rabbitmq rabbitmqctl ...`
+  daar bereikt de broker van het lab zoals op een NexusInfra-server. De broker krijgt daarvoor een vaste naam
+  (`container_name`). Een socket in een container is root op de machine: alleen in het lab. De lab-config zet
+  `ControlPlane` en `Broker.ContainerName`; `PerNodeUser` blijft uit, de integratietest zet hem aan.

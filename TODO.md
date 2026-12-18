@@ -205,11 +205,15 @@ Portainer connector, nothing changes for NexusInfra: existing tests and the CI d
 
 ### `feature/secure-connection`
 Design: K33–K35 in `docs/ontwerpkeuzes.md` (proposals of Claude Code, for Tom to confirm). Off by default
-(`Agent.Proxy.Enabled`, `Broker.Tls`): the demo and the existing tests do not change.
+(`Agent.Proxy.Enabled`, `Broker.Tls`, `Broker.PerNodeUser`): the demo and the existing tests do not change.
 - [x] Extra steps: Caddy in front of the agent with an IP allowlist, agent bound to `127.0.0.1` (`Agent.Proxy`, step AgentProxy, K33) (#258)
 - [x] Node lab: an integration test that the agent port is closed except to the allowlist (#259)
 - [x] TLS to the broker: `amqps://` with `Broker.Tls`, for a broker that has a TLS listener (K35) (#260)
-- [ ] Own revocable broker user per node — design only (K35): the RabbitMQ Management API is not reachable in the setups of `docs/deployment.md`; **[Tom]** choose (#261)
+- [x] Own revocable broker user per node: option A chosen by Tom (2026-12-14), built behind `Broker.PerNodeUser` — `rabbitmqctl` over ssh on the control plane, step BrokerUser (26), `Remove-NexusNode` deletes the user (K45, K46) (#261)
+- [x] Node lab: a control-plane container, and an integration test for the broker user per node (K46) (#296)
+- [ ] **[Tom]** Confirm K46 (a step with a config switch; the control-plane container in the lab) (#297)
+- [ ] Limit the routing keys a node may publish (topic permissions), once NexusInfra fixes the per-node names (#298)
+- [ ] Use NexusInfra's per-node agent token when it lands, and revoke it in `Remove-NexusNode` (#299)
 - [x] TLS between the orchestrator and the agent proxy (K34, built after Tom's decision of 2026-12-14): `Agent.Proxy.Tls`, the orchestrator trusts the CA through a `docker-compose.override.yml` (#262)
 - [x] One NexusFleet CA in the user folder (.NET `CertificateRequest`), its key protected per K43, and a certificate per node with the agentUrl's address as SAN (K44) (#291)
 - [x] The step AgentProxy serves https with the node certificate: sent over stdin into mode-600 files, checked on every run, renewed 30 days before its end, rolled back like the Caddyfile (#292)

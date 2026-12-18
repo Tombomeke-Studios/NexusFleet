@@ -74,7 +74,7 @@ Describe 'NexusFleet module' {
         @{ Type = 'NexusFleet.InstallResult'; Columns = 'Host', 'Success', 'Changed', 'PlanOnly', 'Step', 'Error'; Hidden = 'Steps', 'Preflight' }
         @{ Type = 'NexusFleet.PreflightResult'; Columns = 'Host', 'Address', 'Success', 'Step', 'Error'; Hidden = 'Checks' }
         @{ Type = 'NexusFleet.NodeStatus'; Columns = 'Name', 'Ok', 'Health', 'AgentState', 'Problem'; Hidden = @() }
-        @{ Type = 'NexusFleet.RemoveResult'; Columns = 'Host', 'Success', 'Changed', 'Node', 'Agent', 'Error'; Hidden = 'PlanOnly' }
+        @{ Type = 'NexusFleet.RemoveResult'; Columns = 'Host', 'Success', 'Changed', 'Node', 'Agent', 'BrokerUser', 'Error'; Hidden = 'PlanOnly' }
         @{ Type = 'NexusFleet.SyncResult'; Columns = 'Host', 'InSync', 'Repaired', 'Success', 'Differences', 'Error'; Hidden = 'Repairable' }
         @{ Type = 'NexusFleet.ActionResult'; Columns = 'Name', 'Action', 'Success', 'PlanOnly', 'Status', 'Error'; Hidden = 'Id' }
         @{ Type = 'NexusFleet.AgentSecret'; Columns = 'BrokerHost', 'BrokerPort', 'BrokerUser', 'Store', 'Saved'; Hidden = 'RunId' }

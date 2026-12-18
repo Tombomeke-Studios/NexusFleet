@@ -6,12 +6,19 @@ The whole installation end to end, with nothing but Docker. The integration test
 ```text
 Docker network 172.29.50.0/24
   control plane   rabbitmq · orchestrator (· orchestrator-migrate, after 0.4.x) · gateway (127.0.0.1:29400) · control-room
+  control-plane   the control plane's machine as NexusFleet reaches it: ssh on 127.0.0.1:2230, Docker client (K45)
   node1           fresh Ubuntu, ssh on 127.0.0.1:2231
   node2           fresh Ubuntu, ssh on 127.0.0.1:2232
   node3           fresh Ubuntu, ssh on 127.0.0.1:2233, the outbound host (reach "outbound")
 ```
 
-Only the gateway and the three ssh ports are published, and only on this machine.
+Only the gateway, the registry and the ssh ports are published, and only on this machine.
+
+`control-plane` is for a broker user per node (`Broker.PerNodeUser`, K45): NexusFleet logs in there as `fleet` and runs
+`sudo -n docker exec nexusfleet-node-lab-rabbitmq rabbitmqctl ...`, as it would on a NexusInfra server. It has this
+machine's Docker socket mounted, which makes it root here: a lab-only shortcut. The lab config names it in
+`ControlPlane` and `Broker.ContainerName`; `PerNodeUser` stays off, and
+`tests/public/Install-NexusNode.BrokerUser.Integration.Tests.ps1` turns it on.
 
 node3 is the host behind NAT of [docs/agent-link.md](../../docs/agent-link.md). Its agent publishes no port, so the
 orchestrator cannot call it on its address; it can only reach it over the agent link that the agent opens to the
@@ -58,6 +65,7 @@ revoked. CI runs it in the job `Panel install`.
 |---|---|
 | `Start-NodeLab.ps1` | Starts the lab, prepares everything NexusFleet needs, and waits until the broker is reachable from the hosts. `-Remove` stops it again |
 | `docker-compose.yml` | The control plane from NexusInfra's published images (`-Version`, default `0.4.1-community`), and the three hosts |
+| `control-plane/Dockerfile` | The control plane's machine for NexusFleet (K45): sshd, a `fleet` user with passwordless `sudo` (not in the group `docker`, so the `sudo -n docker` path is the one tested) and the Docker client; the compose file mounts this machine's Docker socket |
 | `node/Dockerfile` | A fresh Ubuntu host: sshd and a `fleet` user with passwordless `sudo`. No Docker: NexusFleet installs it. With `FRESH_PASSWORD` also a user `fresh` with a password and sudo with a password |
 | `New-NexusLabServer.ps1` | One small real server on a node through NexusInfra's own API (`POST /deployments`, image `registry:3` pinned by digest, data in `/var/lib/registry`), waits until it runs; `-Remove` deletes it. Something to back up (K36); works against any NexusInfra with `-BaseUrl`/`-Token` |
 | `Test-NexusPanelInstall.ps1` | The panel's New node button through the API, for node4 (needs `-WithRunner`); writes the job answers and `summary.md` to `TestResults/panel/` |

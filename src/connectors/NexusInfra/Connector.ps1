@@ -128,6 +128,28 @@ Register-NexusConnector -Name 'NexusInfra' -Description 'NexusInfra: self-hosted
         'Removed'
     }
 
+    # Revokes a node's own access to the broker (K45): deletes its user nexusfleet-<node>, which also closes the
+    # connections of that user at once. Only with Broker.PerNodeUser; Context.Name is the node, Context.PlanOnly only
+    # says what would happen. Answers NotUsed, Absent, WouldRemove or Removed.
+    RemoveNodeAccess   = {
+        param([hashtable]$Context)
+        $config = $Context.Config
+        if (-not $config.Broker.PerNodeUser) {
+            return 'NotUsed'
+        }
+        $userName = Get-NexusBrokerUserName -NodeName $Context.Name
+        $user = Get-NexusBrokerUser -Config $config -Name $userName
+        if (-not $user.Exists) {
+            return 'Absent'
+        }
+        if ($Context.PlanOnly) {
+            return 'WouldRemove'
+        }
+        $quoted = ConvertTo-NexusShellArgument -Value $userName
+        $null = Invoke-NexusBrokerCommand -Config $config -Purpose "delete the broker user $userName" -Script "rmq delete_user $quoted"
+        'Removed'
+    }
+
     # GET /deployments page after page (Servers.PageSize), with NexusInfra's filters. Its servers are deployments.
     GetServers         = {
         param([hashtable]$Context)
@@ -299,6 +321,29 @@ Register-NexusConnector -Name 'NexusInfra' -Description 'NexusInfra: self-hosted
                 Fail = "broker $broker is not reachable from the host (the agent needs it for heartbeats)"
                 Fix  = "Fix: on the control plane, publish the broker on an address this host can reach (BROKER_BIND in NexusInfra's .env) and let port $($config.Broker.Port) through its firewall; Broker.Host in the config must be that address."
             }
+        }
+
+        # With a broker user per node (K45), NexusFleet must be able to run rabbitmqctl on the control plane. Checked
+        # from this computer (not from the host): a check whose Test is 'true' passes, one without a Test fails.
+        if ($config.Broker.PerNodeUser) {
+            $check = [pscustomobject]@{
+                Name = 'BrokerUsers'
+                Test = 'true'
+                Pass = "broker users can be managed on $($config.ControlPlane.Host)"
+                Fail = $null
+                Fix  = $null
+            }
+            try {
+                $null = Invoke-NexusBrokerCommand -Config $config -Purpose 'reach the broker' -Script 'rmq list_users >/dev/null'
+            }
+            catch {
+                # The message ends with its own Fix: sentence; the check keeps the two apart.
+                $fail, $fix = $_.Exception.Message -split ' Fix: ', 2
+                $check.Test = $null
+                $check.Fail = $fail
+                $check.Fix = "Fix: $fix"
+            }
+            $check
         }
 
         if ($Context.HostInfo.Reach -eq 'outbound') {

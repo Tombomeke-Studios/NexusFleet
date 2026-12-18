@@ -71,6 +71,7 @@ flowchart LR
 | **Preflight** | ssh login, Ubuntu, `sudo`, free disk space, Docker, the broker reachable from the host (and for `reach: outbound`, the agent link) | a host that is not ready is left untouched |
 | **Docker** | is Docker installed and running? | installs Ubuntu's `docker.io` |
 | **RegisterNode** | is the node in NexusInfra, with the same name, location and agent URL? | `POST /nodes` |
+| **BrokerUser** | only with `Broker.PerNodeUser`: does the node have its own broker user with only the agent's rights? | creates it with `rabbitmqctl` on the control plane ([security](docs/security.md#a-broker-user-per-node)) |
 | **AgentContainer** | does the agent run with every setting, including the three that fail silently? | writes `/etc/nexusinfra/agent.env` (mode 600) and starts the agent; for `reach: outbound` with the agent link and no open port |
 | **AgentProxy** | with `Agent.Proxy` on: does Caddy run in front of the agent with the current allowlist? | starts it (the agent then listens on `127.0.0.1` only); with `Agent.Proxy.Tls` also a valid certificate of the NexusFleet CA, served over https; off: removes a proxy that still runs ([security](docs/security.md#the-agent-proxy), [TLS](docs/security.md#tls-to-the-agent-proxy)) |
 | **VerifyHealthy** | does NexusInfra report the node healthy? | waits until it does, or rolls back |

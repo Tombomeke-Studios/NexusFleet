@@ -299,6 +299,18 @@ Describe 'Get-NexusConfig' {
             { Get-NexusConfig -Path $repoConfig -LocalPath $localPath } | Should -Throw -ExpectedMessage '*Agent.Proxy.AllowFrom must name at least one address*'
         }
 
+        It 'refuses a broker user per node without a control plane to make it on (K45)' {
+            Set-Content -Path $localPath -Value "@{ Broker = @{ PerNodeUser = `$true } }"
+
+            { Get-NexusConfig -Path $repoConfig -LocalPath $localPath } | Should -Throw -ExpectedMessage '*Broker.PerNodeUser needs ControlPlane.Host and ControlPlane.User*'
+        }
+
+        It 'accepts a broker user per node with a control plane' {
+            Set-Content -Path $localPath -Value "@{ Broker = @{ PerNodeUser = `$true }; ControlPlane = @{ Host = 'cp.example.com'; User = 'admin' } }"
+
+            (Get-NexusConfig -Path $repoConfig -LocalPath $localPath).Broker.PerNodeUser | Should -BeTrue
+        }
+
         It 'refuses <Entry> in the allowlist: every entry goes into the Caddyfile on the hosts' -ForEach @(
             @{ Entry = 'orchestrator.example.com' }, @{ Entry = '10.0.0.2 10.0.0.3' }, @{ Entry = '10.0.0.0/40' }
         ) {

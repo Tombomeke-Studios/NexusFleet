@@ -10,6 +10,8 @@ function Install-NexusNode {
       1. Preflight   the checks of Test-NexusHost; a host that is not ready is not touched at all
       2. Docker      installs Docker Engine (Ubuntu's docker.io package) when it is missing, and starts it
       3. RegisterNode  registers the node in NexusInfra (POST /nodes) with its name, location and agentUrl
+      3b. BrokerUser  only with Broker.PerNodeUser (K45): gives the node its own broker user nexusfleet-<name> with
+                     only the rights its agent needs, made with rabbitmqctl over ssh on the control plane
       4. AgentContainer  starts the NexusInfra node agent with every option it needs, including the three that
                      fail silently when forgotten: the restart policy, the published port and the backups volume
       5. VerifyHealthy  waits until NexusInfra reports the node healthy (at most Health.VerifyTimeoutSeconds)
@@ -162,7 +164,7 @@ function Install-NexusNode {
         }
 
         # ShouldProcess does not work inside -Parallel, so -WhatIf / -Confirm are decided here, per host.
-        $stepNames = @(Get-NexusStep -Connector $config.Platform).Name -join ', '
+        $stepNames = @(Get-NexusStep -Connector $config.Platform -Config $config).Name -join ', '
         $work = foreach ($hostInfo in $hosts) {
             [pscustomobject]@{
                 HostInfo = $hostInfo

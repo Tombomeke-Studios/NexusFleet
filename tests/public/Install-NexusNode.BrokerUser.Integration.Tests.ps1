@@ -1,0 +1,165 @@
+# Integration test: a broker user per node (Broker.PerNodeUser, K45) against the node lab
+# (./lab/node-lab/Start-NodeLab.ps1). NexusFleet reaches the lab's control-plane container over ssh (127.0.0.1:2230) and
+# runs rabbitmqctl in the real broker with sudo -n docker. node-lab1 is installed with the switch on:
+#   - the broker has the user nexusfleet-node-lab1, with exactly the rights of Get-NexusBrokerPermission,
+#   - the agent is connected to the broker as that user, and the node is healthy,
+#   - the password in the agent's env file is accepted by the broker,
+#   - a second run changes nothing,
+#   - after Remove-NexusNode the user is gone and the same password is refused.
+# The node is removed at the end, so the other integration tests install it again as they expect it.
+# Skipped when the lab is not running.
+# Run: Invoke-Pester -Path ./tests/public/Install-NexusNode.BrokerUser.Integration.Tests.ps1 -TagFilter Integration -Output Detailed
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '',
+    Justification = 'Pester: variables set in BeforeAll are used in It blocks and mocks; the analyzer does not look across script blocks.')]
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '',
+    Justification = 'Lab-only secrets, created by Start-NodeLab.ps1 in the git-ignored .keys folder, and the lab agent''s own password.')]
+param()
+
+BeforeAll {
+    $module = Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../NexusFleet.psd1') -Force -PassThru
+    $keys = Join-Path -Path $PSScriptRoot -ChildPath '../../lab/node-lab/.keys'
+    $labAvailable = (Test-Path -Path "$keys/api-token") -and (Test-Path -Path "$keys/inventory.lab.json") -and
+    (Test-Connection -TargetName '127.0.0.1' -TcpPort 29400 -TimeoutSeconds 2 -Quiet) -and
+    (Test-Connection -TargetName '127.0.0.1' -TcpPort 2230 -TimeoutSeconds 2 -Quiet)
+    if (-not $labAvailable) {
+        return
+    }
+
+    $config = & $module { param($Local) Get-NexusConfig -LocalPath $Local } "$keys/nexusinfra.lab.psd1"
+    $config.Broker.PerNodeUser = $true
+
+    $settings = @{}
+    foreach ($line in Get-Content -Path "$keys/.env") {
+        $key, $value = $line -split '=', 2
+        $settings[$key] = $value
+    }
+    $token = ConvertTo-SecureString -String (Get-Content -Path "$keys/api-token" -Raw) -AsPlainText -Force
+    $rabbitMqUrl = ConvertTo-SecureString -String "amqp://$($settings.RABBITMQ_USER):$($settings.RABBITMQ_PASS)@172.29.50.10:5672" -AsPlainText -Force
+    $internalToken = ConvertTo-SecureString -String $settings.INTERNAL_API_TOKEN -AsPlainText -Force
+
+    $labHost = @(Import-NexusInventory -Path "$keys/inventory.lab.json") | Where-Object Name -EQ 'node-lab1'
+    $userName = 'nexusfleet-node-lab1'
+
+    # rabbitmqctl in the lab's broker, the way NexusFleet itself does it.
+    $broker = {
+        param([string]$Script, [securestring]$Secret)
+        & $module {
+            param($Config, $Script, $Secret)
+            if ($Secret) {
+                Invoke-NexusBrokerCommand -Config $Config -Purpose 'check the lab broker' -Script $Script -Secret $Secret
+            }
+            else {
+                Invoke-NexusBrokerCommand -Config $Config -Purpose 'check the lab broker' -Script $Script
+            }
+        } $config $Script $Secret
+    }
+    $getUser = { & $module { param($Config, $Name) Get-NexusBrokerUser -Config $Config -Name $Name } $config $userName }
+    # Whether the broker accepts this user with this password. The password goes on stdin, as in the module.
+    $authenticates = {
+        param([securestring]$Password)
+        if (-not $Password) {
+            return $false
+        }
+        try {
+            $null = & $broker -Script "printf '%s\n' `"`$password`" | rmq_in authenticate_user '$userName'" -Secret $Password
+            $true
+        }
+        catch {
+            $false
+        }
+    }
+    # The password in the agent's env file on node-lab1 (root only), read over ssh as the step BrokerUser does.
+    $agentPassword = {
+        $ssh = & $module { param($HostInfo, $Config) Get-NexusSshParameter -HostInfo $HostInfo -Config $Config } $labHost $config
+        $answer = & $module { param($Ssh) Invoke-NexusHostCommand @Ssh -Command "sudo -n sed -n 's/^RABBITMQ_URL=//p' /etc/nexusinfra/agent.env" } $ssh
+        $url = "$($answer.StdOut)".Trim()
+        $plain = & $module { param($Url) Get-NexusUrlPassword -Url $Url } $url
+        if ($plain) {
+            ConvertTo-SecureString -String $plain -AsPlainText -Force
+        }
+    }
+}
+
+AfterAll {
+    Remove-Module -Name NexusFleet -Force -ErrorAction SilentlyContinue
+}
+
+Describe 'A broker user per node in the node lab (K45)' -Tag 'Integration' {
+    BeforeAll {
+        if (-not $labAvailable) {
+            return
+        }
+        Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { $config }
+        $null = Connect-NexusInfra -Token $token
+
+        # Each phase says when it starts: a phase that hangs is then visible in the CI log.
+        $phase = { param([string]$Name) Write-Information -MessageData "[$([datetime]::UtcNow.ToString('HH:mm:ss'))] broker user test: $Name" -InformationAction Continue }
+        & $phase 'the broker answers over ssh'
+        $null = & $broker -Script 'rmq list_users --formatter json'
+        # From a clean node: an earlier test may have left it installed with the shared user.
+        & $phase 'remove node-lab1'
+        $null = $labHost | Remove-NexusNode -Confirm:$false
+        & $phase 'preflight'
+        $preflight = @($labHost | Test-NexusHost)
+
+        & $phase 'first install'
+        $first = @($labHost | Install-NexusNode -RabbitMqUrl $rabbitMqUrl -InternalApiToken $internalToken)
+        & $phase "read the broker (first install: success $($first[0].Success) $($first[0].Error))"
+        $userAfterInstall = & $getUser
+        $connections = (& $broker -Script 'rmq list_connections user --formatter json').StdOut | ConvertFrom-Json
+        $password = & $agentPassword
+        & $phase 'authenticate with the agent''s password'
+        $acceptedBefore = & $authenticates -Password $password
+        $nodes = @(& $module { param($Api) Invoke-NexusApi @Api -Method GET -Path '/nodes' } @{ BaseUrl = $config.Api.BaseUrl; Token = $token })
+
+        & $phase 'second install'
+        $second = @($labHost | Install-NexusNode -RabbitMqUrl $rabbitMqUrl -InternalApiToken $internalToken)
+
+        & $phase 'remove'
+        $removed = @($labHost | Remove-NexusNode -Confirm:$false)
+        $userAfterRemove = & $getUser
+        $acceptedAfter = & $authenticates -Password $password
+    }
+
+    BeforeEach {
+        if (-not $labAvailable) {
+            Set-ItResult -Skipped -Because 'the node lab is not running (./lab/node-lab/Start-NodeLab.ps1)'
+        }
+    }
+
+    It 'the preflight reaches the broker on the control plane' {
+        $check = $preflight[0].Checks | Where-Object Name -EQ 'BrokerUsers'
+        $check.Status | Should -Be 'Pass' -Because $check.Detail
+    }
+
+    It 'installs the node with its own broker user, with exactly the rights an agent needs' {
+        $first[0].Success | Should -BeTrue -Because $first[0].Error
+        ($first[0].Steps | Where-Object Step -EQ 'BrokerUser').Outcome | Should -Be 'Applied'
+        $userAfterInstall.Exists | Should -BeTrue
+        $wanted = & $module { Get-NexusBrokerPermission -NodeName 'node-lab1' }
+        $userAfterInstall.Permission.configure | Should -Be $wanted.Configure
+        $userAfterInstall.Permission.write | Should -Be $wanted.Write
+        $userAfterInstall.Permission.read | Should -Be $wanted.Read
+    }
+
+    It 'the agent is connected as that user, and the node is healthy' {
+        @($connections).user | Should -Contain $userName
+        ($nodes | Where-Object id -EQ 'node-lab1').health | Should -Be 'healthy'
+    }
+
+    It 'the broker accepts the password in the agent''s env file' {
+        $acceptedBefore | Should -BeTrue
+    }
+
+    It 'a second run changes nothing' {
+        $second[0].Success | Should -BeTrue -Because $second[0].Error
+        $second[0].Changed | Should -BeFalse
+    }
+
+    It 'Remove-NexusNode deletes the user, and the old password is refused' {
+        $removed[0].Success | Should -BeTrue -Because $removed[0].Error
+        $removed[0].BrokerUser | Should -Be 'Removed'
+        $userAfterRemove.Exists | Should -BeFalse
+        $acceptedAfter | Should -BeFalse
+    }
+}

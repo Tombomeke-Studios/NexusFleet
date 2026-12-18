@@ -266,8 +266,42 @@ your SSH keys.
   (amqplib) then checks the broker's certificate against Node's public CAs. That needs a broker with a TLS listener;
   the broker of NexusInfra's bundle has none (it would need a `fleet-support:` change: a `rabbitmq.conf` with
   `listeners.ssl`, certificates, and `5671` published), so this is off by default.
-- **A user per node** is designed but not built (K35): the RabbitMQ Management API is not reachable from where
-  NexusFleet runs ([deployment.md](deployment.md)). Until then every agent uses the broker user of NexusInfra's `.env`.
+- **A user per node:** see below (K45). Off by default: then every agent uses the broker user of NexusInfra's `.env`.
+
+### A broker user per node
+
+With `Broker.PerNodeUser = $true` (K45), every node gets a RabbitMQ user of its own, `nexusfleet-<node>`:
+
+- **Made on the control plane.** NexusFleet logs in over ssh with the `ControlPlane` settings and runs `rabbitmqctl` in
+  the broker container (`Broker.ContainerName`), as that user or with `sudo -n docker`. Nothing new is published: the
+  Management API stays closed, as NexusInfra's bundle has it.
+- **A random password per node** (48 hex characters). It goes to `rabbitmqctl add_user` on stdin, never on a command
+  line, and to the agent's env file (mode 600) on stdin. NexusFleet keeps no copy: the broker is the source of truth,
+  and a second run asks the broker (`list_users`, `list_user_permissions`) and reads which user the agent's env file
+  names.
+- **Only the rights an agent needs** on `/`: configure and write on its own queue `nexusinfra.node-agent.<node>` and
+  on the shared `finvault.events`, `finvault.events.dlx` and `finvault.events.dlq`; read on its own queue and the two
+  exchanges. A node cannot read or delete another node's queue. These are the same rules NexusInfra documents in its
+  `docs/security.md` ("What an agent needs from the broker", NexusInfra #605).
+- **Revoked at once.** `Remove-NexusNode` deletes the user after deregistering the node and before removing the agent
+  (also with `-IgnoreUnreachableHost`, for a machine that is gone). RabbitMQ closes the user's connections, and the old
+  password is refused from then on.
+- **What it needs:** ssh to the control plane as a user that is in the group `docker` there or may use `sudo` without
+  a password. That is more than reading the `.env` (K23): such a user is root on the control plane in practice.
+  `Test-NexusHost` checks it (`BrokerUsers`, with a `Fix:`).
+
+What it does **not** do yet:
+- The agent still declares the shared exchanges, so it keeps configure rights on them: a node that is taken over could
+  delete `finvault.events` (NexusInfra #603). What it gains: its access can be revoked alone.
+- **Commands are broadcast.** Every agent's queue is bound to `infra.server.*`, and an agent drops the commands for other
+  nodes by their `nodeId` (NexusInfra #604). So a node still *sees* every command in its own queue; it cannot act on
+  another node, but it learns what is sent.
+- The routing keys a node publishes are not limited yet (RabbitMQ topic permissions): a node can still publish a
+  heartbeat or report in another node's name. NexusInfra #605 documents the topic rules (`set_topic_permissions` on
+  `finvault.events`); they are not verified on a real broker yet, so NexusFleet does not set them (#298).
+- **The `INTERNAL_API_TOKEN` is still shared** by every agent: a node that is taken over can call every other agent with
+  it, and removing one node does not revoke it. NexusInfra #602 (merged 2026-12-17, on NexusInfra `dev`, not released)
+  adds a per-node agent token (`POST /nodes/:id/agent-token`, `AGENT_TOKEN`); NexusFleet does not use it yet (#299).
 
 ## The pipeline
 

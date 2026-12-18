@@ -42,5 +42,6 @@ function ConvertTo-NexusRemoveFailure {
         Error      = "removal of $($HostInfo.Name) failed unexpectedly: $Message"
         Node       = 'Unknown'
         Agent      = 'Unknown'
+        BrokerUser = 'Unknown'
     }
 }
