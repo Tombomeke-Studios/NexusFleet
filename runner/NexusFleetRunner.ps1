@@ -433,6 +433,55 @@ function Invoke-NexusRunnerRequest {
     @{ Status = 404; Body = @{ error = "no route $Method $Path" } }
 }
 
+function Send-NexusRunnerAnswer {
+    <#
+    .SYNOPSIS
+    Writes one answer of Invoke-NexusRunnerRequest to the caller as JSON. Never throws.
+
+    .DESCRIPTION
+    The caller (the panel) may have closed the connection before the answer is written: its own time-out, a restart.
+    Then writing throws. Start-NexusFleetRunner.ps1 runs with ErrorActionPreference Stop, so that error would end its
+    loop and stop the runner, with every queued and running job lost (#288). Here it is only a warning, and the
+    response is aborted, so the runner keeps listening and moving the queue.
+
+    Returns $true when the answer was sent, $false when it could not be.
+
+    .PARAMETER Response
+    The HttpListenerResponse of the request (or any object with StatusCode, ContentType, OutputStream, Close and Abort).
+
+    .PARAMETER Answer
+    The answer of Invoke-NexusRunnerRequest: Status and Body.
+
+    .EXAMPLE
+    $null = Send-NexusRunnerAnswer -Response $context.Response -Answer $answer
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)]
+        [object]$Response,
+
+        [Parameter(Mandatory)]
+        [hashtable]$Answer
+    )
+
+    # Depth 8: a job's results hold the steps of every host.
+    $bytes = [Text.Encoding]::UTF8.GetBytes(($Answer.Body | ConvertTo-Json -Depth 8 -Compress))
+    try {
+        $Response.StatusCode = $Answer.Status
+        $Response.ContentType = 'application/json'
+        $Response.OutputStream.Write($bytes, 0, $bytes.Length)
+        $Response.Close()
+        $true
+    }
+    catch {
+        Write-Warning "The answer could not be sent (the caller closed the connection?): $($_.Exception.Message)"
+        # Free the connection; when even that fails, there is nothing left to free.
+        try { $Response.Abort() } catch { Write-Verbose "Abort failed: $($_.Exception.Message)" }
+        $false
+    }
+}
+
 function Get-NexusRunnerLog {
     <#
     .SYNOPSIS
