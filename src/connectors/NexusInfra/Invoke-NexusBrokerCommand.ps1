@@ -31,6 +31,10 @@ function Invoke-NexusBrokerCommand {
     .PARAMETER Secret
     One password for the script, read into the shell variable password.
 
+    .PARAMETER TimeoutSeconds
+    How long one rabbitmqctl call may take before it is stopped (timeout, exit 124), so a broker that does not answer
+    gives an error instead of a run that never ends. Default: 60.
+
     .EXAMPLE
     Invoke-NexusBrokerCommand -Config $config -Purpose 'list the broker users' -Script 'rmq list_users --formatter json'
 
@@ -54,7 +58,10 @@ function Invoke-NexusBrokerCommand {
         [ValidateNotNullOrEmpty()]
         [string]$Purpose,
 
-        [securestring]$Secret
+        [securestring]$Secret,
+
+        [ValidateRange(1, 600)]
+        [int]$TimeoutSeconds = 60
     )
 
     $controlPlane = $Config.ControlPlane
@@ -82,8 +89,8 @@ elif sudo -n docker ps >/dev/null 2>&1; then d='sudo -n docker'
 else echo 'docker cannot be used, not as this user and not with sudo -n' >&2; exit 90
 fi
 if ! `$d inspect "`$c" >/dev/null 2>&1; then echo "there is no container `$c" >&2; exit 91; fi
-rmq() { `$d exec "`$c" rabbitmqctl -q "`$@"; }
-rmq_in() { `$d exec -i "`$c" rabbitmqctl -q "`$@"; }
+rmq() { timeout $TimeoutSeconds `$d exec "`$c" rabbitmqctl -q "`$@"; }
+rmq_in() { timeout $TimeoutSeconds `$d exec -i "`$c" rabbitmqctl -q "`$@"; }
 $Script
 "@
     $result = if ($Secret) {

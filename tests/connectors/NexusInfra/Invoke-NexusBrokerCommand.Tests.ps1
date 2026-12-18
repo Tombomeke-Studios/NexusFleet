@@ -54,7 +54,7 @@ Describe 'Invoke-NexusBrokerCommand' {
             $Command -match "c='nexusinfra-rabbitmq'" -and
             $Command -match "if docker ps >/dev/null 2>&1; then d='docker'" -and
             $Command -match "elif sudo -n docker ps >/dev/null 2>&1; then d='sudo -n docker'" -and
-            $Command -match 'rmq\(\) \{ \$d exec "\$c" rabbitmqctl -q "\$@"; \}' -and
+            $Command -match 'rmq\(\) \{ timeout 60 \$d exec "\$c" rabbitmqctl -q "\$@"; \}' -and
             $Command -match 'rmq list_users --formatter json$'
         }
     }
