@@ -202,7 +202,13 @@ Design: K33–K35 in `docs/ontwerpkeuzes.md` (proposals of Claude Code, for Tom 
 - [x] Node lab: an integration test that the agent port is closed except to the allowlist (#259)
 - [x] TLS to the broker: `amqps://` with `Broker.Tls`, for a broker that has a TLS listener (K35) (#260)
 - [ ] Own revocable broker user per node — design only (K35): the RabbitMQ Management API is not reachable in the setups of `docs/deployment.md`; **[Tom]** choose (#261)
-- [ ] TLS between the orchestrator and the agent proxy — design only (K34): needs the orchestrator to trust a NexusFleet CA; **[Tom]** choose (#262)
+- [x] TLS between the orchestrator and the agent proxy (K34, built after Tom's decision of 2026-12-14): `Agent.Proxy.Tls`, the orchestrator trusts the CA through a `docker-compose.override.yml` (#262)
+- [x] One NexusFleet CA in the user folder (.NET `CertificateRequest`), its key protected per K43, and a certificate per node with the agentUrl's address as SAN (K44) (#291)
+- [x] The step AgentProxy serves https with the node certificate: sent over stdin into mode-600 files, checked on every run, renewed 30 days before its end, rolled back like the Caddyfile (#292)
+- [x] `Export-NexusFleetCertificate` and the override guide in `docs/security.md` (#293)
+- [x] Node lab: the orchestrator trusts the CA (`NODE_EXTRA_CA_CERTS`); integration test for TLS on 0.4.0, 0.4.1 and dev (#294)
+- [ ] **[Tom]** Confirm K43 (the CA key: DPAPI on Windows, a mode-600 file on Linux/macOS) and K44 (P-256, CA 10 years, node certificates 365 days renewed at 30) (#300)
+- [ ] When NexusInfra's next release (with PR #584: `certs/` + `NODE_EXTRA_CA_CERTS` in `.env`) is out: put its version number in `docs/security.md` ("the next release after 0.4.1") and add it to `lab/control-planes.json` (#301)
 - [ ] **[Tom]** Lab test: is the Docker-published port really closed from outside? (#263)
 
 ### `feature/backups`

@@ -12,6 +12,11 @@ BeforeAll {
     $config = & $module { Get-NexusConfig }
     $config.Health.VerifyTimeoutSeconds = 4
     $config.Health.PollIntervalSeconds = 2
+    # The agent proxy with TLS (K34): a config of its own, read before any mock of Get-NexusConfig exists.
+    $tlsConfig = & $module { Get-NexusConfig }
+    $tlsConfig.Agent.Proxy.Enabled = $true
+    $tlsConfig.Agent.Proxy.AllowFrom = @('10.0.0.2')
+    $tlsConfig.Agent.Proxy.Tls.Enabled = $true
 
     $connect = { & $module { param($Session) $script:NexusSession = $Session } (Get-FakeSession) }
     $disconnect = { & $module { $script:NexusSession = $null } }
@@ -128,6 +133,29 @@ Describe 'Install-NexusNode' {
             { $outbound | Install-NexusNode -ThrottleLimit 1 -RabbitMqUrl (Get-FakeSecretSet).RabbitMqUrl -InternalApiToken (Get-FakeSecretSet).InternalApiToken } |
                 Should -Throw -ErrorId 'NexusFleet.AgentLinkLoopback*' -ExpectedMessage "*ws://localhost:9400/agent-link*Agent = @{ Link = @{ Url = *"
             Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostPreflight -Times 0 -Exactly
+        }
+
+        It 'refuses an http agentUrl when the agent proxy does TLS, before any host is touched (K34)' {
+            Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { $tlsConfig }
+            Mock -ModuleName NexusFleet -CommandName Get-NexusCertificateAuthority -MockWith { }
+
+            { $hosts | Install-NexusNode -ThrottleLimit 1 -RabbitMqUrl (Get-FakeSecretSet).RabbitMqUrl -InternalApiToken (Get-FakeSecretSet).InternalApiToken } |
+                Should -Throw -ErrorId 'NexusFleet.AgentUrlNotHttps*' -ExpectedMessage '*node-web01 (http://10.0.0.1:9100)*https://<address>:9101*'
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostPreflight -Times 0 -Exactly
+            Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusCertificateAuthority -Times 0 -Exactly
+        }
+
+        It 'makes the NexusFleet CA once, before the hosts run, and not in a dry run (K34)' {
+            Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { $tlsConfig }
+            Mock -ModuleName NexusFleet -CommandName Get-NexusCertificateAuthority -MockWith { [pscustomobject]@{ Subject = 'CN=test'; NotAfter = [datetime]::MaxValue } }
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostLoop -MockWith { }
+            foreach ($item in $hosts) { $item.AgentUrl = $item.AgentUrl.Replace('http://', 'https://') }
+
+            $null = $hosts | Install-NexusNode -ThrottleLimit 1 -WhatIf
+            Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusCertificateAuthority -Times 0 -Exactly
+
+            $null = $hosts | Install-NexusNode -ThrottleLimit 1 -RabbitMqUrl (Get-FakeSecretSet).RabbitMqUrl -InternalApiToken (Get-FakeSecretSet).InternalApiToken -Confirm:$false
+            Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusCertificateAuthority -Times 1 -Exactly -ParameterFilter { $Create }
         }
 
         It 'tells an outbound agent the panel''s public address when connected on localhost (K25)' {

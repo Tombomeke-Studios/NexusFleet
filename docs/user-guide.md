@@ -15,6 +15,7 @@ reference is in its help: `Get-Help <cmdlet> -Full`, and the overview is in `Get
 - [Install-NexusNode](#install-nexusnode)
 - [Get-NexusFleetStatus](#get-nexusfleetstatus)
 - [Export-NexusFleetStatus](#export-nexusfleetstatus)
+- [Export-NexusFleetCertificate](#export-nexusfleetcertificate): TLS to the agent proxy
 - [Logs](#logs)
 - [Results are objects](#results-are-objects)
 
@@ -689,6 +690,21 @@ Set-NexusBackupRetention -KeepLast 7 -KeepDays 30 -Confirm:$false
   (`NexusFleet.BackupRetentionNotSet`).
 - NexusInfra can also hold a server's owner to a plan ceiling on backups per server. It does not show that ceiling,
   so such a server may keep fewer backups than its policy says; NexusFleet does not see it.
+
+## Export-NexusFleetCertificate
+
+For TLS between NexusInfra's orchestrator and the agent proxy (`Agent.Proxy.Tls`, K34). Writes the certificate of the
+NexusFleet CA, which signs every node's certificate; the CA is made in your user folder the first time.
+
+```powershell
+Export-NexusFleetCertificate -Path ./nexusfleet-ca.pem
+Export-NexusFleetCertificate -Path ./nexusfleet-ca.pem | Select-Object Thumbprint, NotAfter
+```
+
+The file holds only the public certificate. Give it to the orchestrator with a `docker-compose.override.yml` next to
+NexusInfra's compose file, step by step in [security.md](security.md#tls-to-the-agent-proxy), and only then turn on
+`Agent.Proxy.Tls.Enabled`. `Install-NexusNode` and `Sync-NexusFleet` then give every node a certificate, check it on
+every run, and renew it 30 days (`Agent.Proxy.Tls.RenewDays`) before it ends.
 
 ## Logs
 

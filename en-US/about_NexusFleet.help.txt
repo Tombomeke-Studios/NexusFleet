@@ -140,6 +140,8 @@ THE CMDLETS
     Backup-NexusFleet        Backs up servers across the fleet now.
     Test-NexusBackupRetention  Checks every server's backup retention policy.
     Set-NexusBackupRetention   Sets that policy; NexusInfra removes the rest.
+    Export-NexusFleetCertificate  The CA certificate the orchestrator must
+                             trust for TLS to the agent proxy.
 
     Get-Help <cmdlet> -Full shows every parameter, the output and examples.
 
@@ -229,6 +231,7 @@ SEE ALSO
     Backup-NexusFleet
     Test-NexusBackupRetention
     Set-NexusBackupRetention
+    Export-NexusFleetCertificate
     https://github.com/Tombomeke-Studios/NexusFleet/blob/dev/docs/user-guide.md
 
 KEYWORDS

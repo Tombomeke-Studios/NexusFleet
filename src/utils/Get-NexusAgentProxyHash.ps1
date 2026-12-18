@@ -6,7 +6,7 @@ function Get-NexusAgentProxyHash {
     .DESCRIPTION
     The step AgentProxy writes the Caddyfile of ConvertTo-NexusCaddyfile to the host and labels the proxy container
     with this hash. Its Test compares the label (what runs) and the sha256sum of the file on the host (what would run
-    after a restart) with this value: a changed allowlist or port changes the hash, so the proxy is made again.
+    after a restart) with this value: a changed allowlist, port or TLS setting (K34) changes the hash, so the proxy is made again.
 
     .PARAMETER Config
     The NexusFleet config (Get-NexusConfig).
@@ -21,7 +21,7 @@ function Get-NexusAgentProxyHash {
         [hashtable]$Config
     )
 
-    $text = ConvertTo-NexusCaddyfile -Port $Config.Agent.Proxy.Port -TargetPort $Config.Agent.Port -AllowFrom $Config.Agent.Proxy.AllowFrom
+    $text = ConvertTo-NexusCaddyfile -Port $Config.Agent.Proxy.Port -TargetPort $Config.Agent.Port -AllowFrom $Config.Agent.Proxy.AllowFrom -Tls:($Config.Agent.Proxy.Tls.Enabled -eq $true)
     $bytes = [System.Text.Encoding]::UTF8.GetBytes($text)
     [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
 }
