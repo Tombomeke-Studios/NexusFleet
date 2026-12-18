@@ -13,7 +13,9 @@ function Get-NexusBrokerPermission {
       to finvault.events and consumes from it;
     - publishes its heartbeats and reports to finvault.events.
     So configure covers those four names, write the same four, and read only its own queue and the two exchanges it
-    binds from. Another node's queue matches none of them: this node cannot read its commands. Every name is anchored
+    binds from. Another node's queue matches none of them: this node cannot read or delete it. (Commands are still
+    broadcast to every node's queue, NexusInfra #604.) The same rules are in NexusInfra's docs/security.md (#605).
+    Every name is anchored
     (^...$) and its dots escaped, so nexusinfra.node-agent.node1 does not also match node10.
 
     .PARAMETER NodeName

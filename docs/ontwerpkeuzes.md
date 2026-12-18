@@ -1125,13 +1125,17 @@ agent: `set_permissions` is genoeg. De agent herstart alleen als hij een nieuwe 
 
 **Wat het niet oplost (eerlijk).**
 - De agent declareert de gedeelde exchanges zelf, dus houdt configure-rechten daarop: een overgenomen node zou
-  `finvault.events` kunnen verwijderen. Wel: hij kan de opdrachten voor andere nodes niet meer lezen, en hij is alleen
-  in te trekken.
+  `finvault.events` kunnen verwijderen (NexusInfra #603). Wel: hij is alleen in te trekken, en hij kan de queue van een
+  andere node niet lezen of verwijderen. Dezelfde regels staan in NexusInfra `docs/security.md` (#605).
+- *Opdrachten worden naar alle nodes gestuurd:* elke queue is gebonden aan `infra.server.*`, en de agent gooit de
+  opdrachten voor andere nodes weg op `nodeId` (NexusInfra #604). Een node *ziet* dus nog elke opdracht.
 - De routing keys zijn niet beperkt (RabbitMQ topic permissions): een node kan nog een heartbeat sturen in naam van een
-  andere node. Een volgende stap, als NexusInfra de namen per node vastlegt.
-- **Het gedeelde `INTERNAL_API_TOKEN` blijft**, tot NexusInfra een token per agent heeft (daar wordt in NexusInfra aan
-  gewerkt). Wie één node overneemt, kan met dat token nog elke andere agent aanroepen; `Remove-NexusNode` trekt het niet
-  in.
+  andere node. NexusInfra #605 beschrijft de topic-regels, maar ze zijn nog niet op een echte broker getest: een
+  volgende stap (#298).
+- **Het gedeelde `INTERNAL_API_TOKEN` blijft.** Wie één node overneemt, kan met dat token nog elke andere agent
+  aanroepen; `Remove-NexusNode` trekt het niet in. NexusInfra #602 (op 2026-12-17 in NexusInfra `dev`, nog niet
+  uitgebracht) geeft een token per node (`POST /nodes/:id/agent-token`, `AGENT_TOKEN`); NexusFleet gebruikt het nog niet
+  (#299).
 - De gebruiker op de control plane moet docker mogen gebruiken: dat is in de praktijk root daar, meer dan K23 (alleen de
   `.env` lezen) vroeg.
 - Elke host vraagt de broker apart (preflight en Test, parallel): bij veel hosts tegelijk kan `MaxStartups` van sshd op

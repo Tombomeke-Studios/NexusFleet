@@ -400,8 +400,11 @@ never committed.
   `finvault.events` (topic) and `finvault.events.dlx` (fanout) and the queue `finvault.events.dlq`, declares and consumes
   its own queue `nexusinfra.node-agent.<NODE_ID>` (dead-letter exchange `finvault.events.dlx`) bound to `infra.server.*`,
   and publishes to `finvault.events`. `rabbitmqctl add_user`/`change_password` read a password from stdin when it is not
-  an argument; `delete_user` also closes that user's connections. The shared `INTERNAL_API_TOKEN` remains until NexusInfra
-  has a per-agent token (#299).
+  an argument; `delete_user` also closes that user's connections. NexusInfra documents these rules (and topic rules
+  for `set_topic_permissions`, not verified on a broker yet, #298) in its `docs/security.md` (#605); known limits there:
+  commands are broadcast and filtered on `nodeId` (#604), configure lets a node delete the shared exchanges (#603).
+  The shared `INTERNAL_API_TOKEN` remains in NexusFleet; NexusInfra #602 (dev, not released) adds a per-node agent token
+  (`POST /nodes/:id/agent-token` → `nxa_…`, env `AGENT_TOKEN`), not used yet (#299).
 - **The bundle's broker** (`rabbitmq:3-management-alpine`) has no TLS listener and does not publish the Management API
   (`15672`), not even on `127.0.0.1`; the agent connects with amqplib (`amqps://` supported). K35.
 - Orchestrator `:9200`, gateway `:9400` (fronts the orchestrator, passes `nxi_` tokens through, rate

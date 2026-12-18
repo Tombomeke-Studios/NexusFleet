@@ -165,7 +165,8 @@ With `Broker.PerNodeUser = $true` (K45), every node gets a RabbitMQ user of its 
   names.
 - **Only the rights an agent needs** on `/`: configure and write on its own queue `nexusinfra.node-agent.<node>` and
   on the shared `finvault.events`, `finvault.events.dlx` and `finvault.events.dlq`; read on its own queue and the two
-  exchanges. A node cannot read another node's queue, so it cannot read the commands meant for another node.
+  exchanges. A node cannot read or delete another node's queue. These are the same rules NexusInfra documents in its
+  `docs/security.md` ("What an agent needs from the broker", NexusInfra #605).
 - **Revoked at once.** `Remove-NexusNode` deletes the user after deregistering the node and before removing the agent
   (also with `-IgnoreUnreachableHost`, for a machine that is gone). RabbitMQ closes the user's connections, and the old
   password is refused from then on.
@@ -175,12 +176,16 @@ With `Broker.PerNodeUser = $true` (K45), every node gets a RabbitMQ user of its 
 
 What it does **not** do yet:
 - The agent still declares the shared exchanges, so it keeps configure rights on them: a node that is taken over could
-  delete `finvault.events`. It can no longer read other nodes' commands, and its access can be revoked alone.
-- The routing keys a node publishes are not limited (RabbitMQ's topic permissions): a node can still publish a heartbeat
-  or report in another node's name.
+  delete `finvault.events` (NexusInfra #603). What it gains: its access can be revoked alone.
+- **Commands are broadcast.** Every agent's queue is bound to `infra.server.*`, and an agent drops the commands for other
+  nodes by their `nodeId` (NexusInfra #604). So a node still *sees* every command in its own queue; it cannot act on
+  another node, but it learns what is sent.
+- The routing keys a node publishes are not limited yet (RabbitMQ topic permissions): a node can still publish a
+  heartbeat or report in another node's name. NexusInfra #605 documents the topic rules (`set_topic_permissions` on
+  `finvault.events`); they are not verified on a real broker yet, so NexusFleet does not set them (#298).
 - **The `INTERNAL_API_TOKEN` is still shared** by every agent: a node that is taken over can call every other agent with
-  it. A per-node agent token needs a NexusInfra change, which is being worked on in NexusInfra; until it lands, removing
-  one node does not revoke that token.
+  it, and removing one node does not revoke it. NexusInfra #602 (merged 2026-12-17, on NexusInfra `dev`, not released)
+  adds a per-node agent token (`POST /nodes/:id/agent-token`, `AGENT_TOKEN`); NexusFleet does not use it yet (#299).
 
 ## The pipeline
 

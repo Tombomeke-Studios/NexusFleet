@@ -247,9 +247,9 @@ toegang van één node meteen ingetrokken is.
 - **Een schakelaar op de stap (`-Switch`), niet "in orde als uit".** Anders zou elk resultaat een stap `BrokerUser`
   tonen die niets doet, en veranderden alle bestaande tests en de demo.
 - **De rechten zo smal als de agent toelaat.** De agent declareert de gedeelde exchanges zelf, dus heeft hij daarop
-  configure nodig; maar andermans queue matcht geen enkele regex, dus hij kan de opdrachten voor een andere node niet
-  lezen.
-- **Eerlijk:** het gedeelde `INTERNAL_API_TOKEN` blijft tot NexusInfra een token per agent heeft.
+  configure nodig; maar andermans queue matcht geen enkele regex, dus hij kan die niet lezen of verwijderen.
+- **Eerlijk:** opdrachten gaan naar elke node (NexusInfra #604), dus een node ziet ze nog in zijn eigen queue; en het
+  gedeelde `INTERNAL_API_TOKEN` blijft tot NexusFleet het token per node van NexusInfra #602 gebruikt (#299).
 
 ## PowerShell-concepten
 
@@ -292,8 +292,8 @@ Invoke-Pester ./tests/connectors/NexusInfra, ./tests/core/Invoke-NexusHostInstal
 
 1. Hoe komt het wachtwoord van een nieuwe broker-gebruiker in `rabbitmqctl` terecht zonder ooit op een opdrachtregel te
    staan, op deze computer of op de control plane?
-2. Waarom kan een node met deze rechten de opdrachten voor een andere node niet lezen, en waarom heeft hij toch
-   configure-rechten op `finvault.events`?
+2. Waarom kan een node met deze rechten de queue van een andere node niet lezen, waarom ziet hij toch elke opdracht,
+   en waarom heeft hij configure-rechten op `finvault.events`?
 3. Hoe weet de stap AgentContainer dat hij de agent opnieuw moet starten, terwijl zijn eigen Test de geheimen nooit ziet?
 4. Waarom verwijdert de Rollback van BrokerUser alleen een gebruiker die deze run maakte, en geen nieuw wachtwoord
    terugzet?
