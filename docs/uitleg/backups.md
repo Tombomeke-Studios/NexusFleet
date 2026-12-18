@@ -121,7 +121,12 @@ $body = @{
 $created = Invoke-RestMethod @api -Method Post -Uri "$BaseUrl/deployments" -Body $body
 ```
 
-Daarna vraagt het elke twee seconden `GET /deployments/<id>` tot de status `running` is. Een back-up kopieert de eerste
+Daarna vraagt het elke twee seconden `GET /deployments/<id>`. `running` alleen is niet genoeg (#307): als de agent van
+de node net gestart is, kan NexusInfra de nieuwe server herstarten (door `autoRestart`). De agent verwijdert dan de
+eerste container en start een tweede, terwijl de API nog even de eerste als `running` toont. Een back-up op dat moment
+leest een container die weg is. Daarom wacht het script tot dezelfde container drie keer na elkaar draait, en tot de
+datamap via de bestanden-API van NexusInfra leesbaar is (`GET /deployments/<id>/files?path=`): dezelfde container en
+map die een back-up leest. Een back-up kopieert de eerste
 blijvende map (`persistPaths`), hier `/var/lib/registry`. De integratietest maakt drie back-ups, met in de config
 `Backup.KeepLast = 1`: `Test-NexusBackupRetention` moet dan melden dat twee back-ups te veel zijn, en na
 `Set-NexusBackupRetention` mag er nog één over zijn. In `AfterAll` gaat de server weer weg (`-Remove`), anders kan een
