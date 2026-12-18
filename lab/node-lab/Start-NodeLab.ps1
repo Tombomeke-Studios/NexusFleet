@@ -68,6 +68,8 @@ param(
     [switch]$WithRunner
 )
 $imageRoot = 'ghcr.io/tombomeke-studios/nexusinfra'
+# Runs a docker command again when a registry fails for a moment (#309).
+$retry = Join-Path -Path $PSScriptRoot -ChildPath 'Invoke-NexusLabRetry.ps1'
 
 $keyFolder = Join-Path -Path $PSScriptRoot -ChildPath '.keys'
 $envFile = Join-Path -Path $keyFolder -ChildPath '.env'
@@ -133,9 +135,10 @@ if ($BuildFrom) {
     # Every Dockerfile of NexusInfra builds from the root of the checkout. Under the published names, so the
     # compose file uses them as they are (compose pulls only an image that is missing).
     foreach ($service in 'orchestrator', 'gateway', 'control-room', 'node-agent') {
-        docker build --file (Join-Path -Path $BuildFrom -ChildPath "services/$service/Dockerfile") `
-            --build-arg NEXUS_EDITION=community --build-arg "APP_VERSION=0.0.0-$Version" --tag "$imageRoot/${service}:$Version" $BuildFrom
-        if ($LASTEXITCODE -ne 0) { throw "docker build of $service failed" }
+        & $retry -Description "docker build of $service" -Command {
+            docker build --file (Join-Path -Path $BuildFrom -ChildPath "services/$service/Dockerfile") `
+                --build-arg NEXUS_EDITION=community --build-arg "APP_VERSION=0.0.0-$Version" --tag "$imageRoot/${service}:$Version" $BuildFrom
+        }
     }
 }
 # Since NexusInfra 9a8b92a (2026-11-26, after 0.4.1) the database migrations run from their own image
@@ -146,8 +149,9 @@ $migrateImage = "$imageRoot/orchestrator-migrate:$Version"
 if ($BuildFrom) {
     $orchestratorDockerfile = Join-Path -Path $BuildFrom -ChildPath 'services/orchestrator/Dockerfile'
     if (Select-String -Path $orchestratorDockerfile -Pattern '\sAS migrate\b' -Quiet) {
-        docker build --file $orchestratorDockerfile --target migrate --tag $migrateImage $BuildFrom
-        if ($LASTEXITCODE -ne 0) { throw 'docker build of orchestrator-migrate failed' }
+        & $retry -Description 'docker build of orchestrator-migrate' -Command {
+            docker build --file $orchestratorDockerfile --target migrate --tag $migrateImage $BuildFrom
+        }
     }
 }
 else {
@@ -164,8 +168,8 @@ $fleetProfile = if ($WithRunner) { @('--profile', 'fleet') } else { @() }
 Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../NexusFleet.psd1') -Force
 $null = Export-NexusFleetCertificate -Path (Join-Path -Path $keyFolder -ChildPath 'nexusfleet-ca.pem') -Confirm:$false
 
-docker @compose @migrateProfile @fleetProfile up --detach --build
-if ($LASTEXITCODE -ne 0) { throw 'docker compose up failed' }
+# Pulls from Docker Hub and ghcr.io can fail for a moment (a 502, #309); up is idempotent, so it simply runs again.
+& $retry -Description 'docker compose up' -Command { docker @compose @migrateProfile @fleetProfile up --detach --build }
 
 # The fresh host's password, set in the running node4 over stdin (bytes, so Windows adds no CR): never in the image,
 # a build log or a command line.
