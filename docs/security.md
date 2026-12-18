@@ -232,13 +232,19 @@ step AgentReachable fails ("NexusInfra cannot reach the agent") and the installa
 The node lab does exactly this (`lab/node-lab/docker-compose.yml`), and CI's integration test
 (`tests/public/Install-NexusNode.Tls.Integration.Tests.ps1`) checks it against NexusInfra 0.4.0, 0.4.1 and `dev`.
 
-**Newer NexusInfra versions** take the CA through a setting of their own, so steps 3 and 4 become one line in `.env`.
+**Two routes, by NexusInfra version.**
 
-> TODO (NexusInfra `feature/fleet-agent-security`, not released yet): the name of that setting, and the first version
-> that has it.
+| NexusInfra | How the orchestrator gets the CA |
+|---|---|
+| Every released version (0.4.0, 0.4.1) | The `docker-compose.override.yml` of steps 3 and 4 above. |
+| The next release after 0.4.1 (on NexusInfra `dev` since PR #584, a `fleet-support:` change) | No override file. The bundles already pass `NODE_EXTRA_CA_CERTS` to the orchestrator and mount the bundle's `certs/` folder read-only at `/certs` (another folder with `EXTRA_CA_CERTS_DIR`). Put `nexusfleet-ca.pem` in `certs/`, add `NODE_EXTRA_CA_CERTS=/certs/nexusfleet-ca.pem` to `.env`, and recreate the orchestrator (`docker compose up -d orchestrator`). |
 
-Until you run such a version, the override file is the way. A `fleet-support:` change in NexusInfra is how that setting
-comes about ([nexusinfra-wijzigingen.md](nexusinfra-wijzigingen.md)); NexusFleet itself needs nothing of it.
+Both routes cover the orchestrator's calls to the agent (`agentFetch`) and the terminal (`ws`/`wss`). Do not use both
+at once: with the override file on the newer version, the two settings name different paths and the last one read wins.
+
+**The cost of either route.** Node adds the NexusFleet CA to the CAs it trusts for **every** name, not only for the
+nodes: whoever has the CA's key could make a certificate the orchestrator accepts for any address it calls. That is why
+the key never leaves your user folder (K43), and why you guard the `tls` folder like your SSH keys.
 
 **What it does not do.** The orchestrator does not check whether a node certificate was revoked (a NexusFleet CA
 publishes no revocation list): a node you remove keeps a valid certificate until it expires, which is why it is valid

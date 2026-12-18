@@ -1042,10 +1042,13 @@ Een eigen CA vertrouwt Node alleen via de omgevingsvariabele `NODE_EXTRA_CA_CERT
 - Het node-lab doet hetzelfde in zijn eigen compose, en een integratietest
   (`tests/public/Install-NexusNode.Tls.Integration.Tests.ps1`) bewijst het op NexusInfra 0.4.0, 0.4.1 en `dev`.
 
-**Een `fleet-support:`-wijziging in NexusInfra** (een optionele CA voor de orchestrator in de bundels, zodat de
-override een regel in `.env` wordt) zou de handmatige stap weghalen. Die is niet in deze branch gedaan; Tom beslist
-erover (een andere agent werkt er op 2026-12-14 aan in NexusInfra, `feature/fleet-agent-security`). De override blijft de
-weg voor elke uitgebrachte versie.
+**Een `fleet-support:`-wijziging in NexusInfra** haalt de handmatige override weg. Tom keurde ze goed; ze staat sinds
+NexusInfra PR #584 op `dev` (nog niet uitgebracht, niet vanuit deze branch gemaakt): de bundels geven
+`NODE_EXTRA_CA_CERTS` door aan de orchestrator en zetten de map `certs/` van de bundel read-only op `/certs`
+(`EXTRA_CA_CERTS_DIR` kiest een andere map). Vanaf de volgende release is het dus: het PEM-bestand in `certs/` en
+`NODE_EXTRA_CA_CERTS=/certs/nexusfleet-ca.pem` in `.env`. De override blijft de weg voor 0.4.0 en 0.4.1.
+De prijs van beide wegen: Node vertrouwt de CA voor elke naam, niet alleen voor de nodes. Daarom verlaat de sleutel de
+gebruikersmap nooit (K43).
 
 **Verworpen.**
 - *`NODE_TLS_REJECT_UNAUTHORIZED=0`* in de orchestrator: zet de controle van **elk** certificaat uit, ook naar buiten.
