@@ -68,23 +68,27 @@ if sudo -n docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "
     $envPrevious = & $q "$($agent.EnvFile).previous"
     $image = & $q $agent.Image
 
-    # As for NexusInfra's agent (K26): a running agent is stopped and kept as <name>-previous with its env file, so
-    # a rollback can bring it back; Complete removes both once every step succeeded. The secret is one stdin line.
+    # First the image, in a command of its own (as #279 for NexusInfra's agent): when it cannot be pulled (a mistyped
+    # PortainerAgent.Image, a registry that is down), nothing on the host has changed yet, and the agent that runs now
+    # keeps running. A failed pull is fine when the image is already on the host.
+    $null = Invoke-NexusStepCommand -Context $Context -Purpose "pull the Portainer agent image $($agent.Image)" `
+        -Command "sudo -n docker pull -q $image >/dev/null || sudo -n docker image inspect $image >/dev/null"
+
+    # As for NexusInfra's agent (K26): a running agent is stopped and kept as <name>-previous with its env file,
+    # before anything else changes, so a rollback can bring it back; Complete removes both once every step
+    # succeeded. The secret is one stdin line.
     $script = @"
 set -eu
 IFS= read -r agent_secret
 sudo -n install -d -m 700 $envDir
 if sudo -n docker inspect $name >/dev/null 2>&1; then
     if sudo -n test -f $envFile; then sudo -n cp -p $envFile $envPrevious; fi
-fi
-printf '%s=%s\n' $(& $q $agent.SecretEnvName) "`$agent_secret" | sudo -n tee $envFile >/dev/null
-sudo -n chmod 600 $envFile
-sudo -n docker pull -q $image >/dev/null || sudo -n docker image inspect $image >/dev/null
-if sudo -n docker inspect $name >/dev/null 2>&1; then
     sudo -n docker rm -f $previous >/dev/null 2>&1 || true
     sudo -n docker stop $name >/dev/null
     sudo -n docker rename $name $previous
 fi
+printf '%s=%s\n' $(& $q $agent.SecretEnvName) "`$agent_secret" | sudo -n tee $envFile >/dev/null
+sudo -n chmod 600 $envFile
 sudo -n docker run -d --name $name \
     --restart $(& $q $agent.RestartPolicy) \
     --env-file $envFile -p $($agent.Port):9001 \
@@ -94,9 +98,16 @@ sudo -n docker run -d --name $name \
 "@
     # For VerifyEnvironmentUp: Portainer's status of the environment may still be that of the old agent.
     $Context.State.AgentStarted = $true
+    # For the Rollback: from here on the host changes (the agent that runs now is kept, a new one starts).
+    $Context.State.AgentChanged = $true
     $null = Invoke-NexusStepCommand -Context $Context -Purpose 'start the Portainer agent container' -Command $script -Secret @($Context.Secrets.AgentSecret)
 } -Rollback {
     param($Context)
+    # Apply stopped before it touched the agent (the image could not be pulled): the agent that runs now was never
+    # stopped, so there is nothing to undo, and removing it would cut a working environment off.
+    if (-not $Context.State.AgentChanged) {
+        return
+    }
     $agent = $Context.Config.PortainerAgent
     $name = ConvertTo-NexusShellArgument -Value $agent.ContainerName
     $previous = ConvertTo-NexusShellArgument -Value "$($agent.ContainerName)-previous"

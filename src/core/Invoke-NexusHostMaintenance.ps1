@@ -7,15 +7,15 @@ function Invoke-NexusHostMaintenance {
     .DESCRIPTION
     The per-node work of Update-NexusNode. Update-NexusNode calls it for one node after the other, never in
     parallel, so it runs in the caller's runspace and may use the module's own cmdlets.
-      1. Node      GET /nodes: the node must exist. A node that is already in maintenance is skipped: someone put
+      1. Node      the connector's GetNodes: the node must exist. A node that is already in maintenance is skipped: someone put
                    it there on purpose, and this run must not take it out again.
-      2. Drain     PATCH /nodes/<name>/maintenance true: NexusInfra places no new servers on it. What runs keeps
-                   running.
+      2. Drain     the connector's SetMaintenance true (NexusInfra: PATCH /nodes/<name>/maintenance): no new servers
+                   on it. What runs keeps running. A platform without SetMaintenance (Portainer, K39) skips 2 and 5.
       3. Servers   only with -Servers Stop: stop the node's running servers (Invoke-NexusFleetAction) and wait until
                    NexusInfra reports them stopped (Maintenance.StopTimeoutSeconds).
       4. Upgrade   Install-NexusNode -Force for this one host: pulls the agent image of the config, recreates the
                    agent container, and waits until the node is healthy and reachable again.
-      5. Undrain   PATCH /nodes/<name>/maintenance false.
+      5. Undrain   SetMaintenance false.
       6. Servers   start the servers step 3 stopped.
     When a step fails, the node is still taken out of maintenance (it was not in maintenance before), and the servers
     step 3 stopped stay stopped: the result lists them.
@@ -97,17 +97,23 @@ function Invoke-NexusHostMaintenance {
         }
     }
     $drained = $false
+    # A platform with a maintenance mode (NexusInfra) is drained first; one without it (Portainer, K39) is upgraded
+    # without: its agent only manages the host, and the other containers keep running while it is recreated.
+    $canDrain = (Get-NexusConnector -Name $Config.Platform).Operation.ContainsKey('SetMaintenance')
+    $image = (Get-NexusAgentConfig -Config $Config).Image
+    $setMaintenance = {
+        param($Maintenance)
+        $null = Invoke-NexusPlatformOperation -Name 'SetMaintenance' -Config $Config -Context @{ Session = $Session; Id = $node.Id; Maintenance = $Maintenance }
+    }
 
     try {
-        $api = Get-NexusApiParameter -Session $Session
-
         # 1. Is it a node, and is it free to take into maintenance?
         $result.Step = 'Node'
-        $node = @(Invoke-NexusApi @api -Method GET -Path '/nodes') | Where-Object id -EQ $name
+        $node = @(Invoke-NexusPlatformOperation -Name 'GetNodes' -Config $Config -Context @{ Session = $Session }) | Where-Object Name -EQ $name | Select-Object -First 1
         if (-not $node) {
-            throw "$name is not a node in NexusInfra, so there is no agent to upgrade. Install it with Install-NexusNode."
+            throw "$name is not a node in $($Config.Platform), so there is no agent to upgrade. Install it with Install-NexusNode."
         }
-        if ($node.maintenance) {
+        if ($node.Maintenance) {
             $result.Success = $true
             $result.Outcome = 'Skipped'
             $result.Step = $null
@@ -128,16 +134,23 @@ function Invoke-NexusHostMaintenance {
             $result.Step = $null
             $result.Servers = @($running | ForEach-Object Id)
             $serverPlan = if ($Servers -eq 'Stop') { "stop $($running.Count) server(s), " } else { '' }
-            $result.Detail = "would drain, ${serverPlan}upgrade the agent to $($Config.Agent.Image), verify, undrain" +
-            $(if ($running.Count) { ', start the server(s) again' } else { '' })
+            $startAgain = if ($running.Count) { ', start the server(s) again' } else { '' }
+            $result.Detail = if ($canDrain) {
+                "would drain, ${serverPlan}upgrade the agent to $image, verify, undrain$startAgain"
+            }
+            else {
+                "would ${serverPlan}upgrade the agent to $image, verify$startAgain ($($Config.Platform) has no maintenance mode)"
+            }
             return $result
         }
 
         # 2. Drain: no new servers on this node from now on.
-        $result.Step = 'Drain'
-        $null = Invoke-NexusApi @api -Method PATCH -Path "/nodes/$name/maintenance" -Body @{ maintenance = $true }
-        $drained = $true
-        & $log 'in maintenance'
+        if ($canDrain) {
+            $result.Step = 'Drain'
+            & $setMaintenance $true
+            $drained = $true
+            & $log 'in maintenance'
+        }
 
         # 3. Stop its servers, and wait until NexusInfra reports every one of them stopped.
         if ($running.Count -gt 0) {
@@ -170,12 +183,14 @@ function Invoke-NexusHostMaintenance {
             $result.Step = "Upgrade ($($install.Step))"
             throw "the agent upgrade failed: $($install.Error)"
         }
-        & $log "agent upgraded to $($Config.Agent.Image), node healthy"
+        & $log "agent upgraded to $image, node healthy"
 
         # 5. Undrain. 6. Start what step 3 stopped (NexusInfra refuses to start a server on a node in maintenance).
-        $result.Step = 'Undrain'
-        $null = Invoke-NexusApi @api -Method PATCH -Path "/nodes/$name/maintenance" -Body @{ maintenance = $false }
-        $drained = $false
+        if ($drained) {
+            $result.Step = 'Undrain'
+            & $setMaintenance $false
+            $drained = $false
+        }
         if ($result.Servers.Count -gt 0) {
             $result.Step = 'StartServers'
             $starts = @(Invoke-NexusFleetAction -Action start -Id $result.Servers -Confirm:$false -WhatIf:$false)
@@ -188,7 +203,7 @@ function Invoke-NexusHostMaintenance {
         $result.Success = $true
         $result.Outcome = 'Upgraded'
         $result.Step = $null
-        $result.Detail = "agent upgraded to $($Config.Agent.Image)" +
+        $result.Detail = "agent upgraded to $image" +
         $(if ($result.Servers.Count) { "; $($result.Servers.Count) server(s) stopped and started again" } else { '' })
         & $log "done: $($result.Detail)"
     }
@@ -198,7 +213,7 @@ function Invoke-NexusHostMaintenance {
         # anyway, and NexusInfra places nothing on a node that is not healthy.
         if ($drained) {
             try {
-                $null = Invoke-NexusApi @api -Method PATCH -Path "/nodes/$name/maintenance" -Body @{ maintenance = $false }
+                & $setMaintenance $false
             }
             catch {
                 $result.Error += " The node is still in maintenance: take it out in the panel. ($($_.Exception.Message))"

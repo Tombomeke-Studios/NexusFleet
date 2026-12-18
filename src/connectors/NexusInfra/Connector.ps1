@@ -54,6 +54,14 @@ Register-NexusConnector -Name 'NexusInfra' -Description 'NexusInfra: self-hosted
     }
 
     # GET /nodes, each record as a NexusFleet.PlatformNode. Only this block reads NexusInfra's own field names.
+    # Takes a node into maintenance or out of it, for Update-NexusNode (K39): NexusInfra places no new servers on a
+    # node in maintenance. $Context.Id is the node id, $Context.Maintenance $true or $false.
+    SetMaintenance     = {
+        param([hashtable]$Context)
+        $api = Get-NexusApiParameter -Session $Context.Session
+        $null = Invoke-NexusApi @api -Method PATCH -Path "/nodes/$($Context.Id)/maintenance" -Body @{ maintenance = [bool]$Context.Maintenance }
+    }
+
     GetNodes           = {
         param([hashtable]$Context)
         $api = Get-NexusApiParameter -Session $Context.Session

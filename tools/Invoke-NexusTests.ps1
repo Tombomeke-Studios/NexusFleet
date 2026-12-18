@@ -6,6 +6,8 @@ Runs the Pester tests the way CI does, and writes the results, the coverage and 
 One entry point for the tests, locally and in CI (.github/workflows/ci.yml), so both run the same thing:
   -Suite Unit         every test except the Integration ones (unit, LocalHttp, LocalSsh, scale); with coverage
   -Suite Integration  only the Integration tests, against the lab containers (lab/E1-transport, lab/node-lab)
+  -Suite Portainer    only the Portainer integration tests (tags Integration and Portainer), against
+                      lab/portainer-lab; the Integration suite leaves them out, so each suite needs only its own lab
 It loads Pester 5 (never 6 or Windows' 3.4), writes to -OutputPath:
   pester-<suite>.xml    the results in NUnit XML (for any tool that reads test results)
   coverage-<suite>.xml  the coverage of src/ in JaCoCo format (Unit only)
@@ -15,7 +17,7 @@ and throws when a test failed, so a CI job fails with it. With -CI the report al
 summary and every failure becomes an annotation on its line.
 
 .PARAMETER Suite
-Unit (default) or Integration.
+Unit (default), Integration or Portainer.
 
 .PARAMETER OutputPath
 Where the result files go. Default: TestResults/ in the repository root (git-ignored).
@@ -49,7 +51,7 @@ NexusFleet.TestReport (see tools/Write-NexusTestReport.ps1).
 [CmdletBinding()]
 [OutputType([pscustomobject])]
 param(
-    [ValidateSet('Unit', 'Integration')]
+    [ValidateSet('Unit', 'Integration', 'Portainer')]
     [string]$Suite = 'Unit',
 
     [string]$OutputPath = (Join-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -ChildPath 'TestResults'),
@@ -82,8 +84,12 @@ $config.TestResult.OutputPath = Join-Path -Path $OutputPath -ChildPath "pester-$
 if ($Suite -eq 'Unit') {
     $config.Filter.ExcludeTag = 'Integration'
 }
-else {
+elseif ($Suite -eq 'Integration') {
     $config.Filter.Tag = 'Integration'
+    $config.Filter.ExcludeTag = 'Portainer'
+}
+else {
+    $config.Filter.Tag = 'Portainer'
 }
 if ($Suite -eq 'Unit' -and -not $NoCoverage) {
     $config.CodeCoverage.Enabled = $true
@@ -111,7 +117,7 @@ foreach ($annotation in $report.Annotations) {
 
 # Integration tests skip themselves when a lab is not running; in CI the labs are started first, so a skip there
 # means the setup failed, and that must not pass silently.
-if ($CI -and $Suite -eq 'Integration' -and $result.SkippedCount -gt 0) {
+if ($CI -and $Suite -ne 'Unit' -and $result.SkippedCount -gt 0) {
     throw "$($result.SkippedCount) integration test(s) were skipped: a lab did not start. See the job log."
 }
 if ($result.Result -ne 'Passed') {

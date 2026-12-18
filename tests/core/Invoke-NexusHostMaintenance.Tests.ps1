@@ -208,6 +208,57 @@ Describe 'Invoke-NexusHostMaintenance' {
         }
     }
 
+    Context 'a platform without a maintenance mode (Portainer, K39)' {
+        BeforeEach {
+            $portainer = $config.Clone()
+            $portainer.Platform = 'Portainer'
+            $environment = [pscustomobject]@{ PSTypeName = 'NexusFleet.PlatformNode'; Id = 7; Name = 'node-web01'; Health = 'healthy'; Maintenance = $null }
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusPlatformOperation -ParameterFilter { $Name -eq 'GetNodes' } -MockWith { $environment }
+            $maintainPortainer = {
+                param([string]$Servers = 'Keep', [switch]$PlanOnly)
+                & $module {
+                    param($HostInfo, $Config, $Session, $Servers, $PlanOnly)
+                    Invoke-NexusHostMaintenance -HostInfo $HostInfo -Config $Config -Session $Session -Servers $Servers -PlanOnly:$PlanOnly
+                } $hostInfo $portainer $session $Servers $PlanOnly
+            }
+        }
+
+        It 'upgrades the agent without draining, since there is nothing to drain' {
+            $result = & $maintainPortainer
+
+            $result.Success | Should -BeTrue
+            $result.Outcome | Should -Be 'Upgraded'
+            $result.Detail | Should -BeLike '*agent upgraded to portainer/agent:*'
+            $panel.Calls | Should -Be @('install')
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusApi -Times 0 -Exactly
+        }
+
+        It 'still stops and starts the node''s servers around the upgrade with -Servers Stop' {
+            $result = & $maintainPortainer -Servers Stop
+
+            $result.Success | Should -BeTrue
+            $panel.Calls | Should -Be @('stop srv-1,srv-2', 'install', 'start srv-1,srv-2')
+        }
+
+        It 'plans the upgrade with the platform''s own agent image, and says there is no maintenance mode' {
+            $result = & $maintainPortainer -PlanOnly
+
+            $result.Outcome | Should -Be 'Planned'
+            $result.Detail | Should -BeLike "would upgrade the agent to $($portainer.PortainerAgent.Image), verify*Portainer has no maintenance mode*"
+            $panel.Calls | Should -BeNullOrEmpty
+        }
+
+        It 'fails for a host that is not an environment, naming the platform' {
+            $environment.Name = 'someone-else'
+
+            $result = & $maintainPortainer
+
+            $result.Success | Should -BeFalse
+            $result.Step | Should -Be 'Node'
+            $result.Error | Should -Match 'not a node in Portainer'
+        }
+    }
+
     Context 'the plan (-PlanOnly)' {
         It 'says what it would do, with the servers it would stop, and changes nothing' {
             $result = & $maintain -Servers Stop -PlanOnly

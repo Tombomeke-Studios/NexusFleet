@@ -15,6 +15,8 @@ function Get-FakePortainer {
         NextId       = 3
         Unreachable  = [System.Collections.Generic.List[string]]::new()
         FailAt       = $null
+        # How many more times POST /endpoints finds the agent still starting (it does not answer yet).
+        Starting     = 0
         Changes      = [System.Collections.Generic.List[string]]::new()
     }
 }
@@ -28,7 +30,7 @@ function Get-FakePortainerHostInfo {
     param([string]$Name, [string]$Address)
     [pscustomobject]@{
         PSTypeName = 'NexusFleet.Host'; Name = $Name; Address = $Address; Port = 22; User = 'fleet'
-        Location = 'home'; Role = $null; KeyFile = $null; Reach = 'direct'; AgentUrl = "http://${Address}:9100"
+        Location = 'home'; Role = $null; KeyFile = $null; Reach = 'direct'; AgentUrl = "https://${Address}:9001"
     }
 }
 
@@ -56,6 +58,12 @@ function Invoke-FakePortainerHostCommand {
         return Get-FakePortainerCommandResult -HostName $HostName -ExitCode 255 -StdErr 'Connection timed out'
     }
     switch -Regex ($Command) {
+        '^sudo -n docker pull ' {
+            # The agent image, pulled in a command of its own before anything changes (#279). FailAt 'Pull': a
+            # mistyped PortainerAgent.Image or a registry that is down, and the image is not on the host either.
+            if ($Fake.FailAt -eq 'Pull') { return Get-FakePortainerCommandResult -HostName $HostName -ExitCode 1 -StdErr 'Error response from daemon: manifest unknown' }
+            return Get-FakePortainerCommandResult -HostName $HostName
+        }
         'apt-get .*install' {
             $Fake.Changes.Add("$HostName install docker")
             $state.Docker = $true
@@ -134,8 +142,12 @@ function Invoke-FakePortainerApi {
         }
         '^POST /endpoints$' {
             $Fake.Changes.Add("POST /endpoints $($Form.Name)")
-            if ($Fake.FailAt -eq 'RegisterEnvironment' -or -not (& $reaches $Form.URL)) {
-                throw [System.InvalidOperationException]::new('Portainer API POST /endpoints failed 500: unexpected answer from the panel. Portainer says: Unable to get environment type')
+            $starting = $Fake.Starting -gt 0
+            if ($starting) { $Fake.Starting-- }
+            if ($Fake.FailAt -eq 'RegisterEnvironment' -or $starting -or -not (& $reaches $Form.URL)) {
+                # As Invoke-NexusApi reports a 500 that it has no own id for.
+                $exception = [System.InvalidOperationException]::new('Portainer API POST /endpoints failed 500: unexpected answer from the panel. Portainer says: Unable to get environment type')
+                throw [System.Management.Automation.ErrorRecord]::new($exception, 'NexusApi.HttpError', 'InvalidResult', $null)
             }
             $id = $Fake.NextId++
             $Fake.Environments[$id] = @{ Id = $id; Name = $Form.Name; Type = 2; URL = $Form.URL; GroupId = [int]$Form.GroupID; Status = 1 }

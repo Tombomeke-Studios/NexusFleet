@@ -1202,6 +1202,82 @@ certificaat voor elke node (de volgende `Install-NexusNode` of `Sync-NexusFleet`
 - *De sleutel op de host laten maken (CSR):* vraagt openssl op de host en een extra rondgang; nu blijft het één stap
   met één ssh-opdracht, en de sleutel komt over stdin zoals de geheimen van de agent (K7).
 
+## Keuzes voor het Portainer-lab (#270)
+
+### K38 — Portainer roept de agent aan op de `agentUrl` van de inventaris (#276, voorstel van Claude Code, door Tom te bevestigen)
+
+**Vraag.** De Portainer-connector registreerde elke environment als `tcp://<adres>:<PortainerAgent.Port>`, met het
+adres waarop NexusFleet de host over ssh bereikt. Maar dat is niet altijd het adres waarop de Portainer-server de agent
+bereikt: een host achter een port forward of NAT, een host achter een jump host (K25), of in het Portainer-lab een host
+die NexusFleet over `127.0.0.1:2241` bereikt en Portainer op `172.29.60.21:9001`. Waar haalt de connector dat adres?
+
+**Gekozen.**
+- Het veld `agentUrl` van de inventaris, dat voor NexusInfra al precies dit betekent: "het adres waarop het platform de
+  agent bereikt". De stap `RegisterEnvironment` neemt er de host en de poort uit: `tcp://<host>:<poort>`. Het schema
+  (`http`/`https`) telt niet, want Portainer praat altijd TLS met een agent.
+- `Get-NexusAgentPort` geeft de poort van de agent-sectie van het gekozen platform (`Get-NexusAgentConfig`): voor
+  Portainer `PortainerAgent.Port`. Zo is de standaard-`agentUrl` van een host `http://<adres>:9001`, en verandert er voor
+  wie geen `agentUrl` invult niets. Voor NexusInfra blijft alles zoals het was (ook de proxy-poort van K33).
+
+**Verworpen.**
+- *Een nieuw inventarisveld (`portainerUrl`)*: twee velden die hetzelfde betekenen, en de inventaris zou per platform
+  verschillen.
+- *Het lab over de adressen van het Docker-netwerk laten werken* (`172.29.60.21:22`): dat kan alleen op Linux, en lost het
+  probleem van een echte host achter NAT niet op.
+
+**Gevolg.** In `docs/inventory.md` staat bij `agentUrl` wat het voor Portainer betekent. Een `agentUrl` zonder poort
+(`https://host`) geeft poort 443: wie een `agentUrl` invult, schrijft de poort er dus bij.
+
+### K40 — Een zelfondertekend certificaat alleen met een uitdrukkelijke schakelaar (#278, voorstel van Claude Code, door Tom te bevestigen)
+
+**Vraag.** Een nieuwe Portainer luistert op `https://...:9443` met een certificaat dat hij zelf maakt. `Invoke-NexusApi`
+controleert certificaten, dus NexusFleet weigerde zo'n Portainer. Mag NexusFleet die controle overslaan, en hoe?
+
+**Gekozen.**
+- Een configsleutel `Api.SkipCertificateCheck`, standaard `$false`. Alleen als iemand hem zelf op `$true` zet, geeft
+  `Invoke-NexusApi` `-SkipCertificateCheck` door aan `Invoke-RestMethod`.
+- De sessie onthoudt de keuze (`Get-NexusApiParameter` geeft ze door), zodat elke cmdlet en elke stap hetzelfde doet.
+- `Connect-NexusFleet` waarschuwt één keer per sessie, zoals bij `http://` (K5): zonder controle kan NexusFleet de
+  server niet onderscheiden van een andere die zich voordoet als hem, en die zou de API-sleutel krijgen.
+- Het lab bewijst het: de Portainer-test verbindt ook met Portainers eigen `https://127.0.0.1:29443/api`, eerst zonder
+  de sleutel (geweigerd), dan met (verbonden).
+
+**Verworpen.**
+- *Een vastgepind certificaat (de vingerafdruk in de config)*: veiliger, maar `Invoke-RestMethod` heeft geen
+  parameter om een certificaat zelf te controleren. Dan moet NexusFleet een eigen `HttpClient` met een callback bouwen,
+  naast `Invoke-RestMethod`: veel meer code die Tom moet kunnen uitleggen, voor één geval.
+- *Een eigen CA laten vertrouwen*: dat is een instelling van de computer (de certificaatopslag), niet van NexusFleet;
+  dat kan nu al zonder enige wijziging, en `docs/security.md` raadt het aan.
+- *Overslaan voor elk adres op het lokale netwerk*: dan beslist NexusFleet over de veiligheid in plaats van de
+  gebruiker.
+
+**Gevolg.** Een parameter `-SkipCertificateCheck` op `Connect-NexusFleet` is er bewust niet: een schakelaar in de
+config is een keuze die je één keer maakt en ziet staan, geen vlag die je uit gewoonte meegeeft.
+
+### K39 — `Update-NexusNode` voor Portainer: na elkaar, zonder onderhoudsmodus (#289, voorstel van Claude Code, door Tom te bevestigen)
+
+**Vraag.** `Update-NexusNode` was alleen voor NexusInfra (K29: "Portainer heeft geen onderhoudsmodus"). Maar een
+nieuwe versie van de Portainer-agent uitrollen is net zo goed werk voor een vloot: kan het rollend, host na host?
+
+**Gekozen.**
+- Ja. Het rollende deel (één host na de andere, stoppen bij de eerste fout, `-WhatIf`, `-Servers Stop`) hangt niet af
+  van het platform. Alleen het "draineren" doet dat.
+- Een nieuwe, optionele platform-operatie `SetMaintenance` (`Id`, `Maintenance`). NexusInfra's is de bekende
+  `PATCH /nodes/<id>/maintenance`. `Invoke-NexusHostMaintenance` zoekt de node met `GetNodes` (zoals verwijderen al
+  deed) en draineert alleen als de connector `SetMaintenance` heeft.
+- Voor Portainer is een upgrade dus: (met `-Servers Stop` de containers stoppen,) `Install-NexusNode -Force` met
+  `PortainerAgent.Image`, de environment moet weer "up" zijn, (de containers weer starten). De andere containers op de
+  host blijven draaien terwijl de agent opnieuw gemaakt wordt: de agent beheert ze alleen.
+- `NexusFleet.MaintenanceUnsupported` blijft voor een connector die zijn nodes niet kan opsommen (`GetNodes`).
+
+**Verworpen.**
+- *Een `if ($config.Platform -eq 'Portainer')` in `Update-NexusNode`*: precies wat K15 vermijdt.
+- *Portainer laten weigeren, zoals eerst*: dan moet een Portainer-gebruiker zelf een lus rond
+  `Install-NexusNode -Force -ThrottleLimit 1` schrijven, en mist hij het stoppen bij de eerste fout.
+
+**Gevolg.** Voor NexusInfra verandert er niets (dezelfde verzoeken, dezelfde tests). De lijst met platform-operaties in
+`docs/connectors.md` krijgt `SetMaintenance`.
+
 ### K45 — Een broker-gebruiker per node met `rabbitmqctl` over ssh (#261, optie A van K35, gekozen en bevestigd door Tom op 2026-12-14)
 
 **Wat gebouwd is.** Met `Broker.PerNodeUser = $true` krijgt elke node een eigen RabbitMQ-gebruiker `nexusfleet-<node>`.
