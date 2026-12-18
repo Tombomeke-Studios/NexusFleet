@@ -59,6 +59,7 @@ revoked. CI runs it in the job `Panel install`.
 | `Start-NodeLab.ps1` | Starts the lab, prepares everything NexusFleet needs, and waits until the broker is reachable from the hosts. `-Remove` stops it again |
 | `docker-compose.yml` | The control plane from NexusInfra's published images (`-Version`, default `0.4.1-community`), and the three hosts |
 | `node/Dockerfile` | A fresh Ubuntu host: sshd and a `fleet` user with passwordless `sudo`. No Docker: NexusFleet installs it. With `FRESH_PASSWORD` also a user `fresh` with a password and sudo with a password |
+| `New-NexusLabServer.ps1` | One small real server on a node through NexusInfra's own API (`POST /deployments`, image `registry:3` pinned by digest, data in `/var/lib/registry`), waits until it runs; `-Remove` deletes it. Something to back up (K36); works against any NexusInfra with `-BaseUrl`/`-Token` |
 | `Test-NexusPanelInstall.ps1` | The panel's New node button through the API, for node4 (needs `-WithRunner`); writes the job answers and `summary.md` to `TestResults/panel/` |
 
 ## Run it
@@ -77,6 +78,20 @@ revoked. CI runs it in the job `Panel install`.
 - an inventory of the two direct hosts (`inventory.lab.json`), and one of the outbound host (`inventory.outbound.json`).
 
 To start over with new secrets, delete `.keys/` after `-Remove`.
+
+## A server to back up
+
+The lab starts without servers. The backups (K30–K32) need a running one, so `New-NexusLabServer.ps1` asks NexusInfra
+for one, as the panel would (K36):
+
+```powershell
+./lab/node-lab/New-NexusLabServer.ps1 -Node node-lab1            # server backup-demo, once node-lab1 is a healthy node
+Get-NexusServer -Name backup-demo | Backup-NexusFleet -Confirm:$false
+./lab/node-lab/New-NexusLabServer.ps1 -Node node-lab1 -Remove    # delete it again
+```
+
+The node pulls `registry:3` from Docker Hub the first time. A node with a server cannot be removed (`NexusFleet.NodeInUse`),
+so the integration test deletes its server again.
 
 The hosts are privileged containers, because Docker runs inside them. That is fine for a lab on your own machine,
 and is why the lab never replaces a test on real VMs ([../demo/README.md](../demo/README.md)).

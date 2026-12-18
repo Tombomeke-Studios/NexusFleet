@@ -191,6 +191,53 @@ To run it again on fresh VMs: restore a VM snapshot (best), or remove what Nexus
 `sudo docker rm -f nexusinfra-node-agent; sudo rm -f /etc/nexusinfra/agent.env; sudo apt-get remove -y docker.io`,
 and delete the nodes in the panel.
 
+## 5. Backups (extra)
+
+After the demo, the backup extra (K30–K32, K37) on one real server. It is not one of the three "Klaar als" criteria;
+it gets its own section in the same `summary.md`.
+
+**Which server.** A small one that keeps running by itself: Docker's `registry:3`, whose data lives in
+`/var/lib/registry`. Make it on one of your nodes, either in the panel (New server → a Docker image `registry:3`, the
+node `node-vm1`, persistent directory `/var/lib/registry`), or with the lab helper against your control plane:
+
+```powershell
+./lab/node-lab/New-NexusLabServer.ps1 -Node node-vm1 -BaseUrl http://192.168.56.1:9400 -Token (Read-Host -AsSecureString 'API token')
+```
+
+The VM pulls the image from Docker Hub the first time. The helper waits until the server runs, and prints it.
+
+**Which commands.** With the same session as the demo:
+
+```powershell
+./lab/demo/Invoke-NexusBackupDemo.ps1 -ServerName backup-demo -Folder ./lab/demo/results/<time of the demo run>
+```
+
+Without `-Folder` it makes a results folder of its own. By hand, the same steps are:
+
+```powershell
+$server = Get-NexusServer -Name backup-demo
+1..3 | ForEach-Object { $server | Backup-NexusFleet -Confirm:$false }
+$server | Get-NexusBackup
+$server | Test-NexusBackupRetention -KeepLast 1
+$server | Set-NexusBackupRetention -KeepLast 1 -Confirm:$false
+$server | Set-NexusBackupRetention -KeepLast 1 -Confirm:$false     # the second run
+```
+
+**What you should see.**
+
+| Phase | Result |
+|---|---|
+| `Backup-NexusFleet`, 3 times | `Success` True, a `Backup` named `backup-<time>`, `SizeBytes` above 0, `Expired` 0 |
+| `Get-NexusBackup` | the same three, `Path` `/var/lib/registry`; in the panel the server's Backups tab shows them too |
+| `Test-NexusBackupRetention -KeepLast 1` | `Ok` False, `Policy` "keep every backup", `Wanted` "keep the last 1", `Expired` 2 |
+| `Set-NexusBackupRetention -KeepLast 1` | `Changed` True, `Removed` 2: NexusInfra deleted the two older tars itself; one backup is left |
+| the second run | `Changed` False, `Removed` 0 |
+
+The section "Backups (extra)" in `summary.md` lists the time of each phase and these five checks. The checks expect a
+server that keeps every backup: to show it again, set its policy back in the panel, or delete the server
+(`New-NexusLabServer.ps1 ... -Remove`) and make it again. Delete the server before `Remove-NexusNode` on its node: a
+node with a server is refused (`NexusFleet.NodeInUse`).
+
 ## The same against the node lab
 
 One command, after starting the lab:
@@ -204,9 +251,11 @@ One command, after starting the lab:
 config override (and puts it back afterwards, so `config/` is never touched), connects with the lab's API token, and
 builds a demo inventory. That inventory has the two direct hosts, the outbound host when the control plane has the
 agent link (a lab started with `-BuildFrom`), and `node-broken`, a host on a port where nothing listens: the failing
-host of criterion 3. Then it runs `Invoke-NexusDemo.ps1` with the lab's agent secrets.
+host of criterion 3. Then it runs `Invoke-NexusDemo.ps1` with the lab's agent secrets, makes the server `backup-demo`
+on the first lab host (`../node-lab/New-NexusLabServer.ps1`), and runs `Invoke-NexusBackupDemo.ps1` on it, into the
+same `summary.md`.
 
 CI does the same on every pull request (the `Demo` jobs of `integration.yml`). It puts `summary.md` in the job
-summary and fails when a criterion does not hold.
+summary and fails when a criterion or a backup check does not hold.
 
 Times in the node lab are not representative: Docker's packages and the agent image are cached after the first run.
