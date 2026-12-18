@@ -190,7 +190,15 @@ Portainer connector, nothing changes for NexusInfra: existing tests and the CI d
 - [x] **[Tom]** Confirm K18 (`-Platform` must be the config's platform, `NexusFleet.PlatformMismatch`), confirmed 2026-12-13, in `docs/ontwerpkeuzes.md`
 - [x] The Broker and AgentLink preflight checks come from the NexusInfra connector (`GetHostChecks`) (#179)
 - [x] Portainer connector: operations, steps (agent container, register environment, verify up), tests with a fake Portainer (#180). Engine changes for it: `Invoke-NexusApi -TokenHeader/-Form/-Platform`, `Register-NexusConnector -AgentSection` + `Get-NexusAgentConfig`, the operation `GetSecrets`, `Install-NexusNode -AgentSecret`, `Set-NexusAgentSecret -AgentSecret`
-- [ ] A Portainer lab (Portainer CE by digest) and an integration test for the Portainer connector; into `integration.yml` once stable (#270). Not built yet: Docker Hub was unreachable where #180 was built
+- [x] A Portainer lab (Portainer CE 2.45.5 by digest) and an integration test for the Portainer connector, in `integration.yml` as the jobs `Integration (Portainer CE)` and `Demo (Portainer CE)` (#270)
+- [x] The demo against the Portainer lab: `Invoke-NexusLabDemo.ps1 -Platform Portainer`, the three "Klaar als" criteria in CI (#277)
+- [x] Register the Portainer environment at the inventory's `agentUrl` (K38, #276)
+- [x] Skip the certificate check only with `Api.SkipCertificateCheck`; name an untrusted certificate (`NexusApi.CertificateNotTrusted`) (K40, #278)
+- [x] Pass `-AgentSecret` through `Add-NexusNode` and `Sync-NexusFleet` (#285)
+- [x] `Update-NexusNode` for Portainer: rolling agent upgrade without a drain, optional operation `SetMaintenance` (K39, #289)
+- [x] Wait for a Portainer agent that is still starting before `POST /endpoints` (found in the lab, #270)
+- [ ] **[Tom]** Confirm K38 (`agentUrl` is where Portainer calls the agent), K39 (`Update-NexusNode` for Portainer without a drain) and K40 (`Api.SkipCertificateCheck`), proposals in `docs/ontwerpkeuzes.md`
+- [ ] A Portainer with many environments: `GET /endpoints` is read without paging; measure with a few hundred (backlog)
 - [ ] **[Tom]** Confirm K27 (one `Api` section for the chosen platform, the key in its own header), K28 (`GetSecrets`) and K29 (how Portainer maps onto the contract), proposals in `docs/ontwerpkeuzes.md`
 - [x] A test that no cmdlet prompts when every parameter is given, so other tools can call NexusFleet (#181)
 - [x] `docs/connectors.md` complete with both connectors, and `docs/uitleg/connectoren.md` (#182)

@@ -8,6 +8,10 @@ function Get-NexusAgentPort {
     the proxy on Agent.Proxy.Port. A host's default agentUrl (http://<address>:<port>) uses this port, so turning the
     proxy on or off changes the agentUrl, and the next installation brings the agent and its registration in line.
 
+    Another platform has its own agent section (Get-NexusAgentConfig, K27): for Portainer the port is
+    PortainerAgent.Port, so a host's default agentUrl is the address Portainer calls its agent on (K38). A config
+    without Platform is NexusInfra's.
+
     .PARAMETER Config
     The NexusFleet config (Get-NexusConfig).
 
@@ -21,8 +25,12 @@ function Get-NexusAgentPort {
         [hashtable]$Config
     )
 
-    if ($Config.Agent.Proxy.Enabled) {
-        return [int]$Config.Agent.Proxy.Port
+    $agent = $Config.Agent
+    if ($Config.Platform) {
+        $agent = Get-NexusAgentConfig -Config $Config
     }
-    [int]$Config.Agent.Port
+    if ($agent.Proxy -and $agent.Proxy.Enabled) {
+        return [int]$agent.Proxy.Port
+    }
+    [int]$agent.Port
 }

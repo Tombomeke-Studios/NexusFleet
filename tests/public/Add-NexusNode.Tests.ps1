@@ -40,6 +40,21 @@ Describe 'Add-NexusNode' {
         Mock -ModuleName NexusFleet -CommandName Start-Sleep -MockWith { }
     }
 
+    It 'hands -AgentSecret to the platform''s secrets and to Install-NexusNode, as Portainer needs it (#285)' {
+        $agentSecret = ConvertTo-SecureString -String 'Portainer-Agent-S3cret' -AsPlainText -Force
+        Mock -ModuleName NexusFleet -CommandName Invoke-NexusPlatformOperation -ParameterFilter { $Name -eq 'GetSecrets' } -MockWith {
+            @{ RabbitMqUrl = $secrets.RabbitMqUrl; InternalApiToken = $secrets.InternalApiToken; AgentSecret = $agentSecret }
+        }
+
+        $results = @(Add-NexusNode -Address '20.31.4.5' -User 'azureuser' -KeyFile $keyFile -ThrottleLimit 1 -AgentSecret $agentSecret)
+
+        $results[0].Success | Should -BeTrue
+        # Once by Add-NexusNode before any host is touched, once by Install-NexusNode with what Add-NexusNode found.
+        Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusPlatformOperation -Times 2 -Exactly -ParameterFilter {
+            $Name -eq 'GetSecrets' -and $Context.Given.AgentSecret -eq $agentSecret
+        }
+    }
+
     It 'turns one address into a healthy node named after it, through Install-NexusNode' {
         $results = @(Add-NexusNode -Address '20.31.4.5' -User 'azureuser' -KeyFile $keyFile -ThrottleLimit 1 -RabbitMqUrl $secrets.RabbitMqUrl -InternalApiToken $secrets.InternalApiToken)
 

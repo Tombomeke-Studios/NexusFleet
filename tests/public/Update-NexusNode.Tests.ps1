@@ -50,11 +50,21 @@ Describe 'Update-NexusNode' {
         { $hosts | Update-NexusNode -WhatIf } | Should -Throw -ErrorId 'NexusFleet.NotConnected*'
     }
 
-    It 'refuses a platform other than NexusInfra' {
+    It 'refuses a platform whose connector cannot list its nodes' {
+        & $module { if (-not $script:NexusConnectorRegistry.ContainsKey('NoNodes')) { Register-NexusConnector -Name 'NoNodes' } }
+        $config.Platform = 'NoNodes'
+
+        { $hosts | Update-NexusNode -Confirm:$false } | Should -Throw -ErrorId 'NexusFleet.MaintenanceUnsupported*' -ExpectedMessage "*GetNodes*'NoNodes'*"
+        Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostMaintenance -Times 0 -Exactly
+    }
+
+    It 'upgrades Portainer agents one after the other too (K39)' {
         $config.Platform = 'Portainer'
 
-        { $hosts | Update-NexusNode -Confirm:$false } | Should -Throw -ErrorId 'NexusFleet.MaintenanceUnsupported*' -ExpectedMessage '*only with the NexusInfra platform*'
-        Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostMaintenance -Times 0 -Exactly
+        $results = @($hosts | Update-NexusNode -WhatIf)
+
+        $results | Should -HaveCount $hosts.Count
+        Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostMaintenance -Times $hosts.Count -Exactly
     }
 
     It 'does the nodes one after the other, in the order given' {
