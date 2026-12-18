@@ -2,8 +2,8 @@ BeforeAll {
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/ConvertTo-NexusCaddyfile.ps1')
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Get-NexusAgentProxyHash.ps1')
     function Get-TestConfig {
-        param([string[]]$AllowFrom = @('10.0.0.2'), [int]$Port = 9101)
-        @{ Agent = @{ Port = 9100; Proxy = @{ Port = $Port; AllowFrom = $AllowFrom } } }
+        param([string[]]$AllowFrom = @('10.0.0.2'), [int]$Port = 9101, [bool]$Tls = $false)
+        @{ Agent = @{ Port = 9100; Proxy = @{ Port = $Port; AllowFrom = $AllowFrom; Tls = @{ Enabled = $Tls } } } }
     }
 }
 
@@ -20,5 +20,9 @@ Describe 'Get-NexusAgentProxyHash' {
 
         Get-NexusAgentProxyHash -Config (Get-TestConfig -AllowFrom '10.0.0.3') | Should -Not -Be $hash
         Get-NexusAgentProxyHash -Config (Get-TestConfig -Port 9200) | Should -Not -Be $hash
+    }
+
+    It 'changes when TLS is turned on (K34)' {
+        Get-NexusAgentProxyHash -Config (Get-TestConfig -Tls $true) | Should -Not -Be (Get-NexusAgentProxyHash -Config (Get-TestConfig))
     }
 }
