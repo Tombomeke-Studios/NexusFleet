@@ -57,6 +57,9 @@ BeforeAll {
     # Whether the broker accepts this user with this password. The password goes on stdin, as in the module.
     $authenticates = {
         param([securestring]$Password)
+        if (-not $Password) {
+            return $false
+        }
         try {
             $null = & $broker -Script "printf '%s\n' `"`$password`" | rmq_in authenticate_user '$userName'" -Secret $Password
             $true
@@ -71,7 +74,9 @@ BeforeAll {
         $answer = & $module { param($Ssh) Invoke-NexusHostCommand @Ssh -Command "sudo -n sed -n 's/^RABBITMQ_URL=//p' /etc/nexusinfra/agent.env" } $ssh
         $url = "$($answer.StdOut)".Trim()
         $plain = & $module { param($Url) Get-NexusUrlPassword -Url $Url } $url
-        ConvertTo-SecureString -String $plain -AsPlainText -Force
+        if ($plain) {
+            ConvertTo-SecureString -String $plain -AsPlainText -Force
+        }
     }
 }
 
@@ -99,7 +104,7 @@ Describe 'A broker user per node in the node lab (K45)' -Tag 'Integration' {
 
         & $phase 'first install'
         $first = @($labHost | Install-NexusNode -RabbitMqUrl $rabbitMqUrl -InternalApiToken $internalToken)
-        & $phase 'read the broker'
+        & $phase "read the broker (first install: success $($first[0].Success) $($first[0].Error))"
         $userAfterInstall = & $getUser
         $connections = (& $broker -Script 'rmq list_connections user --formatter json').StdOut | ConvertFrom-Json
         $password = & $agentPassword
