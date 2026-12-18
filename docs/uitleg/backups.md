@@ -3,7 +3,8 @@
 > Uitleg gegenereerd met Claude Code als studiemateriaal. Niet mijn leerlogboek.
 
 _Stand: `Get-NexusBackup`, `Backup-NexusFleet` (#256), `Test-NexusBackupRetention` en `Set-NexusBackupRetention`
-(#257). De extra "back-ups"; ontwerp in K30–K32 van [ontwerpkeuzes.md](../ontwerpkeuzes.md)._
+(#257), getest op een echte server in het node-lab en getoond in de demo (#274, #275). De extra "back-ups"; ontwerp in
+K30–K32, K36 en K37 van [ontwerpkeuzes.md](../ontwerpkeuzes.md)._
 
 ## 1. Wat het doet
 
@@ -31,6 +32,9 @@ elke server hetzelfde beleid heeft.
 | `tests/public/FakeBackupPlatform.ps1` | Een nagebootst platform: drie servers, twee back-ups elk (geen testbestand, een hulp) |
 | `tests/public/*Backup*.Tests.ps1`, `tests/core/Get-NexusServerRetention.Tests.ps1`, `tests/utils/` | De tests |
 | `tests/connectors/NexusInfra/Connector.Tests.ps1` | De vier operaties tegen een nagebootste `Invoke-NexusApi` |
+| `lab/node-lab/New-NexusLabServer.ps1` | Labhulp: één echte server (`registry:3`) op een node, via de API van NexusInfra; `-Remove` verwijdert hem (K36) |
+| `tests/public/Backup-NexusFleet.Integration.Tests.ps1` | De vier cmdlets tegen een echte NexusInfra: eerst zonder servers, dan op die echte server |
+| `lab/demo/Invoke-NexusBackupDemo.ps1` | Het back-updeel van de demo: elke fase getimed, vijf controles, een sectie in `summary.md` (K37) |
 
 ## 3. Hoe het werkt
 
@@ -103,6 +107,26 @@ verandert niets). Anders vraagt `ShouldProcess` het, met het aantal back-ups dat
 operatie `SetBackupRetention` een `PUT .../backups/retention`. NexusInfra verwijdert dan zelf, meteen, en zegt hoeveel
 (`expired`); dat komt in `Removed`.
 
+### Op een echte server (lab en demo)
+
+Het node-lab start zonder servers. `New-NexusLabServer.ps1` vraagt er één aan NexusInfra, zoals het panel dat doet:
+
+```powershell
+$body = @{
+    name         = $Name
+    dockerImage  = $Image
+    nodeId       = $Node
+    persistPaths = @($DataPath)
+} | ConvertTo-Json
+$created = Invoke-RestMethod @api -Method Post -Uri "$BaseUrl/deployments" -Body $body
+```
+
+Daarna vraagt het elke twee seconden `GET /deployments/<id>` tot de status `running` is. Een back-up kopieert de eerste
+blijvende map (`persistPaths`), hier `/var/lib/registry`. De integratietest maakt drie back-ups, met in de config
+`Backup.KeepLast = 1`: `Test-NexusBackupRetention` moet dan melden dat twee back-ups te veel zijn, en na
+`Set-NexusBackupRetention` mag er nog één over zijn. In `AfterAll` gaat de server weer weg (`-Remove`), anders kan een
+latere test de node niet verwijderen.
+
 ## 4. Waarom zo
 
 - **Geen eigen back-ups** (K30): back-ups die NexusFleet zelf over ssh maakt, kent NexusInfra niet. Het panel kan ze
@@ -112,6 +136,10 @@ operatie `SetBackupRetention` een `PUT .../backups/retention`. NexusInfra verwij
   in `Get-NexusExpiredBackup`, maar alleen om te melden.
 - **Na elkaar, niet parallel** (K32): elke back-up is schrijfwerk op een node en een verzoek aan de gateway. Na elkaar
   laat `ShouldProcess` per server vragen, en een fout per server blijft eenvoudig.
+- **Een labscript en geen cmdlet om een server te maken** (K36): servers maken is werk van NexusInfra. Het image
+  `registry:3` blijft uit zichzelf draaien; `busybox` zou meteen stoppen, want NexusInfra laat geen eigen commando toe.
+- **De demo-sectie naast de drie criteria** (K37): de criteria komen uit het goedgekeurde voorstel, back-ups zijn een
+  extra. Een fout in het back-updeel wordt een controle die niet klopt, niet een criterium.
 - **Een operatie per vraag aan het platform**: de cmdlets kennen geen enkele route van NexusInfra. Een ander platform
   kan dezelfde vier operaties leveren (K15).
 
@@ -139,11 +167,26 @@ Test-NexusBackupRetention -KeepLast 2            # welke servers meer dan 2 back
 Set-NexusBackupRetention -KeepLast 2 -WhatIf     # hoeveel back-ups er zouden verdwijnen
 ```
 
+Op een echte server in het node-lab (eerst `./lab/node-lab/Start-NodeLab.ps1`, en `node-lab1` als gezonde node):
+
+```powershell
+./lab/node-lab/New-NexusLabServer.ps1 -Node node-lab1          # de server backup-demo, wacht tot hij draait
+./lab/demo/Invoke-NexusBackupDemo.ps1 -ServerName backup-demo  # 3 back-ups, beleid controleren en zetten, getimed
+Get-NexusServer -Name backup-demo | Get-NexusBackup            # nog één back-up over
+./lab/node-lab/New-NexusLabServer.ps1 -Node node-lab1 -Remove  # en weer weg
+Invoke-Pester -Path ./tests/public/Backup-NexusFleet.Integration.Tests.ps1 -TagFilter Integration -Output Detailed
+```
+
+De hele demo met het back-updeel in één opdracht: `./lab/demo/Invoke-NexusLabDemo.ps1`. Op de lab-VM's: zie
+[lab/demo/README.md](../../lab/demo/README.md#5-backups-extra).
+
 En zien dat het faalt:
 
 ```powershell
 Get-NexusServer -Status stopped | Backup-NexusFleet -Confirm:$false   # NexusInfra weigert: not running
 Set-NexusBackupRetention -Confirm:$false                              # zonder beleid: NexusFleet.BackupRetentionNotSet
+./lab/demo/Invoke-NexusBackupDemo.ps1 -ServerName backup-demo          # een tweede keer: het beleid staat al, de controle "reports the different policy" klopt niet
+Remove-NexusNode -InputObject (Import-NexusInventory -Path ./lab/node-lab/.keys/inventory.lab.json)[0]   # met de server erop: NexusFleet.NodeInUse
 Invoke-Pester -Path ./tests/public/Backup-NexusFleet.Tests.ps1, ./tests/core/Get-NexusServerRetention.Tests.ps1 -Output Detailed
 ```
 
@@ -154,4 +197,5 @@ Invoke-Pester -Path ./tests/public/Backup-NexusFleet.Tests.ps1, ./tests/core/Get
 2. Waarom heeft `InvokeBackup` een eigen time-out, en waarom wordt een back-up na een time-out niet opnieuw gevraagd?
 3. `Set-NexusBackupRetention` verwijdert zelf geen enkele back-up. Wie dan wel, en waarom is dat zo gekozen?
 4. Waarom begint de lus in `Get-NexusExpiredBackup` bij index 1 en niet bij 0?
-5. Wat zie je in `Test-NexusBackupRetention` niet, ook al beïnvloedt het hoeveel back-ups NexusInfra bewaart?
+5. Waarom kan de testserver in het node-lab niet het image `busybox` gebruiken, en waarom verwijdert de integratietest
+   zijn server in `AfterAll`?

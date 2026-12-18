@@ -11,8 +11,12 @@ puts it together and runs Invoke-NexusDemo.ps1:
   3. A demo inventory: the two direct hosts, the outbound host when the control plane lists the agent-link feature,
      and node-broken, a host on a port where nothing listens. node-broken is the failing host of criterion 3.
   4. Invoke-NexusDemo.ps1 with the lab's agent secrets.
-Returns what Invoke-NexusDemo.ps1 returns (Folder, Phases, Criteria). CI runs it on a fresh lab and fails when a
-criterion does not hold; locally it is the quickest way to see the whole MVP work.
+  5. The backup extra (K37): New-NexusLabServer.ps1 puts the server backup-demo on the first lab host, and
+     Invoke-NexusBackupDemo.ps1 adds the section "Backups (extra)" to the same summary.md. A failure there never
+     changes the three criteria; it becomes a check that does not hold, with the reason.
+Returns what Invoke-NexusDemo.ps1 returns (Folder, Phases, Criteria) plus Backup (Phases, Checks). CI runs it on a
+fresh lab and fails when a criterion or a backup check does not hold; locally it is the quickest way to see the whole
+MVP work.
 
 .PARAMETER KeysPath
 The node lab's .keys folder. Default: lab/node-lab/.keys.
@@ -24,7 +28,7 @@ Where the demo results go. Default: lab/demo/results/ (git-ignored).
 ./lab/node-lab/Start-NodeLab.ps1
 ./lab/demo/Invoke-NexusLabDemo.ps1
 
-Starts the node lab, then runs the demo on it and prints each phase and the three criteria.
+Starts the node lab, then runs the demo on it and prints each phase, the three criteria and the backup checks.
 #>
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '',
     Justification = 'Lab-only secrets, created by Start-NodeLab.ps1 in the git-ignored .keys folder.')]
@@ -76,8 +80,29 @@ try {
     [ordered]@{ defaults = $direct.defaults; hosts = $hosts } | ConvertTo-Json -Depth 4 | Set-Content -Path $inventoryPath
     Write-Verbose "Demo inventory: $(@($hosts.name) -join ', ') (agent link: $hasLink)"
 
-    & (Join-Path -Path $PSScriptRoot -ChildPath 'Invoke-NexusDemo.ps1') -InventoryPath $inventoryPath -OutputPath $OutputPath `
+    $demo = & (Join-Path -Path $PSScriptRoot -ChildPath 'Invoke-NexusDemo.ps1') -InventoryPath $inventoryPath -OutputPath $OutputPath `
         -RabbitMqUrl $rabbitMqUrl -InternalApiToken $internalToken
+
+    # The backup extra: one real server on the first lab host, then its backups and retention.
+    try {
+        $null = & (Join-Path -Path $PSScriptRoot -ChildPath '../node-lab/New-NexusLabServer.ps1') -Node $direct.hosts[0].name -Token $token
+        $backup = & (Join-Path -Path $PSScriptRoot -ChildPath 'Invoke-NexusBackupDemo.ps1') -ServerName 'backup-demo' -Folder $demo.Folder
+    }
+    catch {
+        $reason = $_.Exception.Message
+        $backup = [pscustomobject]@{
+            Phases = @()
+            Checks = @([pscustomobject]@{ Check = 'the backup part ran'; Holds = $false; Detail = $reason })
+        }
+        Add-Content -Path (Join-Path -Path $demo.Folder -ChildPath 'summary.md') -Value @('', '## Backups (extra)', '', "Did not run: $reason")
+    }
+
+    [pscustomobject]@{
+        Folder   = $demo.Folder
+        Phases   = $demo.Phases
+        Criteria = $demo.Criteria
+        Backup   = $backup
+    }
 }
 finally {
     $env:NEXUSFLEET_CONFIG = $previousConfig
