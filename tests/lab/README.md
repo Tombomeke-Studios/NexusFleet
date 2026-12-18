@@ -1,0 +1,8 @@
+# tests/lab — tests for the lab scripts
+
+The lab scripts are not part of the module, but CI and the demo depend on them. Each test runs a script against a
+fake (mocked `Invoke-RestMethod`), so nothing leaves this machine.
+
+| File | What it proves |
+|---|---|
+| `New-NexusLabServer.Tests.ps1` | The server is asked for with its data directory and `autoRestart`; the script returns only when the server runs in the container that stays and its data directory can be read there (#307); a failed server stops at once with its events; a server of the same name is used again; `-Remove` deletes it |
