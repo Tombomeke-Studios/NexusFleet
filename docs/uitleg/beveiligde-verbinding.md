@@ -315,6 +315,7 @@ toegang van één node meteen ingetrokken is.
 | `rabbitmqctl` over ssh, met een `Fix:` per fout | `src/connectors/NexusInfra/Invoke-NexusBrokerCommand.ps1` |
 | Bestaat de gebruiker, en met welke rechten? | `src/connectors/NexusInfra/Get-NexusBrokerUser.ps1` (`Get-NexusBrokerUser`, `Get-NexusBrokerUserName`) |
 | De rechten van een agent | `src/connectors/NexusInfra/Get-NexusBrokerPermission.ps1` |
+| De hash van het wachtwoord | `src/connectors/NexusInfra/ConvertTo-NexusBrokerPasswordHash.ps1` |
 | De stap (Order 26) | `src/connectors/NexusInfra/BrokerUser.ps1` |
 | De agent krijgt de nieuwe URL | `src/connectors/NexusInfra/AgentContainer.ps1` (`State.BrokerUrl`, `State.BrokerUrlChanging`) |
 | Een stap met een schakelaar | `src/core/Register-NexusStep.ps1` (`-Switch`), `src/core/Get-NexusStep.ps1` (`-Config`) |
@@ -337,11 +338,13 @@ toegang van één node meteen ingetrokken is.
    bestaat de broker-container, anders exit 91. Daarna twee shell-functies:
 
    ```bash
-   rmq() { $d exec "$c" rabbitmqctl -q "$@"; }
-   rmq_in() { $d exec -i "$c" rabbitmqctl -q "$@"; }
+   rmq() { timeout 60 $d exec "$c" rabbitmqctl -q "$@"; }
+   rmq_import() { ... rabbitmqctl -q import_definitions "$f" ... }
    ```
 
-   PowerShell maakt van exit 255 / 90 / 91 / iets anders een fout met een eigen id en een `Fix:`-zin.
+   `rmq` draait één `rabbitmqctl`-opdracht; `rmq_import` schrijft één JSON-tekst in een bestand (mode 600) in de
+   container, laat `rabbitmqctl import_definitions` het lezen en verwijdert het meteen. `timeout 60`: een broker die
+   niet antwoordt geeft een fout (exit 124) in plaats van een run die nooit eindigt. PowerShell maakt van exit 255 / 90 / 91 / iets anders een fout met een eigen id en een `Fix:`-zin.
 
 3. **De Test.** Hij vraagt de broker `list_users` en `list_user_permissions` (als JSON, gescheiden door een regel
    `--nexusfleet--`) en leest op de host met `sudo -n sed` welke broker-URL in het env-bestand van de agent staat. In
@@ -354,9 +357,10 @@ toegang van één node meteen ingetrokken is.
    $password = [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(24)).ToLower()
    ```
 
-   Dat gaat op stdin naar de control plane; het script leest het in `$password` en geeft het met `printf` (ingebouwd in
-   bash, dus niet in de proceslijst) aan `rmq_in add_user` (of `change_password` als de gebruiker al bestond). Daarna
-   altijd `set_permissions` met de drie reguliere expressies van `Get-NexusBrokerPermission`. De nieuwe URL (dezelfde
+   Dat wachtwoord gaat **niet** naar de broker. `ConvertTo-NexusBrokerPasswordHash` maakt de hash die RabbitMQ zelf
+   bewaart (4 willekeurige bytes "zout", dan SHA-256 van zout + wachtwoord, samen in Base64), en `rmq_import` geeft de
+   broker een gebruiker met alleen die hash (`password_hash`, `rabbit_password_hashing_sha256`). Bestaat de gebruiker al,
+   dan krijgt hij zo de nieuwe hash. Het wachtwoord zelf komt alleen in de URL van de agent. Daarna altijd `set_permissions` met de drie reguliere expressies van `Get-NexusBrokerPermission`. De nieuwe URL (dezelfde
    broker als de gedeelde URL, een andere gebruiker) komt in `State.BrokerUrl`, en `State.BrokerUrlChanging` zegt
    AgentContainer dat de agent opnieuw moet starten.
 
@@ -395,8 +399,12 @@ toegang van één node meteen ingetrokken is.
   <https://learn.microsoft.com/dotnet/api/system.management.automation.cmdlet.throwterminatingerror>
 - **`"$($userName):*"`**: in een string moet een variabele vóór een `:` tussen `$( )`, anders leest PowerShell
   `$userName:` als een schijf-variabele. <https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_quoting_rules>
-- **Pester `Mock` met `$PesterBoundParameters`**: de nep-broker krijgt het wachtwoord (`-Secret`) alleen als het
-  meegegeven werd. <https://pester.dev/docs/usage/mocking>
+- **`[System.Security.Cryptography.SHA256]::HashData`** en **`[Convert]::ToBase64String`**: een SHA-256-hash van
+  bytes, en bytes als tekst. `$salt + $passwordBytes` plakt twee byte-lijsten aan elkaar.
+  <https://learn.microsoft.com/dotnet/api/system.security.cryptography.sha256.hashdata>
+- **`ConvertTo-Json -Compress`**: de definities als één regel JSON. <https://learn.microsoft.com/powershell/module/microsoft.powershell.utility/convertto-json>
+- **Pester `Mock` met `$PesterBoundParameters`**: de nep-fleet krijgt de stdin-regels (`-Secret`) alleen als ze
+  meegegeven werden. <https://pester.dev/docs/usage/mocking>
 
 ## Zelf proberen
 
@@ -421,8 +429,8 @@ Invoke-Pester ./tests/connectors/NexusInfra, ./tests/core/Invoke-NexusHostInstal
 
 ## Controlevragen
 
-1. Hoe komt het wachtwoord van een nieuwe broker-gebruiker in `rabbitmqctl` terecht zonder ooit op een opdrachtregel te
-   staan, op deze computer of op de control plane?
+1. Waarom krijgt de broker alleen een hash van het wachtwoord, en waarom is die hash geen geheim dat op de control plane
+   verborgen moet blijven?
 2. Waarom kan een node met deze rechten de queue van een andere node niet lezen, waarom ziet hij toch elke opdracht,
    en waarom heeft hij configure-rechten op `finvault.events`?
 3. Hoe weet de stap AgentContainer dat hij de agent opnieuw moet starten, terwijl zijn eigen Test de geheimen nooit ziet?

@@ -1286,10 +1286,13 @@ Standaard staat de schakelaar uit: dan verandert er niets (de demo en de bestaan
   `.env` van K23) in op de control plane en draait `docker exec <Broker.ContainerName> rabbitmqctl ...`. Eerst als die
   gebruiker zelf (groep `docker`), anders met `sudo -n docker`. Alles loopt door één functie,
   `Invoke-NexusBrokerCommand`, met een `Fix:` per fout (ssh, docker, container, rabbitmqctl).
-- *Het wachtwoord:* per node willekeurig (48 hex-tekens), alleen over stdin: naar `rabbitmqctl add_user` (dat een
-  wachtwoord van stdin leest als het geen argument is; het script leest het eerst in een shell-variabele en geeft het
-  met de ingebouwde `printf` door, dus het staat ook niet in de proceslijst van de control plane) en naar het env-bestand
-  van de agent (mode 600). NexusFleet bewaart niets: de broker is de bron van waarheid.
+- *Het wachtwoord:* per node willekeurig (48 hex-tekens), alleen over stdin naar het env-bestand van de agent (mode
+  600). De broker krijgt alleen de gezouten hash die RabbitMQ zelf bewaart (`rabbit_password_hashing_sha256`: 4 bytes
+  zout + SHA-256(zout + wachtwoord), Base64), gemaakt door NexusFleet (`ConvertTo-NexusBrokerPasswordHash`, getest tegen
+  het voorbeeld uit de RabbitMQ-documentatie) en gegeven met `rabbitmqctl import_definitions`. Het wachtwoord komt dus
+  nooit op de control plane. *Eerst gebouwd en verworpen:* `rabbitmqctl add_user` met het wachtwoord op stdin. In de
+  broker van het node-lab wachtte `add_user` tot de time-out (exit 124), ook met de regel in de container zelf
+  doorgegeven. NexusFleet bewaart niets: de broker is de bron van waarheid.
 - *De rechten:* zo smal als de agent toelaat (opgezocht in NexusInfra `shared/src/rabbitmq.ts` en
   `services/node-agent/src/index.ts`): configure en write op de eigen queue `nexusinfra.node-agent.<node>` en op de
   gedeelde `finvault.events`, `finvault.events.dlx` en `finvault.events.dlq`; read op de eigen queue en de twee

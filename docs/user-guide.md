@@ -440,7 +440,7 @@ Per host:
 | Preflight | the checks of `Test-NexusHost` | a host that is not ready is not touched |
 | Docker | is Docker there and running? | installs `docker.io` and starts it |
 | RegisterNode | is the node in NexusInfra, with the same name, location and agentUrl? | `POST /nodes` |
-| BrokerUser | only with `Broker.PerNodeUser` (K45): does the broker have `nexusfleet-<node>` with exactly the agent's rights, and does the agent use it? | creates the user (random password, over stdin) or gives it the right rights, over ssh on the control plane ([security.md](security.md#a-broker-user-per-node)) |
+| BrokerUser | only with `Broker.PerNodeUser` (K45): does the broker have `nexusfleet-<node>` with exactly the agent's rights, and does the agent use it? | creates the user (random password; the broker gets only its hash) or gives it the right rights, over ssh on the control plane ([security.md](security.md#a-broker-user-per-node)) |
 | AgentContainer | does the agent run with every setting, including the restart policy, the port and the backups volume? | writes the env file (secrets over stdin, mode 600) and (re)creates the container |
 | AgentProxy | with `Agent.Proxy.Enabled`: does Caddy run in front of the agent, with the current allowlist? Off: is there no proxy? | starts the proxy (the agent is published on `127.0.0.1` only, [security.md](security.md#the-agent-proxy)); off: removes a proxy that still runs |
 | VerifyHealthy | does NexusInfra report the node healthy? | waits until it does, or until `Health.VerifyTimeoutSeconds` |

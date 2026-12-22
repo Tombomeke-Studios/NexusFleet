@@ -275,8 +275,11 @@ With `Broker.PerNodeUser = $true` (K45), every node gets a RabbitMQ user of its 
 - **Made on the control plane.** NexusFleet logs in over ssh with the `ControlPlane` settings and runs `rabbitmqctl` in
   the broker container (`Broker.ContainerName`), as that user or with `sudo -n docker`. Nothing new is published: the
   Management API stays closed, as NexusInfra's bundle has it.
-- **A random password per node** (48 hex characters). It goes to `rabbitmqctl add_user` on stdin, never on a command
-  line, and to the agent's env file (mode 600) on stdin. NexusFleet keeps no copy: the broker is the source of truth,
+- **A random password per node** (48 hex characters). It goes only to the agent's env file (mode 600), on stdin. The
+  broker gets the salted hash RabbitMQ itself stores (`rabbit_password_hashing_sha256`), made by NexusFleet and given
+  with `rabbitmqctl import_definitions`: the password never reaches the control plane. (`add_user` with the password on
+  stdin waited for its input until the time-out in the lab's broker, so it is not used.) NexusFleet keeps no copy: the
+  broker is the source of truth,
   and a second run asks the broker (`list_users`, `list_user_permissions`) and reads which user the agent's env file
   names.
 - **Only the rights an agent needs** on `/`: configure and write on its own queue `nexusinfra.node-agent.<node>` and
