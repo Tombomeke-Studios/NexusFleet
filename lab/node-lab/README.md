@@ -67,6 +67,7 @@ revoked. CI runs it in the job `Panel install`.
 | `docker-compose.yml` | The control plane from NexusInfra's published images (`-Version`, default `0.4.1-community`), and the three hosts |
 | `control-plane/Dockerfile` | The control plane's machine for NexusFleet (K45): sshd, a `fleet` user with passwordless `sudo` (not in the group `docker`, so the `sudo -n docker` path is the one tested) and the Docker client; the compose file mounts this machine's Docker socket |
 | `node/Dockerfile` | A fresh Ubuntu host: sshd and a `fleet` user with passwordless `sudo`. No Docker: NexusFleet installs it. With `FRESH_PASSWORD` also a user `fresh` with a password and sudo with a password |
+| `Invoke-NexusLabRetry.ps1` | Runs a docker command again when a registry fails for a moment (up to 3 times, 15 s then 30 s apart): `Start-NodeLab.ps1` uses it for `docker compose up` and the `-BuildFrom` builds (#309) |
 | `New-NexusLabServer.ps1` | One small real server on a node through NexusInfra's own API (`POST /deployments`, image `registry:3` pinned by digest, data in `/var/lib/registry`), waits until it runs; `-Remove` deletes it. Something to back up (K36); works against any NexusInfra with `-BaseUrl`/`-Token` |
 | `Test-NexusPanelInstall.ps1` | The panel's New node button through the API, for node4 (needs `-WithRunner`); writes the job answers and `summary.md` to `TestResults/panel/` |
 
