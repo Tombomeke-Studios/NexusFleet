@@ -8,7 +8,9 @@ The node lab runs no servers, so a backup needs one first. Creating servers is N
   1. GET /deployments?q=<Name>: a server with this name already there is used again (the helper can run twice).
   2. Otherwise POST /deployments with the image, the node, the directory it keeps (persistPaths) and autoRestart.
      NexusInfra sends the start to the node's agent, which pulls the image and starts the container.
-  3. GET /deployments/<id> every two seconds until the status is running (or failed, crashed, stopped: an error).
+  3. GET /deployments/<id> every two seconds until the server runs in the same container three times in a row, and
+     its data directory can be read there (GET /deployments/<id>/files): only then can a backup read it (#307).
+     Failed, crashed or stopped is an error at once.
 With -Remove it deletes the server again (DELETE /deployments/<id>); the node then allows its own removal again.
 
 The default image is the lab's own registry (Docker's registry:3, pinned by digest, the same as the registry service
@@ -140,29 +142,63 @@ else {
     Write-Verbose "Created server $Name ($id) on $Node"
 }
 
-# Wait until the agent reports the container as running. A server that failed, crashed or stopped will not run
-# by itself: stop waiting and say so, with what NexusInfra recorded about it (its events).
-$deadline = [datetime]::UtcNow.AddSeconds($TimeoutSeconds)
-do {
+# Wait until the server runs in the container that stays, and its data directory can be read there.
+# "running" alone is not enough (#307): when the node's agent has just started, NexusInfra may restart the new server
+# (reconcile, because of autoRestart). The agent then removes the first container and starts a second one, while
+# GET /deployments/<id> still shows the first one as running. A backup of that moment reads a container that is gone.
+# So: the same container id three polls in a row, then the data directory listed through NexusInfra's file API (the
+# same container and path a backup reads). A server that failed, crashed or stopped will not run by itself: stop
+# waiting at once and say so, with what NexusInfra recorded about it (its events).
+$attempts = [math]::Ceiling($TimeoutSeconds / 2)
+$lastContainer = $null
+$sameContainer = 0
+$ready = $false
+$readError = 'its container did not stay the same for three polls in a row'
+for ($attempt = 1; $attempt -le $attempts -and -not $ready; $attempt++) {
     $server = Invoke-RestMethod @api -Method Get -Uri "$BaseUrl/deployments/$id"
     $events = (@($server.events) | ForEach-Object { "$($_.event): $($_.message)" }) -join '; '
     if ($server.status -in 'failed', 'crashed', 'stopped') {
         throw "Server $Name ($id) on $($server.nodeId) is $($server.status), not running. Its events: $events. Delete it with -Remove and try again."
     }
-    if ($server.status -ne 'running') {
+
+    if ($server.status -eq 'running' -and $server.containerId -eq $lastContainer) {
+        $sameContainer++
+    }
+    elseif ($server.status -eq 'running') {
+        $sameContainer = 1
+    }
+    else {
+        $sameContainer = 0
+    }
+    $lastContainer = $server.containerId
+
+    if ($sameContainer -ge 3) {
+        try {
+            $null = Invoke-RestMethod @api -Method Get -Uri "$BaseUrl/deployments/$id/files?path=$([uri]::EscapeDataString($DataPath))"
+            $ready = $true
+        }
+        catch {
+            $readError = $_.Exception.Message
+        }
+    }
+    if (-not $ready) {
         Start-Sleep -Seconds 2
     }
-} while ($server.status -ne 'running' -and [datetime]::UtcNow -lt $deadline)
+}
 
 if ($server.status -ne 'running') {
     throw "Server $Name ($id) is still $($server.status) after $TimeoutSeconds s (the node may still be pulling $Image). Its events: $events"
 }
+if (-not $ready) {
+    throw "Server $Name ($id) runs, but NexusInfra cannot read $DataPath in its container after $TimeoutSeconds s: $readError. Its events: $events"
+}
 
 [pscustomobject]@{
-    Id      = $server.id
-    Name    = $server.name
-    Node    = $server.nodeId
-    Status  = $server.status
-    Image   = $Image
-    Seconds = [math]::Round($clock.Elapsed.TotalSeconds, 1)
+    Id          = $server.id
+    Name        = $server.name
+    Node        = $server.nodeId
+    Status      = $server.status
+    ContainerId = $server.containerId
+    Image       = $Image
+    Seconds     = [math]::Round($clock.Elapsed.TotalSeconds, 1)
 }
