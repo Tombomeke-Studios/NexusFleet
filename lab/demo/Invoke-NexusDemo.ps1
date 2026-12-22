@@ -3,8 +3,9 @@
 Runs the NexusFleet demo on an inventory and measures it: preflight, dry run, install, second run, status.
 
 .DESCRIPTION
-The demo of phase 4, for the lab VMs (see README.md in this folder) and the node lab alike. Needs a connection
-(Connect-NexusInfra) and the agent's secrets in SecretManagement (or -RabbitMqUrl / -InternalApiToken).
+The demo of phase 4, for the lab VMs (see README.md in this folder), the node lab and the Portainer lab alike. Needs a
+connection (Connect-NexusInfra, or Connect-NexusFleet -Platform Portainer) and the agent's secrets stored (or
+-RabbitMqUrl / -InternalApiToken for NexusInfra, -AgentSecret for Portainer).
   1. Test-NexusHost             preflight of every host
   2. Install-NexusNode -WhatIf  the plan
   3. Install-NexusNode          the installation, timed
@@ -25,6 +26,9 @@ Passed to Install-NexusNode; default: from SecretManagement.
 
 .PARAMETER InternalApiToken
 Passed to Install-NexusNode; default: from SecretManagement.
+
+.PARAMETER AgentSecret
+Portainer's AGENT_SECRET (Platform = 'Portainer'), passed to Install-NexusNode; default: the stored one.
 
 .PARAMETER ThrottleLimit
 Hosts at the same time. Default: the config.
@@ -47,6 +51,8 @@ param(
 
     [securestring]$InternalApiToken,
 
+    [securestring]$AgentSecret,
+
     [ValidateRange(1, 256)]
     [int]$ThrottleLimit
 )
@@ -60,6 +66,7 @@ $folder = (New-Item -Path (Join-Path -Path $OutputPath -ChildPath ([datetime]::U
 $installArgs = @{}
 if ($RabbitMqUrl) { $installArgs.RabbitMqUrl = $RabbitMqUrl }
 if ($InternalApiToken) { $installArgs.InternalApiToken = $InternalApiToken }
+if ($AgentSecret) { $installArgs.AgentSecret = $AgentSecret }
 if ($ThrottleLimit) { $installArgs.ThrottleLimit = $ThrottleLimit }
 $parallel = @{}
 if ($ThrottleLimit) { $parallel.ThrottleLimit = $ThrottleLimit }
@@ -104,6 +111,7 @@ $failed = @($first | Where-Object { -not $_.Success })
 $healthy = @($status | Where-Object { $_.Health -eq 'healthy' }).Name
 $criteria = @(
     [pscustomobject]@{
+        # For Portainer a healthy node is an environment that Portainer reports up.
         Criterion = '1. one command turns the hosts into healthy nodes'
         Holds     = $succeeded.Count -gt 0 -and @($succeeded.Host | Where-Object { $_ -notin $healthy }).Count -eq 0
         Detail    = "$($succeeded.Count) of $($hosts.Count) host(s) installed; healthy now: $($healthy -join ', ')"

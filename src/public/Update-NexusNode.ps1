@@ -73,8 +73,10 @@ function Update-NexusNode {
     .NOTES
     Needs Connect-NexusInfra first (error NexusFleet.NotConnected otherwise), with a token that has the scopes write
     and admin. To upgrade to a new agent version, set Agent.Image in your config first; with the same image name
-    (e.g. :community) the newest image under that name is pulled. Only for the NexusInfra platform (error
-    NexusFleet.MaintenanceUnsupported for another one).
+    (e.g. :community) the newest image under that name is pulled. With Platform = 'Portainer' (K39) the same rolling
+    upgrade runs with PortainerAgent.Image, without steps 1 and 4: Portainer has no maintenance mode, and its other
+    containers keep running while the agent is recreated. A platform whose connector cannot list its nodes gives
+    NexusFleet.MaintenanceUnsupported.
     Logs: logs/<RunId>/ in the user folder, one run folder for every node, its Install-NexusNode included.
 
     .LINK
@@ -118,8 +120,11 @@ function Update-NexusNode {
     end {
         $session = Get-NexusSession
         $config = Get-NexusConfig
-        if ($config.Platform -ne 'NexusInfra') {
-            $unsupported = [System.NotSupportedException]::new("Update-NexusNode works only with the NexusInfra platform, not with $($config.Platform).")
+        # Every node is looked up on the platform first (GetNodes). Draining needs SetMaintenance, but a platform
+        # without it (Portainer, K39) is upgraded without draining.
+        $connector = Get-NexusConnector -Name $config.Platform
+        if (-not $connector.Operation.ContainsKey('GetNodes')) {
+            $unsupported = [System.NotSupportedException]::new("Update-NexusNode needs the platform operation GetNodes, which the platform '$($config.Platform)' does not have.")
             $PSCmdlet.ThrowTerminatingError([System.Management.Automation.ErrorRecord]::new($unsupported, 'NexusFleet.MaintenanceUnsupported', 'NotImplemented', $config.Platform))
         }
         if (-not $Servers) {
@@ -137,6 +142,13 @@ function Update-NexusNode {
             if ($RabbitMqUrl) { $install.RabbitMqUrl = $RabbitMqUrl }
             if ($InternalApiToken) { $install.InternalApiToken = $InternalApiToken }
             $failedNode = $null
+            $image = (Get-NexusAgentConfig -Config $config).Image
+            $question = if ($connector.Operation.ContainsKey('SetMaintenance')) {
+                "Rolling maintenance: drain, upgrade the agent to $image, verify, undrain (servers: $Servers)"
+            }
+            else {
+                "Rolling maintenance: upgrade the agent to $image, verify (servers: $Servers; $($config.Platform) has no maintenance mode)"
+            }
             foreach ($hostInfo in $hosts) {
                 if ($failedNode) {
                     [pscustomobject]@{
@@ -153,7 +165,7 @@ function Update-NexusNode {
                     continue
                 }
 
-                $planOnly = -not $PSCmdlet.ShouldProcess($hostInfo.Name, "Rolling maintenance: drain, upgrade the agent to $($config.Agent.Image), verify, undrain (servers: $Servers)")
+                $planOnly = -not $PSCmdlet.ShouldProcess($hostInfo.Name, $question)
                 $maintenance = @{
                     HostInfo         = $hostInfo
                     Config           = $config

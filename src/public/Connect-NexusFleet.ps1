@@ -170,6 +170,7 @@ function Connect-NexusFleet {
         TimeoutSeconds       = $config.Api.TimeoutSeconds
         RetryCount           = $config.Api.RetryCount
         AllowUnencryptedHttp = ([bool]$config.Api.AllowUnencryptedHttp -or [bool]$AllowUnencryptedHttp)
+        SkipCertificateCheck = [bool]$config.Api.SkipCertificateCheck
     }
 
     # The one warning of the session about a token over plain http:// to another machine (K5). Invoke-NexusApi
@@ -178,6 +179,15 @@ function Connect-NexusFleet {
     if ($api.AllowUnencryptedHttp -and $panel.Scheme -eq 'http' -and -not $panel.IsLoopback) {
         $message = "The API token goes unencrypted (http://) to $($panel.Host) for this whole session. " +
         'Only use this on a trusted network; use https:// for anything else.'
+        Write-Warning $message
+        Write-NexusLog -Context $run -Level Warning -Message $message
+    }
+
+    # The one warning of the session about a certificate that is not checked (K40, only with the config switch).
+    if ($api.SkipCertificateCheck -and $panel.Scheme -eq 'https') {
+        $message = "Api.SkipCertificateCheck is on: NexusFleet does not check the certificate of $($panel.Host) for this " +
+        'whole session, so it cannot tell that server from another one that pretends to be it. Only use this for a ' +
+        'self-signed certificate on a network you trust; give the server a certificate this computer trusts instead.'
         Write-Warning $message
         Write-NexusLog -Context $run -Level Warning -Message $message
     }
@@ -209,6 +219,7 @@ function Connect-NexusFleet {
         TimeoutSeconds       = $api.TimeoutSeconds
         RetryCount           = $api.RetryCount
         AllowUnencryptedHttp = $api.AllowUnencryptedHttp
+        SkipCertificateCheck = $api.SkipCertificateCheck
         Features             = @($account.Features)
         PublicUrl            = $publicUrl
         ConnectedAt          = [datetime]::UtcNow
