@@ -71,15 +71,26 @@ Register-NexusStep -Connector 'NexusInfra' -Name 'BrokerUser' -Order 26 -Switch 
             Add-NexusLogSecret -Context $Context.RunContext -Secret $password
         }
         $securePassword = [System.Net.NetworkCredential]::new('', $password).SecurePassword
-        # rabbitmqctl reads the password from stdin when it is not an argument (Invoke-NexusBrokerCommand).
+        # The broker gets only the salted hash of the password (rabbitmqctl import_definitions): the password itself
+        # goes to the agent's env file and nowhere else. A definitions import makes the user, or gives one that exists
+        # the new hash, with no tags (no access to the management UI).
+        $definitions = @{
+            users = @(@{
+                    name              = $userName
+                    password_hash     = ConvertTo-NexusBrokerPasswordHash -Password $securePassword
+                    hashing_algorithm = 'rabbit_password_hashing_sha256'
+                    tags              = @()
+                })
+        } | ConvertTo-Json -Depth 4 -Compress
+        $purpose = "create the broker user $userName"
         if ($Context.State.BrokerUserExists) {
-            $null = Invoke-NexusBrokerCommand -Config $config -Purpose "set a new password for the broker user $userName" `
-                -Script "printf '%s\n' `"`$password`" | rmq_in change_password $quoted" -Secret $securePassword
+            $purpose = "set a new password for the broker user $userName"
+        }
+        $null = Invoke-NexusBrokerCommand -Config $config -Purpose $purpose -Script "rmq_import $(ConvertTo-NexusShellArgument -Value $definitions)"
+        if ($Context.State.BrokerUserExists) {
             $Context.State.BrokerPasswordChanged = $true
         }
         else {
-            $null = Invoke-NexusBrokerCommand -Config $config -Purpose "create the broker user $userName" `
-                -Script "printf '%s\n' `"`$password`" | rmq_in add_user $quoted" -Secret $securePassword
             # For the Rollback: this run made the user.
             $Context.State.BrokerUserCreated = $true
         }

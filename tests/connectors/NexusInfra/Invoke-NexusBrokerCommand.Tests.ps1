@@ -15,16 +15,11 @@ BeforeAll {
     $config.ControlPlane.User = 'admin'
     $config.ControlPlane.Port = 2222
     $run = {
-        param([string]$Script = 'rmq list_users', [securestring]$Secret)
+        param([string]$Script = 'rmq list_users')
         & $module {
-            param($Config, $Script, $Secret)
-            if ($Secret) {
-                Invoke-NexusBrokerCommand -Config $Config -Purpose 'do something' -Script $Script -Secret $Secret
-            }
-            else {
-                Invoke-NexusBrokerCommand -Config $Config -Purpose 'do something' -Script $Script
-            }
-        } $config $Script $Secret
+            param($Config, $Script)
+            Invoke-NexusBrokerCommand -Config $Config -Purpose 'do something' -Script $Script
+        } $config $Script
     }
 }
 
@@ -59,29 +54,19 @@ Describe 'Invoke-NexusBrokerCommand' {
         }
     }
 
-    It 'sends a password only on stdin, read into the shell variable password' {
-        $secret = ConvertTo-SecureString -String 'n0t-on-the-command-line' -AsPlainText -Force
-
-        $null = & $run -Script "printf '%s\n' `"`$password`" | rmq_in add_user 'nexusfleet-node1'" -Secret $secret
+    It 'imports definitions through a file of mode 600 in the container, removed right after (rmq_import)' {
+        $null = & $run -Script "rmq_import '{}'"
 
         Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -ParameterFilter {
-            $Secret.Count -eq 1 -and $Command -match 'IFS= read -r password' -and $Command -notmatch 'n0t-on-the-command-line'
+            $Command -match [regex]::Escape('rmq_import() { timeout 60 $d exec "$c" sh -c ''f=/tmp/nexusfleet-definitions.json; umask 077; printf "%s" "$1" > "$f"; rabbitmqctl -q import_definitions "$f"; r=$?; rm -f "$f"; exit $r'' rmq_import "$1"; }')
         }
     }
 
-    It 'passes one line of stdin into the container, and gives it to rabbitmqctl through a pipe that ends (rmq_in)' {
+    It 'sends nothing on stdin: the broker never gets a password' {
         $null = & $run
 
         Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -ParameterFilter {
-            $Command -match [regex]::Escape('rmq_in() { timeout 60 $d exec -i "$c" sh -c ''IFS= read -r p; printf "%s\n" "$p" | rabbitmqctl -q "$@"'' rmq_in "$@"; }')
-        }
-    }
-
-    It 'reads no stdin without a password' {
-        $null = & $run
-
-        Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -ParameterFilter {
-            -not $Secret -and $Command -notmatch 'read -r password'
+            -not $Secret -and $Command -notmatch 'exec -i'
         }
     }
 

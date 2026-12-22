@@ -42,26 +42,20 @@ BeforeAll {
 
     # rabbitmqctl in the lab's broker, the way NexusFleet itself does it.
     $broker = {
-        param([string]$Script, [securestring]$Secret)
-        & $module {
-            param($Config, $Script, $Secret)
-            if ($Secret) {
-                Invoke-NexusBrokerCommand -Config $Config -Purpose 'check the lab broker' -Script $Script -Secret $Secret
-            }
-            else {
-                Invoke-NexusBrokerCommand -Config $Config -Purpose 'check the lab broker' -Script $Script
-            }
-        } $config $Script $Secret
+        param([string]$Script)
+        & $module { param($Config, $Script) Invoke-NexusBrokerCommand -Config $Config -Purpose 'check the lab broker' -Script $Script } $config $Script
     }
     $getUser = { & $module { param($Config, $Name) Get-NexusBrokerUser -Config $Config -Name $Name } $config $userName }
-    # Whether the broker accepts this user with this password. The password goes on stdin, as in the module.
+    # Whether the broker accepts this user with this password. Only in this test the password is an argument of
+    # rabbitmqctl (authenticate_user has no other way): a lab password of a user the test deletes right after.
     $authenticates = {
         param([securestring]$Password)
         if (-not $Password) {
             return $false
         }
+        $plain = [System.Net.NetworkCredential]::new('', $Password).Password
         try {
-            $null = & $broker -Script "printf '%s\n' `"`$password`" | rmq_in authenticate_user '$userName'" -Secret $Password
+            $null = & $broker -Script "rmq authenticate_user '$userName' '$plain' >/dev/null"
             $true
         }
         catch {

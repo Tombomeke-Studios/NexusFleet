@@ -36,7 +36,7 @@ Describe 'Invoke-NexusHostInstall' {
         Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostPreflight -MockWith { Get-FakePreflight -HostInfo $HostInfo -FailStep $preflightFails }
         Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Invoke-FakeHostCommand -Fake $fake -HostName $HostName -Command $Command -Secret $PesterBoundParameters.Secret }
         Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith { Invoke-FakeApi -Fake $fake -Method $Method -Path $Path -Body $Body }
-        Mock -ModuleName NexusFleet -CommandName Invoke-NexusBrokerCommand -MockWith { Invoke-FakeBrokerCommand -Fake $fake -Script $Script -Secret $PesterBoundParameters.Secret }
+        Mock -ModuleName NexusFleet -CommandName Invoke-NexusBrokerCommand -MockWith { Invoke-FakeBrokerCommand -Fake $fake -Script $Script }
         Mock -ModuleName NexusFleet -CommandName Start-Sleep -MockWith { }
     }
 
@@ -441,11 +441,17 @@ Describe 'Invoke-NexusHostInstall' {
             $first.Success | Should -BeTrue -Because $first.Error
             $first.Steps.Step | Should -Be @('Docker', 'RegisterNode', 'BrokerUser', 'AgentContainer', 'AgentProxy', 'VerifyHealthy', 'AgentReachable')
             $user = $fake.BrokerUsers['nexusfleet-node-web01']
-            $user.Password | Should -Match '^[0-9a-f]{48}$'
+            $user.Algorithm | Should -Be 'rabbit_password_hashing_sha256'
             $user.Permission.configure | Should -Be $wanted.Configure
             $user.Permission.read | Should -Be $wanted.Read
             # The agent got the URL of its own user, on the broker of the shared URL.
-            $fake.Hosts['10.0.0.5'].BrokerUrl | Should -Be "amqp://nexusfleet-node-web01:$($user.Password)@broker:5672"
+            $fake.Hosts['10.0.0.5'].BrokerUrl | Should -Match '^amqp://nexusfleet-node-web01:[0-9a-f]{48}@broker:5672$'
+            # The broker got only the hash of the password the agent has: salt (4 bytes) + SHA-256(salt + password).
+            $password = ([uri]$fake.Hosts['10.0.0.5'].BrokerUrl).UserInfo.Split(':')[1]
+            $stored = [Convert]::FromBase64String($user.PasswordHash)
+            $salt = $stored[0..3]
+            $expected = [System.Security.Cryptography.SHA256]::HashData([byte[]]($salt + [System.Text.Encoding]::UTF8.GetBytes($password)))
+            [Convert]::ToBase64String($stored[4..35]) | Should -Be ([Convert]::ToBase64String($expected))
             $second.Changed | Should -BeFalse
             $second.Steps.Outcome | Should -Not -Contain 'Applied'
             $fake.Changes | Should -BeNullOrEmpty
@@ -477,13 +483,13 @@ Describe 'Invoke-NexusHostInstall' {
         }
 
         It 'gives a user the agent has no password for a new one (a host made again)' {
-            $fake.BrokerUsers['nexusfleet-node-web01'] = @{ Password = 'old'; Permission = $null }
+            $fake.BrokerUsers['nexusfleet-node-web01'] = @{ PasswordHash = 'old'; Permission = $null }
 
             $result = & $installUser
 
             $result.Success | Should -BeTrue -Because $result.Error
             $fake.Changes | Should -Contain 'broker new password nexusfleet-node-web01'
-            $fake.BrokerUsers['nexusfleet-node-web01'].Password | Should -Not -Be 'old'
+            $fake.BrokerUsers['nexusfleet-node-web01'].PasswordHash | Should -Not -Be 'old'
         }
 
         It 'deletes the user it created when a later step fails' {

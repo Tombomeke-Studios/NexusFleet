@@ -246,7 +246,7 @@ Describe 'Invoke-NexusHostRemoval' {
         }
 
         BeforeEach {
-            $fake.BrokerUsers['nexusfleet-node-web01'] = @{ Password = 'p'; Permission = $null }
+            $fake.BrokerUsers['nexusfleet-node-web01'] = @{ PasswordHash = 'p'; Permission = $null }
             Mock -ModuleName NexusFleet -CommandName Invoke-NexusBrokerCommand -MockWith { Invoke-FakeBrokerCommand -Fake $fake -Script $Script }
         }
 

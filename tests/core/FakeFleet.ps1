@@ -247,25 +247,29 @@ function Invoke-FakeBrokerCommand {
     # The mock of Invoke-NexusBrokerCommand (K45): rabbitmqctl on the control plane, against $Fake.BrokerUsers.
     # FailAt 'BrokerUser' makes creating a user fail; BrokerUnreachable makes every call fail as an unreachable
     # control plane does.
-    param([hashtable]$Fake, [string]$Script, [securestring]$Secret)
+    param([hashtable]$Fake, [string]$Script)
     $ok = { param([string[]]$StdOut = @()) Get-FakeCommandResult -HostName 'control-plane' -StdOut $StdOut }
     if ($Fake.BrokerUnreachable) {
         throw [System.Management.Automation.ErrorRecord]::new([System.InvalidOperationException]::new(
                 'Could not reach the broker: cannot reach the control plane cp.example.com over ssh (Connection timed out). Fix: check that this computer reaches cp.example.com over ssh as admin (ControlPlane.Host, User, Port, KeyFile).'),
             'NexusFleet.ControlPlaneUnreachable', 'ConnectionError', 'cp.example.com')
     }
-    $name = [regex]::Match($Script, "(add_user |change_password |delete_user |set_permissions -p / |list_user_permissions --formatter json )'([^']+)'").Groups[2].Value
-    $password = if ($Secret) { [System.Net.NetworkCredential]::new('', $Secret).Password }
+    $name = [regex]::Match($Script, "(delete_user |set_permissions -p / |list_user_permissions --formatter json )'([^']+)'").Groups[2].Value
     switch -Regex ($Script) {
-        'add_user' {
-            $Fake.Changes.Add("broker add user $name")
-            if ($Fake.FailAt -eq 'BrokerUser') { throw 'Could not create the broker user: Error: user already exists' }
-            $Fake.BrokerUsers[$name] = @{ Password = $password; Permission = $null }
-            return & $ok
-        }
-        'change_password' {
-            $Fake.Changes.Add("broker new password $name")
-            $Fake.BrokerUsers[$name].Password = $password
+        # A user with its password hash (K45): made, or given the new hash when it exists. PasswordHash as RabbitMQ keeps it.
+        '^rmq_import ' {
+            $definitions = [regex]::Match($Script, "^rmq_import '(.*)'$").Groups[1].Value | ConvertFrom-Json
+            foreach ($user in $definitions.users) {
+                if ($Fake.BrokerUsers.ContainsKey($user.name)) {
+                    $Fake.Changes.Add("broker new password $($user.name)")
+                    $Fake.BrokerUsers[$user.name].PasswordHash = $user.password_hash
+                }
+                else {
+                    $Fake.Changes.Add("broker add user $($user.name)")
+                    if ($Fake.FailAt -eq 'BrokerUser') { throw 'Could not create the broker user: Error: validation failed' }
+                    $Fake.BrokerUsers[$user.name] = @{ PasswordHash = $user.password_hash; Algorithm = $user.hashing_algorithm; Permission = $null }
+                }
+            }
             return & $ok
         }
         'set_permissions' {

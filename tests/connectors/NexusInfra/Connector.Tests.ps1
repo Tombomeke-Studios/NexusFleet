@@ -314,7 +314,7 @@ Describe 'The NexusInfra operations with a broker user per node (K45)' {
 
     BeforeEach {
         $fake = Get-FakeFleet
-        $fake.BrokerUsers['nexusfleet-node-web01'] = @{ Password = 'p'; Permission = $null }
+        $fake.BrokerUsers['nexusfleet-node-web01'] = @{ PasswordHash = 'p'; Permission = $null }
         Mock -ModuleName NexusFleet -CommandName Invoke-NexusBrokerCommand -MockWith { Invoke-FakeBrokerCommand -Fake $fake -Script $Script }
     }
 
