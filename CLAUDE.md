@@ -405,9 +405,20 @@ never committed.
   apply to it). Docker before 28 could let a neighbour on the same segment reach a port published on `127.0.0.1`.
 - **The orchestrator calls `AGENT_URL` with Node's `fetch`** (`agentFetch`, global `fetch`, no own dispatcher, in 0.4.0 too):
   `https://` works, but the certificate is checked against Node's public CAs; the NexusFleet CA only with `NODE_EXTRA_CA_CERTS`
-  in its container (read at start), which the bundles do not pass: a `docker-compose.override.yml` next to the bundle's compose
-  file (service `orchestrator` in both bundles; with `COMPOSE_FILE` in `.env` the override must be added there; K34,
-  `docs/security.md`). The terminal uses `ws`/`wss` from the same URL. `POST /nodes` does not check the agentUrl's scheme or port.
+  in its container (read at start). The released bundles (0.4.x) do not pass it: a `docker-compose.override.yml` next to the
+  bundle's compose file (service `orchestrator` in both bundles; with `COMPOSE_FILE` in `.env` the override must be added there;
+  K34, `docs/security.md`). NexusInfra `dev` since #584 does (`NODE_EXTRA_CA_CERTS=/certs/<file>` in its `.env`, the bundle's
+  `certs/` mounted read-only, `EXTRA_CA_CERTS_DIR` for another folder; recreate the orchestrator after a change).
+  The terminal uses `ws`/`wss` from the same URL. `POST /nodes` does not check the agentUrl's scheme or port.
+- **Per-node agent token** (NexusInfra #602, `dev` only, not released): `POST /nodes/:id/agent-token` (`nodes.manage`, token
+  scope `write`) answers `{ token: "nxa_…" }` once; again = rotate; `DELETE` = back to the shared token; `GET /nodes` shows
+  `agentToken: true|false`. The agent with `AGENT_TOKEN` accepts only that token (min. 32 characters). The token travels only
+  orchestrator → agent; minting makes the running agent refuse calls (401) until it restarts with it. NexusFleet does not use
+  it yet; on 0.4.x the route is missing (404), so detect support first.
+- **What an agent needs from the broker** (NexusInfra #605, `docs/security.md`): container `nexusinfra-rabbitmq`, vhost `/`;
+  its own queue `nexusinfra.node-agent.<id>`, the exchange `finvault.events` (+ `.dlx`, `.dlq`), routing keys
+  `monitoring.heartbeat.node.<id>`, `monitoring.stats.node.<id>`, `infra.server.*`, `infra.node.inventory`. Commands are
+  broadcast and filtered on `nodeId` (NexusInfra #604), and configure rights let a node delete the shared exchanges (#603).
 - **The bundle's broker** (`rabbitmq:3-management-alpine`) has no TLS listener and does not publish the Management API
   (`15672`), not even on `127.0.0.1`; the agent connects with amqplib (`amqps://` supported). K35.
 - Orchestrator `:9200`, gateway `:9400` (fronts the orchestrator, passes `nxi_` tokens through, rate
