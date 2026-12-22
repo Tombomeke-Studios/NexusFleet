@@ -8,6 +8,8 @@ function Remove-NexusNode {
 
       1. Host   looks on the host whether the agent container and its env file are there
       2. Node   deregisters the node in NexusInfra (DELETE /nodes/<name>)
+      2b. Access with Broker.PerNodeUser (K45): deletes the node's own broker user nexusfleet-<name> on the control
+                plane, so its credentials stop working at once, even for a machine that is gone
       3. Agent  removes the agent container and its env file (it holds the agent's secrets) from the host
 
     NexusInfra refuses to deregister a node that still hosts a running server. That host is then not touched at all:
@@ -55,7 +57,8 @@ function Remove-NexusNode {
     .OUTPUTS
     NexusFleet.RemoveResult
     Host, Success, PlanOnly (a -WhatIf result), Changed (did this run change anything), Step (where it failed: Host,
-    Node or Agent), Error, Node and Agent (Absent, Present, Removed, WouldRemove, or Unknown).
+    Node, Access or Agent), Error, Node and Agent (Absent, Present, Removed, WouldRemove, or Unknown), and BrokerUser:
+    the node's own broker user with Broker.PerNodeUser (K45; NotUsed when off, else Absent, WouldRemove or Removed).
 
     .NOTES
     Needs Connect-NexusInfra first (error NexusFleet.NotConnected otherwise), with a token that has the scopes write

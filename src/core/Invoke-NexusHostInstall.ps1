@@ -113,7 +113,7 @@ function Invoke-NexusHostInstall {
             State      = @{}
         }
 
-        $sequence = @{ HostName = $HostInfo.Name; Step = @(Get-NexusStep -Connector $Config.Platform); Context = $context; PlanOnly = $PlanOnly }
+        $sequence = @{ HostName = $HostInfo.Name; Step = @(Get-NexusStep -Connector $Config.Platform -Config $Config); Context = $context; PlanOnly = $PlanOnly }
         if ($RunContext) { $sequence.RunContext = $RunContext }
         $run = Invoke-NexusStepSequence @sequence
 

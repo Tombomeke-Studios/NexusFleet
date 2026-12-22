@@ -101,11 +101,18 @@
     # RABBITMQ_URL contains credentials and is passed as a secret at install time. Host '' means the host of
     # Api.BaseUrl (the broker runs on the control plane); set it when the nodes reach the broker under another name.
     Broker         = @{
-        Host = ''
-        Port = 5672
+        Host          = ''
+        Port          = 5672
         # amqps:// (TLS) instead of amqp:// in the broker URL NexusFleet builds (K35). Only for a broker with a TLS
         # listener and a certificate the agent trusts; NexusInfra's bundled broker has none. Set Port to its TLS port.
-        Tls  = $false
+        Tls           = $false
+        # A RabbitMQ user of its own for every node (K45): nexusfleet-<node>, with a random password and only the
+        # rights its agent needs. Remove-NexusNode deletes it, so one node's access is revoked at once. NexusFleet makes
+        # the user with rabbitmqctl in the broker container, over ssh to the control plane (ControlPlane.Host, User,
+        # Port, KeyFile). Off: every agent uses the shared user from NexusInfra's .env.
+        PerNodeUser   = $false
+        # The broker's container on the control plane (NexusInfra's compose files name it nexusinfra-rabbitmq).
+        ContainerName = 'nexusinfra-rabbitmq'
     }
 
     # Where NexusInfra's .env is (K23): NexusFleet reads the agent's three values (RABBITMQ_USER, RABBITMQ_PASS,

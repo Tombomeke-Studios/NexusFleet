@@ -440,6 +440,7 @@ Per host:
 | Preflight | the checks of `Test-NexusHost` | a host that is not ready is not touched |
 | Docker | is Docker there and running? | installs `docker.io` and starts it |
 | RegisterNode | is the node in NexusInfra, with the same name, location and agentUrl? | `POST /nodes` |
+| BrokerUser | only with `Broker.PerNodeUser` (K45): does the broker have `nexusfleet-<node>` with exactly the agent's rights, and does the agent use it? | creates the user (random password; the broker gets only its hash) or gives it the right rights, over ssh on the control plane ([security.md](security.md#a-broker-user-per-node)) |
 | AgentContainer | does the agent run with every setting, including the restart policy, the port and the backups volume? | writes the env file (secrets over stdin, mode 600) and (re)creates the container |
 | AgentProxy | with `Agent.Proxy.Enabled`: does Caddy run in front of the agent, with the current allowlist? Off: is there no proxy? | starts the proxy (the agent is published on `127.0.0.1` only, [security.md](security.md#the-agent-proxy)); off: removes a proxy that still runs |
 | VerifyHealthy | does NexusInfra report the node healthy? | waits until it does, or until `Health.VerifyTimeoutSeconds` |
@@ -534,9 +535,9 @@ $hosts | Where-Object Name -EQ 'node-home01' | Remove-NexusNode
 ```
 
 ```text
-Host        Success Changed Node    Agent   Error
-----        ------- ------- ----    -----   -----
-node-home01    True    True Removed Removed
+Host        Success Changed Node    Agent   BrokerUser Error
+----        ------- ------- ----    -----   ---------- -----
+node-home01    True    True Removed Removed NotUsed
 ```
 
 - You are asked per host; `-Confirm:$false` removes without asking.
@@ -545,6 +546,25 @@ node-home01    True    True Removed Removed
 - Only what is there is removed, so a second run changes nothing.
 - The agent container and its env file (with the secrets) are removed. Docker and the backups volume stay.
 - A machine that is gone: `-IgnoreUnreachableHost` deregisters the node without the host.
+- With `Broker.PerNodeUser` (K45) the node's own broker user `nexusfleet-<node>` is deleted right after the node, before
+  the agent: `BrokerUser` is then `Removed`, and that node's broker password stops working at once, also for a
+  machine that is gone. Without the switch it says `NotUsed`.
+
+### A broker user per node
+
+Turn it on in your config (user folder `config.psd1` or `config/nexusinfra.local.psd1`):
+
+```powershell
+@{
+    Broker       = @{ PerNodeUser = $true }
+    ControlPlane = @{ Host = 'nexus.example.com'; User = 'admin'; KeyFile = '~/.ssh/id_ed25519' }
+}
+```
+
+`Test-NexusHost` then also checks `BrokerUsers`: that NexusFleet can log in on the control plane and run `docker`
+there. `Install-NexusNode` gives each node its user (step `BrokerUser`) and the agent its own broker URL; a second run
+changes nothing. A node that already ran with the shared user gets its own user and a new agent container on the next
+install. Details and limits: [security.md](security.md#a-broker-user-per-node).
 
 ## Sync-NexusFleet
 

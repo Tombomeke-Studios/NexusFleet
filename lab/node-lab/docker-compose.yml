@@ -7,6 +7,9 @@
 #   172.29.50.11 orchestrator   reaches the agents at http://172.29.50.2x:9100 (AGENT_URL)
 #   172.29.50.21 node1          ssh on 127.0.0.1:2231
 #   172.29.50.22 node2          ssh on 127.0.0.1:2232
+#   172.29.50.20 control-plane  ssh on 127.0.0.1:2230; the control plane's machine for NexusFleet (K45): sshd and the
+#                               Docker client, with this machine's Docker socket, so rabbitmqctl in the broker works
+#                               over ssh as on a NexusInfra server (Broker.PerNodeUser)
 #   172.29.50.30 registry       only for Start-NodeLab.ps1 -BuildFrom: the agent image built on this machine, which
 #                               the hosts pull (127.0.0.1:29500 to push it; plain HTTP, allowed in node/daemon.json)
 #   172.29.50.23 node3          ssh on 127.0.0.1:2233; the outbound host (reach "outbound", docs/agent-link.md): its
@@ -16,7 +19,7 @@
 #   172.29.50.24 node4          ssh on 127.0.0.1:2234; a fresh host: user "fresh" with a password, sudo with a password
 #   172.29.50.40 nexusfleet-runner  NexusFleet's runner, built from this repository; the orchestrator calls it
 #                               (FLEET_RUNNER_URL), nothing publishes its port
-# Only the gateway (127.0.0.1:29400), the registry (127.0.0.1:29500) and the three ssh ports are published, and only on this machine.
+# Only the gateway (127.0.0.1:29400), the registry (127.0.0.1:29500) and the ssh ports are published, and only on this machine.
 name: nexusfleet-node-lab
 
 x-nexusinfra-env: &nexusinfra-env
@@ -25,6 +28,9 @@ x-nexusinfra-env: &nexusinfra-env
 services:
   rabbitmq:
     image: rabbitmq:3-management-alpine@sha256:606d8c0d6b3c18d1da9afc53bc7cdb2a8d5486df91b5a9830e9e07626c9ae281
+    # A fixed name, as NexusInfra's compose files give it (nexusinfra-rabbitmq), but the lab's own: the control-plane
+    # container reaches it by this name (Broker.ContainerName in the lab config, K45).
+    container_name: nexusfleet-node-lab-rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS}
@@ -87,6 +93,15 @@ services:
     image: registry:3@sha256:d4032d4cc323c1731c707931ecada07a53076eac38e3b61ae57533f170f2c6c3
     ports: ['127.0.0.1:29500:5000']
     networks: { lab: { ipv4_address: 172.29.50.30 } }
+
+  # The broker's container has a fixed name, so the lab config can name it (Broker.ContainerName).
+  control-plane:
+    build: { context: ./control-plane, args: { PUBKEY: '${LAB_PUBKEY}' } }
+    image: nexusfleet-node-lab-control-plane:latest
+    hostname: control-plane
+    volumes: ['/var/run/docker.sock:/var/run/docker.sock']
+    ports: ['127.0.0.1:2230:22']
+    networks: { lab: { ipv4_address: 172.29.50.20 } }
 
   node1: &node
     build: { context: ./node, args: { PUBKEY: '${LAB_PUBKEY}' } }

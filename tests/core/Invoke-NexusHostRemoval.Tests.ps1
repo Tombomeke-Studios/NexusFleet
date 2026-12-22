@@ -230,6 +230,78 @@ Describe 'Invoke-NexusHostRemoval' {
         }
     }
 
+    Context 'a broker user per node (K45)' {
+        BeforeAll {
+            $userConfig = & $module { Get-NexusConfig }
+            $userConfig.Broker.PerNodeUser = $true
+            $userConfig.ControlPlane.Host = 'cp.example.com'
+            $userConfig.ControlPlane.User = 'admin'
+            $removeUser = {
+                param([switch]$PlanOnly)
+                & $module {
+                    param($HostInfo, $Config, $Session, $PlanOnly)
+                    Invoke-NexusHostRemoval -HostInfo $HostInfo -Config $Config -Session $Session -PlanOnly:$PlanOnly
+                } $hostInfo $userConfig $session $PlanOnly
+            }
+        }
+
+        BeforeEach {
+            $fake.BrokerUsers['nexusfleet-node-web01'] = @{ PasswordHash = 'p'; Permission = $null }
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusBrokerCommand -MockWith { Invoke-FakeBrokerCommand -Fake $fake -Script $Script }
+        }
+
+        It 'deletes the node''s broker user after the node and before the agent, so its access ends at once' {
+            $result = & $removeUser
+
+            $result.Success | Should -BeTrue -Because $result.Error
+            $result.BrokerUser | Should -Be 'Removed'
+            $fake.Changes | Should -Be @('DELETE /nodes/node-web01', 'broker delete user nexusfleet-node-web01', '10.0.0.5 remove agent', 'DELETE /nodes/node-web01')
+            $fake.BrokerUsers.Keys | Should -Not -Contain 'nexusfleet-node-web01'
+        }
+
+        It 'a second run finds no user and changes nothing' {
+            $null = & $removeUser
+            $second = & $removeUser
+
+            $second.BrokerUser | Should -Be 'Absent'
+            $second.Changed | Should -BeFalse
+        }
+
+        It 'says what it would remove (-WhatIf) and keeps the user' {
+            $result = & $removeUser -PlanOnly
+
+            $result.BrokerUser | Should -Be 'WouldRemove'
+            $fake.BrokerUsers.Keys | Should -Contain 'nexusfleet-node-web01'
+        }
+
+        It 'keeps the user when NexusInfra refuses the node (running servers)' {
+            $fake.Busy.Add('node-web01')
+
+            $result = & $removeUser
+
+            $result.Success | Should -BeFalse
+            $fake.BrokerUsers.Keys | Should -Contain 'nexusfleet-node-web01'
+        }
+
+        It 'fails with the Fix when the control plane cannot be reached, before the agent is touched' {
+            $fake.BrokerUnreachable = $true
+
+            $result = & $removeUser
+
+            $result.Success | Should -BeFalse
+            $result.Step | Should -Be 'Access'
+            $result.Error | Should -Match 'Fix:'
+            $fake.Hosts['10.0.0.5'].Agent | Should -BeTrue
+        }
+
+        It 'does not ask the broker with the switch off' {
+            $result = & $remove
+
+            $result.BrokerUser | Should -Be 'NotUsed'
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusBrokerCommand -Times 0 -Exactly
+        }
+    }
+
     Context 'logging' {
         It 'writes the outcome to the log of the host' {
             $run = & $module { param($Root) Initialize-NexusRunContext -LogRoot $Root } $TestDrive

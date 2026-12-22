@@ -43,11 +43,25 @@ Describe 'The NexusInfra connector' {
         (& $module { Get-NexusConfig -LocalPath (Join-Path -Path $TestDrive -ChildPath 'none.psd1') }).Platform | Should -Be 'NexusInfra'
     }
 
-    It 'runs the shared Docker step and its own five steps, in this order' {
+    It 'runs the shared Docker step and its own steps, in this order' {
         $steps = & $module { Get-NexusStep -Connector 'NexusInfra' }
 
-        $steps.Name | Should -Be @('Docker', 'RegisterNode', 'AgentContainer', 'AgentProxy', 'VerifyHealthy', 'AgentReachable')
-        ($steps | Where-Object Name -NE 'Docker').Connector | Should -Be @('NexusInfra', 'NexusInfra', 'NexusInfra', 'NexusInfra', 'NexusInfra')
+        $steps.Name | Should -Be @('Docker', 'RegisterNode', 'BrokerUser', 'AgentContainer', 'AgentProxy', 'VerifyHealthy', 'AgentReachable')
+        ($steps | Where-Object Name -NE 'Docker').Connector | Should -Be @('NexusInfra', 'NexusInfra', 'NexusInfra', 'NexusInfra', 'NexusInfra', 'NexusInfra')
+    }
+
+    It 'leaves the step BrokerUser out of a run unless Broker.PerNodeUser is on (K45)' {
+        $off = & $module { Get-NexusStep -Connector 'NexusInfra' -Config (Get-NexusConfig) }
+        $on = & $module {
+            $config = Get-NexusConfig
+            $config.Broker.PerNodeUser = $true
+            Get-NexusStep -Connector 'NexusInfra' -Config $config
+        }
+
+        $off.Name | Should -Not -Contain 'BrokerUser'
+        $off.Name | Should -Contain 'AgentContainer'
+        $on.Name | Should -Contain 'BrokerUser'
+        ($on | Where-Object Name -EQ 'BrokerUser').Switch | Should -Be 'Broker.PerNodeUser'
     }
 }
 
@@ -279,5 +293,72 @@ Describe 'The NexusInfra operation GetSecrets (K28)' {
 
         { & $operation -Name 'GetSecrets' -Context @{ Given = @{ RabbitMqUrl = $broken; InternalApiToken = $given.InternalApiToken } } } |
             Should -Throw -ErrorId 'NexusFleet.BrokerUrlInvalid*'
+    }
+}
+
+Describe 'The NexusInfra operations with a broker user per node (K45)' {
+    BeforeAll {
+        $userConfig = & $module { Get-NexusConfig -LocalPath (Join-Path -Path $TestDrive -ChildPath 'none.psd1') }
+        $userConfig.Broker.Host = 'broker'
+        $userConfig.Broker.PerNodeUser = $true
+        $userConfig.ControlPlane.Host = 'cp.example.com'
+        $userConfig.ControlPlane.User = 'admin'
+        $userOperation = {
+            param([string]$Name, [hashtable]$Context, [hashtable]$Config = $userConfig)
+            & $module {
+                param($Name, $Config, $Context)
+                Invoke-NexusPlatformOperation -Name $Name -Config $Config -Context $Context
+            } $Name $Config $Context
+        }
+    }
+
+    BeforeEach {
+        $fake = Get-FakeFleet
+        $fake.BrokerUsers['nexusfleet-node-web01'] = @{ PasswordHash = 'p'; Permission = $null }
+        Mock -ModuleName NexusFleet -CommandName Invoke-NexusBrokerCommand -MockWith { Invoke-FakeBrokerCommand -Fake $fake -Script $Script }
+    }
+
+    It 'RemoveNodeAccess deletes the node''s broker user' {
+        & $userOperation -Name 'RemoveNodeAccess' -Context @{ Name = 'node-web01'; PlanOnly = $false } | Should -Be 'Removed'
+
+        $fake.BrokerUsers.Keys | Should -Not -Contain 'nexusfleet-node-web01'
+    }
+
+    It 'RemoveNodeAccess only says what it would do with PlanOnly, and Absent for a node without a user' {
+        & $userOperation -Name 'RemoveNodeAccess' -Context @{ Name = 'node-web01'; PlanOnly = $true } | Should -Be 'WouldRemove'
+        & $userOperation -Name 'RemoveNodeAccess' -Context @{ Name = 'node-web02'; PlanOnly = $false } | Should -Be 'Absent'
+        $fake.BrokerUsers.Keys | Should -Contain 'nexusfleet-node-web01'
+    }
+
+    It 'RemoveNodeAccess asks nothing with the switch off' {
+        & $operation -Name 'RemoveNodeAccess' -Context @{ Name = 'node-web01'; PlanOnly = $false } | Should -Be 'NotUsed'
+
+        Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusBrokerCommand -Times 0 -Exactly
+    }
+
+    It 'GetHostChecks adds a passing BrokerUsers check when the broker can be managed' {
+        $hostInfo = Get-FakeHostInfo -Name 'node-web01' -Address '10.0.0.5'
+
+        $check = & $userOperation -Name 'GetHostChecks' -Context @{ HostInfo = $hostInfo } | Where-Object Name -EQ 'BrokerUsers'
+
+        $check.Test | Should -Be 'true'
+        $check.Pass | Should -Be 'broker users can be managed on cp.example.com'
+    }
+
+    It 'GetHostChecks fails BrokerUsers with the Fix when the control plane cannot be reached' {
+        $fake.BrokerUnreachable = $true
+        $hostInfo = Get-FakeHostInfo -Name 'node-web01' -Address '10.0.0.5'
+
+        $check = & $userOperation -Name 'GetHostChecks' -Context @{ HostInfo = $hostInfo } | Where-Object Name -EQ 'BrokerUsers'
+
+        $check.Test | Should -BeNullOrEmpty
+        $check.Fail | Should -BeLike 'Could not reach the broker: cannot reach the control plane*'
+        $check.Fix | Should -BeLike 'Fix: check that this computer reaches cp.example.com*'
+    }
+
+    It 'GetHostChecks has no BrokerUsers check with the switch off' {
+        $hostInfo = Get-FakeHostInfo -Name 'node-web01' -Address '10.0.0.5'
+
+        (& $operation -Name 'GetHostChecks' -Context @{ HostInfo = $hostInfo }).Name | Should -Not -Contain 'BrokerUsers'
     }
 }

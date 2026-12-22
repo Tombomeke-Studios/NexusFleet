@@ -241,14 +241,16 @@ $labConfig = @"
 # The agent link goes to the gateway on the lab network, without TLS (ws://): allowed only because this is a lab
 # (AllowUnencryptedHttp). The API itself stays on 127.0.0.1, so its token never leaves this machine.
 @{
-    Api    = @{ BaseUrl = '$baseUrl'; AllowUnencryptedHttp = `$true }
-    Broker = @{ Host = '172.29.50.10'; Port = 5672 }
-    Agent  = @{
+    Api          = @{ BaseUrl = '$baseUrl'; AllowUnencryptedHttp = `$true }
+    Broker       = @{ Host = '172.29.50.10'; Port = 5672; ContainerName = 'nexusfleet-node-lab-rabbitmq' }
+    # The control plane's machine over ssh (K45): Broker.PerNodeUser stays off here, a test turns it on.
+    ControlPlane = @{ Host = '127.0.0.1'; Port = 2230; User = 'fleet'; KeyFile = '$($keyPath.Replace('\', '/'))' }
+    Agent        = @{
         Image = '$agentImage'
         Link  = @{ Url = 'ws://172.29.50.12:9400/agent-link' }
     }
-    Ssh    = @{ KnownHostsFile = '$($knownHosts.Replace('\', '/'))' }
-    Health = @{ VerifyTimeoutSeconds = 120 }
+    Ssh          = @{ KnownHostsFile = '$($knownHosts.Replace('\', '/'))' }
+    Health       = @{ VerifyTimeoutSeconds = 120 }
 }
 "@
 Set-Content -Path (Join-Path -Path $keyFolder -ChildPath 'nexusinfra.lab.psd1') -Value $labConfig
@@ -270,9 +272,10 @@ $outbound = [ordered]@{
 $outbound | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path -Path $keyFolder -ChildPath 'inventory.outbound.json')
 
 [pscustomobject]@{
-    Panel     = $baseUrl
-    Runner    = if ($WithRunner) { "$runnerUrl (fresh host node4: 172.29.50.24, user fresh)" } else { 'not started (-WithRunner)' }
-    Hosts     = 'node-lab1 (127.0.0.1:2231), node-lab2 (127.0.0.1:2232), node-lab3 (127.0.0.1:2233, outbound)'
-    Config    = 'lab/node-lab/.keys/nexusinfra.lab.psd1'
-    Inventory = 'lab/node-lab/.keys/inventory.lab.json, lab/node-lab/.keys/inventory.outbound.json'
+    Panel        = $baseUrl
+    Runner       = if ($WithRunner) { "$runnerUrl (fresh host node4: 172.29.50.24, user fresh)" } else { 'not started (-WithRunner)' }
+    ControlPlane = 'control-plane (127.0.0.1:2230, user fleet; rabbitmqctl in the broker with sudo -n docker)'
+    Hosts        = 'node-lab1 (127.0.0.1:2231), node-lab2 (127.0.0.1:2232), node-lab3 (127.0.0.1:2233, outbound)'
+    Config       = 'lab/node-lab/.keys/nexusinfra.lab.psd1'
+    Inventory    = 'lab/node-lab/.keys/inventory.lab.json, lab/node-lab/.keys/inventory.outbound.json'
 }
