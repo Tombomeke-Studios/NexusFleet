@@ -283,6 +283,12 @@ Invoke-Pester -Path ./tests/core/Register-NexusConnector.Tests.ps1, ./tests/core
 & $m { $c = Get-NexusConfig; $c.Platform = 'Portainer'; (Get-NexusAgentConfig -Config $c).ContainerName }   # portainer_agent
 Invoke-Pester -Path ./tests/connectors/Portainer, ./tests/NoPrompt.Tests.ps1 -Output Detailed
 
+# Portainer echt: het Portainer-lab (uitleg in portainer-lab.md)
+./lab/portainer-lab/Start-PortainerLab.ps1
+./tools/Invoke-NexusTests.ps1 -Suite Portainer
+./lab/demo/Invoke-NexusLabDemo.ps1 -Platform Portainer
+./lab/portainer-lab/Start-PortainerLab.ps1 -Remove
+
 # Zien falen: zonder -InternalApiToken vraagt Set-NexusAgentSecret het token (in de test faalt dat)
 Set-NexusAgentSecret -BrokerUser nexusinfra -BrokerPassword (Read-Host -AsSecureString)
 ```

@@ -1,5 +1,5 @@
 # Everything needed to follow a failure after a lab job, kept as one artifact: what every lab container said, the
-# agent's log on each node-lab host, and NexusFleet's own run logs (logs/<RunId>/ in the user folder), next to whatever the job already
+# agent's log on each node-lab and Portainer-lab host, and NexusFleet's own run logs (logs/<RunId>/ in the user folder), next to whatever the job already
 # put in TestResults/. Best effort: a host without an agent makes docker logs fail, and that must not fail the job.
 name: Collect the lab logs
 description: Collects the container, agent and NexusFleet logs into TestResults/ and uploads them as an artifact.
@@ -27,6 +27,14 @@ runs:
             foreach ($port in 2231, 2232, 2233, 2234) {
                 ssh -i "$keys/id_ed25519" -o "UserKnownHostsFile=$keys/known_hosts" -o BatchMode=yes `
                     -o StrictHostKeyChecking=accept-new -p $port fleet@127.0.0.1 'sudo -n docker logs nexusinfra-node-agent' *> "./TestResults/lab-logs/agent-on-$port.log"
+            }
+        }
+        # The Portainer lab (#270): the Portainer agent on each of its two hosts.
+        $keys = './lab/portainer-lab/.keys'
+        if (Test-Path -Path "$keys/id_ed25519") {
+            foreach ($port in 2241, 2242) {
+                ssh -i "$keys/id_ed25519" -o "UserKnownHostsFile=$keys/known_hosts" -o BatchMode=yes `
+                    -o StrictHostKeyChecking=accept-new -p $port fleet@127.0.0.1 'sudo -n docker logs portainer_agent' *> "./TestResults/lab-logs/portainer-agent-on-$port.log"
             }
         }
         # The runner's own NexusFleet logs live in its volume (only in a lab with -WithRunner).

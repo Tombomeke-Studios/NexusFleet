@@ -31,6 +31,24 @@ Describe 'Invoke-NexusApi' {
         Mock -CommandName Start-Sleep -MockWith { }
     }
 
+    Context 'certificates (K40)' {
+        It 'checks the certificate by default' {
+            Mock -CommandName Invoke-RestMethod -MockWith { 'ok' }
+
+            $null = Invoke-NexusApi @https -Method GET -Path '/me'
+
+            Should -Invoke -CommandName Invoke-RestMethod -Times 1 -Exactly -ParameterFilter { -not $SkipCertificateCheck }
+        }
+
+        It 'skips the certificate check only with -SkipCertificateCheck (a self-signed Portainer)' {
+            Mock -CommandName Invoke-RestMethod -MockWith { 'ok' }
+
+            $null = Invoke-NexusApi @https -Method GET -Path '/me' -SkipCertificateCheck
+
+            Should -Invoke -CommandName Invoke-RestMethod -Times 1 -Exactly -ParameterFilter { $SkipCertificateCheck }
+        }
+    }
+
     Context 'successful requests' {
         It 'sends a GET with the bearer token, the time-out and the full URL, and returns the answer' {
             Mock -CommandName Invoke-RestMethod -MockWith { @([pscustomobject]@{ id = 'node-a' }) }
@@ -172,6 +190,17 @@ Describe 'Invoke-NexusApi' {
             { Invoke-NexusApi @https -Method GET -Path '/nodes' -RetryCount 2 } |
                 Should -Throw -ErrorId 'NexusApi.Unreachable*' -ExpectedMessage '*cannot reach*panel.test*3 attempt*'
             Should -Invoke -CommandName Invoke-RestMethod -Times 3 -Exactly
+        }
+
+        It 'names an untrusted certificate, and the switch for a self-signed one, without retrying it (K40)' {
+            Mock -CommandName Invoke-RestMethod -MockWith {
+                $tls = [System.Security.Authentication.AuthenticationException]::new('The remote certificate is invalid because of errors in the certificate chain: UntrustedRoot')
+                throw [System.Net.Http.HttpRequestException]::new('The SSL connection could not be established, see inner exception.', $tls)
+            }
+
+            { Invoke-NexusApi @https -Method GET -Path '/users/me' -RetryCount 2 -Platform 'Portainer' } |
+                Should -Throw -ErrorId 'NexusApi.CertificateNotTrusted*' -ExpectedMessage '*certificate of panel.test*not trusted*UntrustedRoot*Api.SkipCertificateCheck*'
+            Should -Invoke -CommandName Invoke-RestMethod -Times 1 -Exactly
         }
 
         It 'does not present PowerShell''s text as a message from NexusInfra when there was no HTTP answer' {

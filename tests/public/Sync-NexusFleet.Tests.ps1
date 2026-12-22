@@ -150,6 +150,21 @@ Describe 'Sync-NexusFleet' {
             Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusStoredToken -Times $setupSecretCalls -Exactly
         }
 
+        It 'hands -AgentSecret to the repair, as Install-NexusNode takes it for Portainer (#285)' {
+            $secrets = Get-FakeSecretSet
+            $agentSecret = ConvertTo-SecureString -String 'Portainer-Agent-S3cret' -AsPlainText -Force
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusPlatformOperation -ParameterFilter { $Name -eq 'GetSecrets' } -MockWith {
+                @{ RabbitMqUrl = $secrets.RabbitMqUrl; InternalApiToken = $secrets.InternalApiToken; AgentSecret = $agentSecret }
+            }
+
+            $results = @($hosts | Sync-NexusFleet -ThrottleLimit 1 -Confirm:$false -AgentSecret $agentSecret)
+
+            ($results | Where-Object Host -EQ 'node-web03').Repaired | Should -BeTrue
+            Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusPlatformOperation -Times 1 -ParameterFilter {
+                $Name -eq 'GetSecrets' -and $Context.Given.AgentSecret -eq $agentSecret
+            }
+        }
+
         It 'reports a repair that fails, with the error of the installation' {
             $fake.FailAt = 'AgentContainer'
 

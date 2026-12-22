@@ -59,6 +59,7 @@ revoked. CI runs it in the job `Panel install`.
 | `Start-NodeLab.ps1` | Starts the lab, prepares everything NexusFleet needs, and waits until the broker is reachable from the hosts. `-Remove` stops it again |
 | `docker-compose.yml` | The control plane from NexusInfra's published images (`-Version`, default `0.4.1-community`), and the three hosts |
 | `node/Dockerfile` | A fresh Ubuntu host: sshd and a `fleet` user with passwordless `sudo`. No Docker: NexusFleet installs it. With `FRESH_PASSWORD` also a user `fresh` with a password and sudo with a password |
+| `Invoke-NexusLabRetry.ps1` | Runs a docker command again when a registry fails for a moment (up to 3 times, 15 s then 30 s apart): `Start-NodeLab.ps1` uses it for `docker compose up` and the `-BuildFrom` builds (#309) |
 | `New-NexusLabServer.ps1` | One small real server on a node through NexusInfra's own API (`POST /deployments`, image `registry:3` pinned by digest, data in `/var/lib/registry`), waits until it runs; `-Remove` deletes it. Something to back up (K36); works against any NexusInfra with `-BaseUrl`/`-Token` |
 | `Test-NexusPanelInstall.ps1` | The panel's New node button through the API, for node4 (needs `-WithRunner`); writes the job answers and `summary.md` to `TestResults/panel/` |
 
@@ -75,7 +76,11 @@ revoked. CI runs it in the job `Panel install`.
 - lab-only secrets (`.env`);
 - an API token with `write` and `admin`, checked again on every start;
 - a config override (with the agent link URL, and `ws://` allowed for this lab);
-- an inventory of the two direct hosts (`inventory.lab.json`), and one of the outbound host (`inventory.outbound.json`).
+- an inventory of the two direct hosts (`inventory.lab.json`), and one of the outbound host (`inventory.outbound.json`);
+- `nexusfleet-ca.pem`, the certificate of the NexusFleet CA in your user folder (`Export-NexusFleetCertificate`, made
+  the first time). The lab orchestrator trusts it through `NODE_EXTRA_CA_CERTS`, exactly as
+  [docs/security.md](../../docs/security.md#tls-to-the-agent-proxy) tells an admin to do it, so the TLS integration
+  test (`tests/public/Install-NexusNode.Tls.Integration.Tests.ps1`) can install nodes with `Agent.Proxy.Tls`.
 
 To start over with new secrets, delete `.keys/` after `-Remove`.
 

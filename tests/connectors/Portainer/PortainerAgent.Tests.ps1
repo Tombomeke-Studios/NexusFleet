@@ -116,8 +116,18 @@ Describe 'Step PortainerAgent' {
         { & $agentStep.Apply $context } | Should -Throw -ExpectedMessage '*AGENT_SECRET*'
     }
 
+    It 'rolls back nothing when Apply stopped before it touched the agent (the image could not be pulled)' {
+        Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-TestCommandResult }
+
+        & $agentStep.Rollback $context
+
+        Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -Times 0 -Exactly
+    }
+
     It 'brings back the agent that ran before on a rollback, and removes it once all went well' {
         Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith { Get-TestCommandResult }
+        # Apply got as far as the agent itself.
+        $context.State.AgentChanged = $true
 
         & $agentStep.Rollback $context
         & $agentStep.Complete $context

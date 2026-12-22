@@ -72,7 +72,7 @@ flowchart LR
 | **Docker** | is Docker installed and running? | installs Ubuntu's `docker.io` |
 | **RegisterNode** | is the node in NexusInfra, with the same name, location and agent URL? | `POST /nodes` |
 | **AgentContainer** | does the agent run with every setting, including the three that fail silently? | writes `/etc/nexusinfra/agent.env` (mode 600) and starts the agent; for `reach: outbound` with the agent link and no open port |
-| **AgentProxy** | with `Agent.Proxy` on: does Caddy run in front of the agent with the current allowlist? | starts it (the agent then listens on `127.0.0.1` only); off: removes a proxy that still runs ([security](docs/security.md#the-agent-proxy)) |
+| **AgentProxy** | with `Agent.Proxy` on: does Caddy run in front of the agent with the current allowlist? | starts it (the agent then listens on `127.0.0.1` only); with `Agent.Proxy.Tls` also a valid certificate of the NexusFleet CA, served over https; off: removes a proxy that still runs ([security](docs/security.md#the-agent-proxy), [TLS](docs/security.md#tls-to-the-agent-proxy)) |
 | **VerifyHealthy** | does NexusInfra report the node healthy? | waits until it does, or rolls back |
 | **AgentReachable** | can NexusInfra call the agent, not only hear its heartbeats? | fails with what to check, and rolls back |
 
@@ -167,6 +167,7 @@ With `Platform = 'Portainer'` in the config, the same cmdlets turn hosts into ag
 | [`Set-NexusBackupRetention`](docs/user-guide.md#set-nexusbackupretention) | Sets that policy where it differs; NexusInfra then removes the backups it no longer keeps |
 | [`Remove-NexusNode`](docs/user-guide.md#remove-nexusnode) | Deregisters nodes and removes the agent from their hosts; a second run changes nothing |
 | [`Add-NexusNode`](docs/user-guide.md#add-nexusnode) | Turns one or a few machines into nodes by their address, without an inventory file, and records them |
+| [`Export-NexusFleetCertificate`](docs/user-guide.md#export-nexusfleetcertificate) | Writes the NexusFleet CA's certificate, for the orchestrator to trust when the agent proxy does TLS (`Agent.Proxy.Tls`) |
 | [`Set-NexusAgentSecret`](docs/user-guide.md#set-nexusagentsecret) | Asks the broker user, password and `INTERNAL_API_TOKEN`, builds the broker URL and stores the agent's secrets; for Portainer `-AgentSecret` stores its `AGENT_SECRET` |
 
 In the shell: `Get-Help about_NexusFleet`, and `Get-Help <cmdlet> -Full` for every cmdlet.

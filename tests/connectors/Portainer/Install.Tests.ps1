@@ -62,6 +62,21 @@ Describe 'Installing a Portainer environment' {
         $environment.Status | Should -Be 1
     }
 
+    It 'registers the address and port of the inventory''s agentUrl (K38): a host behind a port forward' {
+        # The ssh address is not where Portainer reaches the agent: a forward on 203.0.113.7:19001 leads to it.
+        $forwarded = Get-FakePortainerHostInfo -Name 'node-web01' -Address '10.0.0.5'
+        $forwarded.AgentUrl = 'https://203.0.113.7:19001'
+        $fake.Hosts['203.0.113.7'] = $fake.Hosts['10.0.0.5']
+
+        $result = & $module {
+            param($HostInfo, $Config, $Session, $Secrets)
+            Invoke-NexusHostInstall -HostInfo $HostInfo -Config $Config -Session $Session -Secrets $Secrets
+        } $forwarded $config $session $secrets
+
+        $result.Success | Should -BeTrue -Because $result.Error
+        ($fake.Environments.Values | Select-Object -First 1).URL | Should -Be 'tcp://203.0.113.7:19001'
+    }
+
     It 'sends the API key in X-API-Key, never as a bearer token' {
         $null = & $install
 
@@ -87,6 +102,16 @@ Describe 'Installing a Portainer environment' {
         $fake.Changes | Should -BeNullOrEmpty
     }
 
+    It 'waits for an agent that is still starting: Portainer answers 500 until it answers (found in the Portainer lab)' {
+        $fake.Starting = 2
+
+        $result = & $install
+
+        $result.Success | Should -BeTrue -Because $result.Error
+        $fake.Changes | Should -Be @('10.0.0.5 install docker', '10.0.0.5 start agent', 'POST /endpoints node-web01', 'POST /endpoints node-web01', 'POST /endpoints node-web01')
+        Should -Invoke -ModuleName NexusFleet -CommandName Start-Sleep -Times 2 -Exactly -ParameterFilter { $Seconds -eq 2 }
+    }
+
     It 'rolls back the agent when Portainer cannot reach it, and keeps no environment' {
         $fake.Unreachable.Add('10.0.0.5')
 
@@ -97,6 +122,21 @@ Describe 'Installing a Portainer environment' {
         $result.Error | Should -Match 'Unable to get environment type'
         $fake.Hosts['10.0.0.5'].Agent | Should -BeFalse
         $fake.Environments.Count | Should -Be 0
+    }
+
+    It 'keeps the running agent when the new agent image cannot be pulled (as #279 for NexusInfra)' {
+        $null = & $install
+        $fake.Changes.Clear()
+        $fake.FailAt = 'Pull'
+
+        $result = & $install -Force
+
+        $result.Success | Should -BeFalse
+        $result.Step | Should -Be 'PortainerAgent'
+        $result.Error | Should -Match 'pull the Portainer agent image'
+        $fake.Hosts['10.0.0.5'].Agent | Should -BeTrue
+        $fake.Hosts['10.0.0.5'].Previous | Should -BeFalse
+        $fake.Changes | Should -BeNullOrEmpty
     }
 
     It 'deletes the environment it created when the check fails afterwards, and brings the old agent back' {
