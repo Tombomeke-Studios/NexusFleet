@@ -17,7 +17,7 @@ AfterAll {
 
 Describe 'ConvertTo-NexusBrokerPasswordHash' {
     It 'gives the hash of RabbitMQ''s own example (docs "Credentials and Passwords": test12, salt 908D C60A)' {
-        $hash = & $module { param($Password) ConvertTo-NexusBrokerPasswordHash -Password $Password -Salt ([byte[]](0x90, 0x8D, 0xC6, 0x0A)) } $password
+        $hash = & $module { param([securestring]$Password) ConvertTo-NexusBrokerPasswordHash -Password $Password -Salt ([byte[]](0x90, 0x8D, 0xC6, 0x0A)) } $password
 
         $hash | Should -Be 'kI3GCqW5JLMJa4iX1lo7X4D6XbYqlLgxIs30+P6tENUV2POR'
     }
@@ -25,7 +25,7 @@ Describe 'ConvertTo-NexusBrokerPasswordHash' {
     It 'is the salt followed by SHA-256 of the salt and the password, as Base64' {
         $salt = [byte[]](0x90, 0x8D, 0xC6, 0x0A)
 
-        $hash = & $module { param($Password, $Salt) ConvertTo-NexusBrokerPasswordHash -Password $Password -Salt $Salt } $password $salt
+        $hash = & $module { param([securestring]$Password, [byte[]]$Salt) ConvertTo-NexusBrokerPasswordHash -Password $Password -Salt $Salt } $password $salt
 
         $bytes = [Convert]::FromBase64String($hash)
         $bytes.Count | Should -Be 36
@@ -35,8 +35,8 @@ Describe 'ConvertTo-NexusBrokerPasswordHash' {
     }
 
     It 'takes a new random salt each time, so the same password gives another hash' {
-        $first = & $module { param($Password) ConvertTo-NexusBrokerPasswordHash -Password $Password } $password
-        $second = & $module { param($Password) ConvertTo-NexusBrokerPasswordHash -Password $Password } $password
+        $first = & $module { param([securestring]$Password) ConvertTo-NexusBrokerPasswordHash -Password $Password } $password
+        $second = & $module { param([securestring]$Password) ConvertTo-NexusBrokerPasswordHash -Password $Password } $password
 
         $first | Should -Not -Be $second
     }
