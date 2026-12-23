@@ -198,7 +198,8 @@ Portainer connector, nothing changes for NexusInfra: existing tests and the CI d
 - [x] `Update-NexusNode` for Portainer: rolling agent upgrade without a drain, optional operation `SetMaintenance` (K39, #289)
 - [x] Wait for a Portainer agent that is still starting before `POST /endpoints` (found in the lab, #270)
 - [ ] **[Tom]** Confirm K38 (`agentUrl` is where Portainer calls the agent), K39 (`Update-NexusNode` for Portainer without a drain) and K40 (`Api.SkipCertificateCheck`), proposals in `docs/ontwerpkeuzes.md`
-- [ ] A Portainer with many environments: `GET /endpoints` is read without paging; measure with a few hundred (backlog)
+- [x] An `agentUrl` without a port means `PortainerAgent.Port` for Portainer, not the scheme's 443 (K38 update); the Portainer lab's `compose up` retries like the node lab's (#309)
+- [ ] A Portainer with many environments: `GET /endpoints` is read without paging; measure with a few hundred (backlog). Checked in Portainer's source (`api/http/handler/endpoints/endpoint_list.go`, 2026-12-23): without `limit` it answers every environment, so the list is complete; only the size of one answer grows (`excludeSnapshots=true` keeps each small)
 - [ ] **[Tom]** Confirm K27 (one `Api` section for the chosen platform, the key in its own header), K28 (`GetSecrets`) and K29 (how Portainer maps onto the contract), proposals in `docs/ontwerpkeuzes.md`
 - [x] A test that no cmdlet prompts when every parameter is given, so other tools can call NexusFleet (#181)
 - [x] `docs/connectors.md` complete with both connectors, and `docs/uitleg/connectoren.md` (#182)
