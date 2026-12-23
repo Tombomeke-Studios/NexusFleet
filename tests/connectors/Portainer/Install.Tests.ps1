@@ -77,6 +77,36 @@ Describe 'Installing a Portainer environment' {
         ($fake.Environments.Values | Select-Object -First 1).URL | Should -Be 'tcp://203.0.113.7:19001'
     }
 
+    It 'uses PortainerAgent.Port when the agentUrl names no port (K38): its scheme says nothing about the agent' {
+        # https://203.0.113.7 would be port 443 by its scheme, but Portainer always calls the agent over TLS on the
+        # agent's own port, so a URL without a port means the configured agent port, not 443 or 80.
+        $forwarded = Get-FakePortainerHostInfo -Name 'node-web01' -Address '10.0.0.5'
+        $forwarded.AgentUrl = 'https://203.0.113.7'
+        $fake.Hosts['203.0.113.7'] = $fake.Hosts['10.0.0.5']
+
+        $result = & $module {
+            param($HostInfo, $Config, $Session, $Secrets)
+            Invoke-NexusHostInstall -HostInfo $HostInfo -Config $Config -Session $Session -Secrets $Secrets
+        } $forwarded $config $session $secrets
+
+        $result.Success | Should -BeTrue -Because $result.Error
+        ($fake.Environments.Values | Select-Object -First 1).URL | Should -Be 'tcp://203.0.113.7:9001'
+    }
+
+    It 'keeps a port the agentUrl names, also the scheme''s own (K38): https://<host>:443 is port 443' {
+        $forwarded = Get-FakePortainerHostInfo -Name 'node-web01' -Address '10.0.0.5'
+        $forwarded.AgentUrl = 'https://[2001:db8::7]:443'
+        $fake.Hosts['[2001:db8::7]'] = $fake.Hosts['10.0.0.5']
+
+        $result = & $module {
+            param($HostInfo, $Config, $Session, $Secrets)
+            Invoke-NexusHostInstall -HostInfo $HostInfo -Config $Config -Session $Session -Secrets $Secrets
+        } $forwarded $config $session $secrets
+
+        $result.Success | Should -BeTrue -Because $result.Error
+        ($fake.Environments.Values | Select-Object -First 1).URL | Should -Be 'tcp://[2001:db8::7]:443'
+    }
+
     It 'sends the API key in X-API-Key, never as a bearer token' {
         $null = & $install
 

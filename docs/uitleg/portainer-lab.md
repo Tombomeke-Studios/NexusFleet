@@ -28,7 +28,8 @@ verwijderen. Zo is de Portainer-connector niet alleen tegen een nagemaakte Porta
 
 **Het lab starten.** `Start-PortainerLab.ps1` maakt eerst de map `.keys/` (staat in `.gitignore`): een SSH-sleutel, een
 leeg `known_hosts`, en `.env` met twee willekeurige geheimen, het `AGENT_SECRET` en het wachtwoord van de beheerder.
-Dan `docker compose up`. Portainer start met:
+Dan `docker compose up`, via `Invoke-NexusLabRetry.ps1` van het node-lab: faalt het downloaden van een image even (een
+502 van Docker Hub), dan probeert het script het tot drie keer opnieuw. Portainer start met:
 
 ```yaml
 command: ['--http-enabled', '--admin-password-file', '/run/secrets/portainer-admin-password']
@@ -43,8 +44,15 @@ de agent op het lab-netwerk, `172.29.60.21:9001`. Dat tweede adres staat in de i
 
 ```powershell
 $agentUri = [uri]$hostInfo.AgentUrl
-"tcp://$($agentUri.Host):$($agentUri.Port)"
+$port = if ($hostInfo.AgentUrl -match '^[a-z][a-z0-9+.-]*://(\[[^\]]*\]|[^/:?#]*):\d+') { $agentUri.Port } else { $Context.Config.PortainerAgent.Port }
+"tcp://$($agentUri.Host):$port"
 ```
+
+Waarom die regex? `[uri]'https://host'` en `[uri]'https://host:443'` geven allebei `Port` 443: `[uri]` vult de poort
+van het schema in als er geen staat. Voor Portainer betekent het schema niets (het praat altijd TLS met de agent), dus
+443 zou bijna altijd fout zijn. Daarom kijkt de stap naar de tekst zelf: staat er na de host een dubbele punt met
+cijfers? Ja → die poort. Nee → `PortainerAgent.Port` (9001). Een IPv6-host staat tussen haakjes (`[2001:db8::7]`), en
+het stuk `\[[^\]]*\]` slaat die haakjes in één keer over, zodat de dubbele punten in het adres niet als poort tellen.
 
 Zonder `agentUrl` in de inventaris maakt `Get-NexusAgentPort` er `http://<adres>:9001` van, want voor Portainer leest
 die functie de poort uit de agent-sectie van het platform (`PortainerAgent.Port`).
@@ -97,6 +105,7 @@ NexusInfra heeft ze (`PATCH /nodes/<id>/maintenance`), Portainer niet: daar is e
 | Concept | Wat het is | Meer |
 |---|---|---|
 | `[uri]` | Zet tekst om in een URI-object met `Host`, `Port`, `Scheme`; een IPv6-host blijft tussen haakjes | [System.Uri](https://learn.microsoft.com/dotnet/api/system.uri) |
+| `-match` en een regex | Test of tekst op een patroon past; `^` = het begin, `\d+` = één of meer cijfers, `[^/]` = elk teken behalve `/` | [about_Regular_Expressions](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_regular_expressions) |
 | `throw $caught` | Gooit hetzelfde `ErrorRecord` opnieuw, met zijn eigen foutcode (`FullyQualifiedErrorId`) | [about_Throw](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_throw) |
 | `-SkipCertificateCheck` | Parameter van `Invoke-RestMethod` die de controle van het servercertificaat overslaat | [Invoke-RestMethod](https://learn.microsoft.com/powershell/module/microsoft.powershell.utility/invoke-restmethod) |
 | `Exception.InnerException` | De fout die de eigenlijke oorzaak is, ingepakt in een algemenere fout | [Exception.InnerException](https://learn.microsoft.com/dotnet/api/system.exception.innerexception) |
@@ -127,8 +136,9 @@ Connect-NexusFleet -Platform Portainer -BaseUrl https://127.0.0.1:29443/api -Tok
 ## 7. Controlevragen
 
 1. Waarom heeft een host in het Portainer-lab twee adressen, en waar staat welk adres?
-2. Waarom probeert `RegisterEnvironment` een 500 opnieuw, maar een 409 niet?
-3. Wat kan er misgaan met `Api.SkipCertificateCheck = $true`, en waarom is het geen parameter van `Connect-NexusFleet`?
-4. Waarom draineert `Update-NexusNode` een NexusInfra-node wel en een Portainer-host niet, zonder dat er
+2. Welke poort krijgt Portainer voor de `agentUrl` `https://203.0.113.7`, en waarom niet die van `[uri]`?
+3. Waarom probeert `RegisterEnvironment` een 500 opnieuw, maar een 409 niet?
+4. Wat kan er misgaan met `Api.SkipCertificateCheck = $true`, en waarom is het geen parameter van `Connect-NexusFleet`?
+5. Waarom draineert `Update-NexusNode` een NexusInfra-node wel en een Portainer-host niet, zonder dat er
    `if ($config.Platform -eq ...)` in de code staat?
-5. Waarom heeft de Portainer-test een eigen suite, en wat zou er gebeuren zonder?
+6. Waarom heeft de Portainer-test een eigen suite, en wat zou er gebeuren zonder?

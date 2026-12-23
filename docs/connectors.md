@@ -154,7 +154,8 @@ can only register an environment whose agent already answers (it calls the agent
 ## Portainer
 
 A host becomes an **agent environment** of Portainer: the Portainer agent runs on it as a container, and the Portainer
-server calls the agent on `tcp://<host>:<port>` of the host's `agentUrl` (by default `<address>:9001`; K38).
+server calls the agent on `tcp://<host>:<port>` of the host's `agentUrl` (by default `<address>:9001`; an `agentUrl` without a port gets
+`PortainerAgent.Port`; K38).
 Everything NexusFleet already does for NexusInfra works the same way: preflight, the plan (`-WhatIf`), an idempotent
 install with rollback, status, drift, removal, actions on the containers, and the rolling agent upgrade of
 `Update-NexusNode`, there without a drain because Portainer has no maintenance mode (K39).

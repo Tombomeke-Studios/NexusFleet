@@ -15,9 +15,13 @@ Register-NexusStep -Connector 'Portainer' -Name 'RegisterEnvironment' -Order 25 
     # Where Portainer calls the agent (K38): the host and port of the inventory's agentUrl, which by default is
     # <address>:<PortainerAgent.Port>, and another address for a host behind a port forward or NAT. Only its host and
     # port count: Portainer always talks TLS to an agent (tcp:// with TLS below). [uri] keeps an IPv6 host in brackets.
+    # A URL without a port gets PortainerAgent.Port, not its scheme's 80 or 443: the scheme says nothing about the
+    # agent. [uri] cannot tell "https://host" from "https://host:443" (both report 443), so the text is read: a port is
+    # a colon and digits right after the host (an IPv6 host ends in "]").
     $Context.State.Url = if ($hostInfo.AgentUrl) {
         $agentUri = [uri]$hostInfo.AgentUrl
-        "tcp://$($agentUri.Host):$($agentUri.Port)"
+        $port = if ($hostInfo.AgentUrl -match '^[a-z][a-z0-9+.-]*://(\[[^\]]*\]|[^/:?#]*):\d+') { $agentUri.Port } else { $Context.Config.PortainerAgent.Port }
+        "tcp://$($agentUri.Host):$port"
     }
     else {
         $address = if ($hostInfo.Address -match ':') { "[$($hostInfo.Address)]" } else { $hostInfo.Address }

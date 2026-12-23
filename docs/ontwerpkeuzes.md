@@ -864,8 +864,15 @@ lopen, en starten of stoppen werkt per stack anders dan per container. Container
 `Invoke-NexusFleetAction` doet.
 
 **Gevolg.** Status, drift, verwijderen en de servercmdlets werken voor Portainer zonder één regel eigen code in de
-cmdlets. Geverifieerd tegen de broncode en de documentatie van Portainer CE ([connectors.md](connectors.md#verified)),
-nog niet tegen een draaiende Portainer: dat doet de lab-test, zodra die er is.
+cmdlets. Geverifieerd tegen de broncode en de documentatie van Portainer CE ([connectors.md](connectors.md#verified)).
+
+*Bijgewerkt 2026-12-23.* Twee dingen zijn sinds dit voorstel veranderd:
+- **Bewezen tegen een echte Portainer.** Het Portainer-lab (Portainer CE 2.45.5, #270) draait in CI: de integratietest
+  en de demo met de drie "Klaar als"-criteria (#277). Het lab vond één ding dat de broncode niet toonde: een agent die
+  net start, geeft Portainer een `500` bij `POST /endpoints`, en de stap probeert dan opnieuw.
+- **`Update-NexusNode` is niet meer weggelaten.** K39 maakte het rollende deel platform-onafhankelijk: voor Portainer is
+  het host na host `Install-NexusNode -Force`, zonder onderhoudsmodus. De zin "`Update-NexusNode` (Portainer heeft geen
+  onderhoudsmodus)" hierboven geldt dus niet meer; de rest van "Weggelaten" wel.
 
 ## Keuzes voor de extra back-ups (`feature/backups`)
 
@@ -1225,8 +1232,13 @@ die NexusFleet over `127.0.0.1:2241` bereikt en Portainer op `172.29.60.21:9001`
 - *Het lab over de adressen van het Docker-netwerk laten werken* (`172.29.60.21:22`): dat kan alleen op Linux, en lost het
   probleem van een echte host achter NAT niet op.
 
-**Gevolg.** In `docs/inventory.md` staat bij `agentUrl` wat het voor Portainer betekent. Een `agentUrl` zonder poort
-(`https://host`) geeft poort 443: wie een `agentUrl` invult, schrijft de poort er dus bij.
+**Gevolg.** In `docs/inventory.md` staat bij `agentUrl` wat het voor Portainer betekent.
+
+*Bijgewerkt 2026-12-23.* Eerst gaf een `agentUrl` zonder poort (`https://host`) poort 443, de poort van het schema. Dat
+was een valkuil: het schema zegt voor Portainer niets, dus die 443 klopte nooit. Nu krijgt een `agentUrl` zonder poort
+`PortainerAgent.Port` (9001). Een poort die er staat, telt altijd, ook `:443`. `[uri]` ziet het verschil tussen
+`https://host` en `https://host:443` niet (beide 443), dus de stap leest de tekst zelf: staat er na de host een
+dubbele punt met cijfers?
 
 ### K40 — Een zelfondertekend certificaat alleen met een uitdrukkelijke schakelaar (#278, voorstel van Claude Code, door Tom te bevestigen)
 

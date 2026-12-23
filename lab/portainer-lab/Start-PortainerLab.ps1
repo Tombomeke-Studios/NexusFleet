@@ -101,8 +101,9 @@ Set-Content -Path (Join-Path -Path $keyFolder -ChildPath 'admin-password') -Valu
 if (-not $PSCmdlet.ShouldProcess('nexusfleet-portainer-lab', 'Build and start the lab')) {
     return
 }
-docker @compose up --detach --build
-if ($LASTEXITCODE -ne 0) { throw 'docker compose up failed' }
+# Again when a registry fails for a moment (a 502 from Docker Hub for one blob, #309): the node lab's helper.
+$retry = Join-Path -Path $PSScriptRoot -ChildPath '../node-lab/Invoke-NexusLabRetry.ps1'
+& $retry -Description 'docker compose up' -Command { docker @compose up --detach --build }
 
 # 3. Wait for Portainer. GET /system/status needs no sign-in.
 $up = $false
