@@ -11,6 +11,9 @@ What `Show-NexusFleet` and every choice of `Read-NexusAnswer` are drawn with. No
 | `Write-NexusScreen.ps1` | Draws lines over the previous ones; the only place with cursor escape codes |
 | `Select-NexusItem.ps1` | The loop: draw, wait for a key, move or mark, until Enter or Esc |
 | `Invoke-NexusScreenAction.ps1` | Runs one action: shows the command, the plan, asks, shows the result or the error |
+| `Format-NexusProgress.ps1` | Makes the text of the live progress board; draws nothing |
+| `Write-NexusProgressBoard.ps1` | Draws the board from what the hosts noted (`Write-NexusProgress`), or takes it off the screen |
+| `Get-NexusHostLog.ps1` | The last log lines of one host, over its latest runs |
 | `Show-NexusNodeScreen.ps1` | The list of machines and its actions |
 | `Show-NexusServerScreen.ps1` | The list of servers and its actions |
 

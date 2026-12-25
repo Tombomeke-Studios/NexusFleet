@@ -58,6 +58,14 @@ Describe 'Select-NexusItem' {
         & $select @{ Title = 'x'; Item = $names; Required = $true } | Should -Be 'prepare'
     }
 
+    It 'returns F5 for a refresh, only with -Refresh' {
+        $pressed.Queue = Get-FakeKeyQueue -Name 'F5'
+        & $select @{ Title = 'x'; Item = $names; Refresh = $true } | Should -Be 'F5'
+
+        $pressed.Queue = Get-FakeKeyQueue -Name 'F5', 'Enter'
+        & $select @{ Title = 'x'; Item = $names } | Should -Be 'prepare'
+    }
+
     It 'with -Multiple, <Keys> gives <Expected>' -ForEach @(
         @{ Keys = @('Enter'); Expected = @('prepare') }
         @{ Keys = @('Space', 'Space', 'Enter'); Expected = @('prepare', 'retry') }

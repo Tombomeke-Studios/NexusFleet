@@ -1392,5 +1392,12 @@ bibliotheek" bij de begeleide setup. Met wat teken je dan een menu, en wat kan h
 - *`Out-ConsoleGridView`*: een extra module, en het kan alleen kiezen, geen acties tonen.
 - *`$Host.UI.PromptForChoice`*: geen pijltjes, geen lijst met status.
 
-**Gevolg.** "Add machines" is de begeleide setup en die is voor NexusInfra gemaakt; met Portainer gebruik je `Add-NexusNode`.
+**Live voortgang (#314, zelfde dag).** Elke machine noteert in de run-context met welke stap ze bezig is
+(`Write-NexusProgress`, een `ConcurrentDictionary`); alleen de hoofdrunspace tekent. Daarvoor draait
+`ForEach-Object -Parallel` in een terminal als job (`-AsJob`), want anders wacht de hoofdrunspace zelf op de machines.
+Zonder terminal blijft de oude weg. De balk telt afgewerkte stappen en schat niets. Verworpen: `Write-Progress` per
+machine vanuit de runspaces (komt niet betrouwbaar in de hoofdsessie, zie `docs/uitleg/logging.md`), en een balk die op tijd
+gokt (dat is geen echte voortgang).
+
+**Gevolg.** "Add machines" is de begeleide setup en die is voor NexusInfra gemaakt; "Add from a file" werkt op elk platform.
 Geen muis en geen zoekveld; typen springt wel naar een naam.

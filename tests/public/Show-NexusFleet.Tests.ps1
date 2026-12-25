@@ -46,7 +46,7 @@ Describe 'Show-NexusFleet' {
             [pscustomobject]@{ Name = 'node-b'; Ok = $false; Health = 'offline'; Location = 'home'; Problem = 'NexusInfra reports it offline' }
             [pscustomobject]@{ Name = 'node-x'; Ok = $true; Health = 'healthy'; Location = 'home'; Problem = '' }
         }
-        foreach ($name in 'Test-NexusHost', 'Sync-NexusFleet', 'Update-NexusNode', 'Remove-NexusNode', 'Invoke-NexusFleetAction', 'Backup-NexusFleet', 'Get-NexusBackup', 'Start-NexusFleetSetup', 'Connect-NexusFleet') {
+        foreach ($name in 'Test-NexusHost', 'Sync-NexusFleet', 'Update-NexusNode', 'Remove-NexusNode', 'Invoke-NexusFleetAction', 'Backup-NexusFleet', 'Get-NexusBackup', 'Start-NexusFleetSetup', 'Connect-NexusFleet', 'Add-NexusNode', 'Test-NexusBackupRetention') {
             Mock -ModuleName NexusFleet -CommandName $name -MockWith { }
         }
         Mock -ModuleName NexusFleet -CommandName Get-NexusServer -MockWith {
@@ -127,8 +127,55 @@ Describe 'Show-NexusFleet' {
 
         $hostList | Show-NexusFleet
 
-        $menus.Items[2].Label | Should -Be 'Details'
+        $menus.Items[2].Label | Should -Be @('Details', 'Log')
         $menus.Titles[2] | Should -BeLike '*not*in your inventory*'
+    }
+
+    It 'reads the lists again with F5' {
+        & $choose 'nodes' 'F5' '' 'servers' 'F5' '' 'quit'
+
+        Show-NexusFleet
+
+        Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusFleetStatus -Times 2 -Exactly
+        Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusServer -Times 2 -Exactly
+    }
+
+    It 'shows the log of a machine' {
+        Mock -ModuleName NexusFleet -CommandName Get-NexusHostLog -MockWith { 'a line' }
+        & $choose 'nodes' 'node-x' 'Log' '' 'quit'
+
+        Show-NexusFleet
+
+        Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusHostLog -Times 1 -Exactly -ParameterFilter { $HostName -eq 'node-x' -and $LogRoot -like '*logs' }
+    }
+
+    It 'adds the machines of a file, with the plan first' {
+        $file = Join-Path -Path $TestDrive -ChildPath 'fleet.json'
+        Set-Content -Path $file -Value '{}'
+        Mock -ModuleName NexusFleet -CommandName Read-NexusAnswer -MockWith { if ($Choice) { 'yes' } else { $file } }
+        & $choose 'file' 'quit'
+
+        Show-NexusFleet
+
+        Should -Invoke -ModuleName NexusFleet -CommandName Add-NexusNode -Times 1 -Exactly -ParameterFilter { $Path -eq $file -and $PesterBoundParameters['WhatIf'] }
+        Should -Invoke -ModuleName NexusFleet -CommandName Add-NexusNode -Times 1 -Exactly -ParameterFilter { $Path -eq $file -and -not $PesterBoundParameters['WhatIf'] }
+    }
+
+    It 'adds nothing when no file is typed' {
+        Mock -ModuleName NexusFleet -CommandName Read-NexusAnswer -MockWith { }
+        & $choose 'file' 'quit'
+
+        Show-NexusFleet
+
+        Should -Invoke -ModuleName NexusFleet -CommandName Add-NexusNode -Times 0 -Exactly
+    }
+
+    It 'checks the backup retention of the marked servers' {
+        & $choose 'servers' 's1' 'retention' '' 'quit'
+
+        Show-NexusFleet
+
+        Should -Invoke -ModuleName NexusFleet -CommandName Test-NexusBackupRetention -Times 1 -Exactly -ParameterFilter { $Server.Id -eq 's1' }
     }
 
     It 'uses the machines recorded in the user folder when none are given' {

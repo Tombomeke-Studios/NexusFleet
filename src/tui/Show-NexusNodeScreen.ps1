@@ -5,7 +5,7 @@ function Show-NexusNodeScreen {
 
     .DESCRIPTION
     Shows the result of Get-NexusFleetStatus as a list. Mark one or more machines, press Enter and pick an action; each
-    is one of the module's own cmdlets. The status is read when the list opens and again after a change, never by itself:
+    is one of the module's own cmdlets. The status is read when the list opens, after a change and with F5, never by itself:
     watching the nodes all the time is the panel's job.
 
     A node that is not in the inventory can only be looked at: NexusFleet does not know how to log in to it.
@@ -43,14 +43,21 @@ function Show-NexusNodeScreen {
             $detail = if ($node.Ok) { "$($node.Health)  $($node.Location)" } else { "PROBLEM: $($node.Problem)" }
             @{ Label = $node.Name; Detail = $detail; Bad = -not $node.Ok; Value = $node.Name }
         }
-        $names = @(Select-NexusItem -FullScreen -Multiple -Title "Machines: $($status.Count), with a problem: $problems", '' -Item $items)
+        $names = @(Select-NexusItem -FullScreen -Multiple -Refresh -Title "Machines: $($status.Count), with a problem: $problems", '' -Item $items)
         if ($names.Count -eq 0) {
             return
+        }
+        if ($names[0] -eq 'F5') {
+            $status = $null
+            continue
         }
 
         $nodes = @($status | Where-Object Name -In $names)
         $chosen = @($known | Where-Object Name -In $names)
-        $actions = @(@{ Label = 'Details'; Detail = 'everything NexusFleet knows about it' })
+        $actions = @(
+            @{ Label = 'Details'; Detail = 'everything NexusFleet knows about it' }
+            @{ Label = 'Log'; Detail = 'what NexusFleet did on it lately, and why something failed' }
+        )
         if ($chosen.Count -eq $names.Count) {
             $actions += @(
                 @{ Label = 'Check'; Detail = 'can NexusFleet log in, and is the machine ready; changes nothing' }
@@ -70,6 +77,12 @@ function Show-NexusNodeScreen {
         switch ($what) {
             'Details' {
                 Invoke-NexusScreenAction -Command "Get-NexusFleetStatus | Where-Object Name -In '$($names -join "', '")' | Format-List" -Action { $nodes | Format-List -Property * }
+            }
+            'Log' {
+                $logRoot = Split-Path -Path $script:NexusActiveRun.LogDirectory -Parent
+                Invoke-NexusScreenAction -Command "Get-ChildItem -Path '$logRoot/*/$($names[0]).log' | Sort-Object -Property LastWriteTime | Get-Content -Tail 40" -Action {
+                    foreach ($name in $names) { Get-NexusHostLog -LogRoot $logRoot -HostName $name }
+                }
             }
             'Check' {
                 Invoke-NexusScreenAction -Command "$from | Test-NexusHost" -Action { Test-NexusHost -InputObject $chosen }

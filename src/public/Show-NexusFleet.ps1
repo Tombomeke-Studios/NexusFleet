@@ -7,14 +7,17 @@ function Show-NexusFleet {
     The same work as the other cmdlets, for someone who does not want to remember them. You move with the arrow keys,
     choose with Enter and go back with Esc. From the start menu:
 
-      Machines       the status of every node; mark one or more to check, repair, update or remove them
-      Servers        the servers on the nodes; start, stop, restart, and make or list backups
+      Machines       the status of every node; mark one or more to check, repair, update or remove them, or read their log
+      Servers        the servers on the nodes; start, stop, restart, and make, list or check backups
       Add machines   the guided setup (Start-NexusFleetSetup), for NexusInfra
+      Add from file  all machines of an inventory file at once (Add-NexusNode -Path), on any platform
       Connect        the panel and the API token
 
     It has no logic of its own: every action is one of the module's cmdlets, and the screen shows that command, so you can
     use it in a script later. An action that changes something first shows its plan (-WhatIf) and only goes on after a
     yes; the default is no.
+
+    While machines are handled, a live board shows a bar, the step and the time per machine.
 
     It connects by itself when your address and token were stored before. Nothing refreshes by itself: this is a tool to
     do something, watching the nodes all the time is the panel's job.
@@ -119,6 +122,9 @@ function Show-NexusFleet {
                 if ($config.Platform -eq 'NexusInfra') {
                     $items += @{ Label = 'Add machines'; Detail = 'the guided setup, one question at a time'; Value = 'setup' }
                 }
+                if ($session) {
+                    $items += @{ Label = 'Add from a file'; Detail = 'all machines of an inventory file at once'; Value = 'file' }
+                }
                 $items += @{ Label = 'Connect'; Detail = 'the address of the panel and the API token'; Value = 'connect' }
                 $items += @{ Label = 'Quit'; Value = 'quit' }
 
@@ -130,6 +136,13 @@ function Show-NexusFleet {
                         'nodes' { Show-NexusNodeScreen -HostInfo $hosts.ToArray() }
                         'servers' { Show-NexusServerScreen }
                         'setup' { Invoke-NexusScreenAction -Command 'Start-NexusFleetSetup' -Action { Start-NexusFleetSetup } }
+                        'file' {
+                            $path = Read-NexusAnswer -Prompt 'Inventory file (JSON; empty: back)'
+                            if ($path) {
+                                Invoke-NexusScreenAction -Command "Add-NexusNode -Path '$path'" -Question 'Add these machines now' `
+                                    -Plan { Add-NexusNode -Path $path -WhatIf } -Action { Add-NexusNode -Path $path -Confirm:$false }
+                            }
+                        }
                         'connect' { $null = Connect-NexusSetupPanel -Config (Get-NexusConfig) -CanStore:(Test-NexusSecretStorage) }
                     }
                 }

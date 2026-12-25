@@ -11,6 +11,7 @@ function Select-NexusItem {
       Space, Ctrl+A                           mark one, mark all or none (only with -Multiple)
       Enter                                   choose; with -Multiple the marked items, or else the current one
       Esc                                     back, without choosing (not with -Required)
+      F5                                      only with -Refresh: returns 'F5', so the caller reads the list again
 
     Without -FullScreen the menu is drawn below the text that is there, and disappears after the choice.
 
@@ -30,6 +31,9 @@ function Select-NexusItem {
     .PARAMETER Required
     Esc does nothing: a choice must be made.
 
+    .PARAMETER Refresh
+    F5 is allowed. The menu cannot read the list again itself: it returns the text F5 and the caller does it.
+
     .PARAMETER FullScreen
     Use the whole terminal, and bring back what was there afterwards.
 
@@ -40,6 +44,7 @@ function Select-NexusItem {
     The Value of every chosen item; nothing after Esc.
     #>
     [CmdletBinding()]
+    [OutputType([string])]
     param(
         [Parameter(Mandatory)]
         [AllowEmptyString()]
@@ -54,6 +59,8 @@ function Select-NexusItem {
 
         [switch]$Required,
 
+        [switch]$Refresh,
+
         [switch]$FullScreen
     )
 
@@ -66,6 +73,7 @@ function Select-NexusItem {
 
     $help = 'Up/Down: move   Enter: choose'
     if ($Multiple) { $help += '   Space: mark   Ctrl+A: all' }
+    if ($Refresh) { $help += '   F5: refresh' }
     if (-not $Required) { $help += '   Esc: back' }
 
     Write-NexusScreen -Open -FullScreen:$FullScreen
@@ -86,6 +94,7 @@ function Select-NexusItem {
                 'PageDown' { $index += $page }
                 'Home' { $index = 0 }
                 'End' { $index = $Item.Count - 1 }
+                'F5' { if ($Refresh) { return 'F5' } }
                 'Escape' { if (-not $Required) { return } }
                 'Enter' {
                     if ($marked.Count -eq 0) { return $values[$index] }

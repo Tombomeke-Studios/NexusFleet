@@ -5,8 +5,8 @@ function Show-NexusServerScreen {
 
     .DESCRIPTION
     Shows the result of Get-NexusServer as a list. Mark one or more servers, press Enter and pick an action: start, stop
-    or restart (Invoke-NexusFleetAction), and for a platform that makes backups also a backup now and the list of
-    backups. kill is left out on purpose: it can lose data, so it stays a command you type.
+    or restart (Invoke-NexusFleetAction), and for a platform that makes backups also a backup now, the list of
+    backups and a check of how long backups are kept. kill is left out on purpose: it can lose data, so it stays a command you type.
 
     .EXAMPLE
     Show-NexusServerScreen
@@ -32,9 +32,13 @@ function Show-NexusServerScreen {
             @{ Label = $server.Name; Detail = "$($server.Status)  on $($server.Node)"; Bad = $server.Status -in 'failed', 'crashed'; Value = $server.Id }
         }
         $running = @($servers | Where-Object Status -EQ 'running').Count
-        $ids = @(Select-NexusItem -FullScreen -Multiple -Title "Servers: $($servers.Count), running: $running", '' -Item $items)
+        $ids = @(Select-NexusItem -FullScreen -Multiple -Refresh -Title "Servers: $($servers.Count), running: $running", '' -Item $items)
         if ($ids.Count -eq 0) {
             return
+        }
+        if ($ids[0] -eq 'F5') {
+            $servers = $null
+            continue
         }
 
         $chosen = @($servers | Where-Object Id -In $ids)
@@ -47,6 +51,7 @@ function Show-NexusServerScreen {
             $actions += @(
                 @{ Label = 'Backup'; Detail = 'make a backup now'; Value = 'backup' }
                 @{ Label = 'List backups'; Value = 'list' }
+                @{ Label = 'Check retention'; Detail = 'how long backups are kept, against your settings; changes nothing'; Value = 'retention' }
             )
         }
         $what = Select-NexusItem -FullScreen -Title ($chosen.Name -join ', '), '' -Item $actions
@@ -64,6 +69,9 @@ function Show-NexusServerScreen {
             }
             'list' {
                 Invoke-NexusScreenAction -Command "$from | Get-NexusBackup" -Action { Get-NexusBackup -Server $chosen }
+            }
+            'retention' {
+                Invoke-NexusScreenAction -Command "$from | Test-NexusBackupRetention" -Action { Test-NexusBackupRetention -Server $chosen }
             }
         }
     }

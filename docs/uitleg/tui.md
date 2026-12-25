@@ -19,6 +19,9 @@ cmdlet, en het toont welke.
 | `src/tui/Invoke-NexusScreenAction.ps1` | Eén actie uitvoeren: commando, plan, vraag, resultaat |
 | `src/tui/Select-NexusItem.ps1` | De lus van een menu |
 | `src/tui/Format-NexusMenu.ps1` | De tekst van een menu |
+| `src/utils/Write-NexusProgress.ps1` | Een machine noteert waar ze mee bezig is |
+| `src/tui/Format-NexusProgress.ps1`, `Write-NexusProgressBoard.ps1` | De tekst van de live balken, en het tekenen |
+| `src/utils/Invoke-NexusHostLoop.ps1` | Start het parallelle werk en tekent intussen |
 | `src/tui/Write-NexusScreen.ps1`, `Read-NexusKey.ps1`, `Get-NexusScreenSize.ps1`, `Test-NexusScreen.ps1` | De vier plekken die de echte terminal aanraken |
 | `src/utils/Read-NexusAnswer.ps1` | Een vraag met `-Choice` is nu ook zo'n menu |
 | `tests/tui/`, `tests/public/Show-NexusFleet.Tests.ps1` | De tests |
@@ -68,6 +71,35 @@ herstart van servers is het plan gewoon de lijst van de gekozen servers.
 
 **Wat een platform niet kan, staat er niet.** Back-ups verschijnen alleen als de connector de operatie `InvokeBackup` heeft.
 
+**De live balken.** Bij het installeren werken meerdere machines tegelijk, elk in een eigen *runspace*. Als ze allemaal zelf
+zouden tekenen, schrijven ze door elkaar. Daarom is het werk verdeeld:
+
+1. Een machine noteert alleen waar ze is. `Invoke-NexusStepSequence` doet dat vóór elke stap:
+   ```powershell
+   Write-NexusProgress -Context $RunContext -HostName $HostName -Step $current.Name -Done $i -Total $ordered.Count
+   ```
+   Dat gaat in `$RunContext.Progress`, een `ConcurrentDictionary`: een hashtable die meerdere threads tegelijk mogen
+   gebruiken. Alle runspaces zitten in hetzelfde proces en delen dat ene object.
+2. De hoofdrunspace tekent. `Invoke-NexusHostLoop` start het parallelle werk als job, en kijkt om de 150 milliseconden:
+   ```powershell
+   $job = $InputObject | ForEach-Object -ThrottleLimit $ThrottleLimit -Parallel $oneHost -AsJob
+   do {
+       $running = $job.State -in 'NotStarted', 'Running'
+       Receive-Job -Job $job                  # de resultaten die klaar zijn
+       Write-NexusProgressBoard -Board $board
+       if ($running) { Start-Sleep -Milliseconds 150 }
+   } while ($running)
+   ```
+   Zonder `-AsJob` wacht PowerShell op alle machines en kan het intussen niets tekenen.
+3. `finally` ruimt de job op, ook na Ctrl+C.
+
+`$running` wordt vóór `Receive-Job` gelezen: zo komt er na het einde altijd nog één ronde, en gaat er geen resultaat
+verloren. De job staat ook in een hashtable (`$parallel.Job`), omdat een variabele die je in `& { }` zet daarbuiten niet
+bestaat.
+
+Bij `Update-NexusNode` gaan de machines na elkaar, in de hoofdrunspace zelf. Dan tekent `Write-NexusProgress` meteen; de tijd
+loopt dan alleen verder bij een volgende stap.
+
 ## 4. Waarom zo
 
 - **Geen bibliotheek** (K47). Terminal.Gui en PwshSpectreConsole kunnen meer, maar zijn een extra module om te installeren en
@@ -77,7 +109,8 @@ herstart van servers is het plan gewoon de lijst van de gekozen servers.
 - **Het commando tonen.** Zo is het menu ook een manier om de cmdlets te leren.
 - **Een woord typen blijft werken.** Vroeger typte je `skip`. Het menu onthoudt wat je typte (`$typed`), anders zou de laatste
   `p` van `skip` naar `prepare` springen.
-- **Niet vanzelf verversen.** Dat is monitoring, en dat hoort bij NexusWatch.
+- **De balk schat niet.** Hij telt afgewerkte stappen. Tijdens een lange stap staat hij dus stil, maar de tijd loopt door.
+- **Niet vanzelf verversen.** F5 leest de lijst opnieuw. Dat is monitoring, en dat hoort bij NexusWatch.
 - **`kill` staat er niet in.** Dat kan data kosten; het blijft een commando dat je bewust typt.
 
 ## 5. PowerShell-concepten
@@ -89,6 +122,8 @@ herstart van servers is het plan gewoon de lijst van de gekozen servers.
 | Scriptblock als parameter | Code die je meegeeft en later uitvoert met `&` | [about_Script_Blocks](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_script_blocks) |
 | `try`/`finally` | `finally` loopt altijd, ook na Ctrl+C | [about_Try_Catch_Finally](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_try_catch_finally) |
 | `switch` | Kiest een blok op basis van een waarde | [about_Switch](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_switch) |
+| `ForEach-Object -Parallel -AsJob` | Start het parallelle werk op de achtergrond; `Receive-Job` haalt de resultaten op | [ForEach-Object](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/foreach-object) |
+| `ConcurrentDictionary` | Een hashtable die meerdere threads tegelijk mogen gebruiken | [ConcurrentDictionary](https://learn.microsoft.com/dotnet/api/system.collections.concurrent.concurrentdictionary-2) |
 | `HashSet` | Een verzameling zonder dubbels; `Add` geeft `$false` als het er al in zat | [HashSet](https://learn.microsoft.com/dotnet/api/system.collections.generic.hashset-1) |
 | `Out-Host` | Toont objecten in de terminal in plaats van ze terug te geven | [Out-Host](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/out-host) |
 
@@ -115,4 +150,4 @@ Invoke-Pester -Path ./tests/tui, ./tests/public/Show-NexusFleet.Tests.ps1 -Outpu
 2. Wat zou er met Ctrl+C gebeuren als `Read-NexusKey` alleen `[Console]::ReadKey` opriep?
 3. Hoe weet je zeker dat het menu niets verandert vóór je "yes" koos?
 4. Hoe testen de tests een menu zonder dat iemand op een toets drukt?
-5. Waarom ziet een Portainer-gebruiker geen back-ups in het menu, zonder dat er `Portainer` in die code staat?
+5. Waarom tekent een machine haar balk niet zelf, en hoe weet de hoofdrunspace dan waar ze is?

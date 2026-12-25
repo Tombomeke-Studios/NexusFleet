@@ -30,7 +30,7 @@ One responsibility per folder in `src/`. All functions below are internal (not e
 | `api` | `Invoke-NexusApi` | The only caller of a platform's REST API (NexusInfra; Portainer through `Invoke-NexusPortainerApi`) |
 | `connectors` | `NexusInfra/`, `Portainer/` (`Invoke-NexusPortainerApi`) | One folder per platform: its operations and its steps ([connectors.md](connectors.md)) |
 | `steps` | `Docker` (10), `RegisterNode` (20), `BrokerUser` (26, NexusInfra connector, only with `Broker.PerNodeUser`), `AgentContainer` (30), `AgentProxy` (35, NexusInfra connector), `VerifyHealthy` (40), `AgentReachable` (50) | One file per installation step, each calling `Register-NexusStep` |
-| `tui` | `Select-NexusItem`, `Format-NexusMenu`, `Write-NexusScreen`, `Read-NexusKey`, `Invoke-NexusScreenAction`, `Show-NexusNodeScreen`, `Show-NexusServerScreen` | The menus of `Show-NexusFleet` and of every choice in a terminal (K47); no logic of the module itself |
+| `tui` | `Select-NexusItem`, `Format-NexusMenu`, `Write-NexusScreen`, `Read-NexusKey`, `Format-NexusProgress`, `Write-NexusProgressBoard`, `Invoke-NexusScreenAction`, `Show-NexusNodeScreen`, `Show-NexusServerScreen` | The menus of `Show-NexusFleet` and of every choice in a terminal (K47); no logic of the module itself |
 | `public` | `Show-NexusFleet`, `Connect-NexusInfra`, `Import-NexusInventory`, `Test-NexusHost`, `Install-NexusNode`, `Get-NexusFleetStatus`, `Export-NexusFleetStatus`, `Get-NexusServer`, `Invoke-NexusFleetAction`, `Remove-NexusNode`, `Sync-NexusFleet`, `Update-NexusNode` | The exported cmdlets |
 
 ## Contracts
@@ -280,7 +280,8 @@ still escapes, so one failing host never stops the others.
 - When the function throws, or the module cannot be loaded in a runspace, the runspace returns a marker. Back in the
   caller's runspace a failure function (`ConvertTo-NexusPreflightFailure`, `ConvertTo-NexusInstallFailure`,
   `ConvertTo-NexusHostStatusFailure`) turns it into a normal failed result: one result per host, always.
-- A progress bar moves with every finished host.
+- In a terminal a live board shows every host: its bar, step and time. The hosts note it in the run context
+  (`Write-NexusProgress`); only the main runspace draws. Elsewhere `Write-Progress` moves with every finished host.
 
 ## Logging
 

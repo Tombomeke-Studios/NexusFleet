@@ -88,6 +88,9 @@ function Invoke-NexusHostInstall {
                 $link.LinkUnsupported = $true
             }
         }
+        if ($RunContext) {
+            Write-NexusProgress -Context $RunContext -HostName $HostInfo.Name -Step 'checking the machine'
+        }
         $preflight = Invoke-NexusHostPreflight -HostInfo $HostInfo -Config $Config -RunContext $RunContext @link
         $result.Preflight = $preflight
         if (-not $preflight.Success) {

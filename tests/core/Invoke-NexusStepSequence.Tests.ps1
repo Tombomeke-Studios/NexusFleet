@@ -7,6 +7,7 @@ param()
 BeforeAll {
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Initialize-NexusRunContext.ps1')
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Write-NexusLog.ps1')
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Write-NexusProgress.ps1')
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/core/Invoke-NexusStepSequence.ps1')
 
     # A fake step. $Done says whether its Test reports "already in order"; every call is written to $calls.

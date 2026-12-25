@@ -133,18 +133,39 @@ Import-NexusInventory -Path ./inventory.json | Show-NexusFleet # the machines of
 | the start of a name | jump to it |
 | Space, Ctrl+A | mark one, mark all or none (in the lists of machines and servers) |
 | Enter | choose; in a list the marked items, or else the current one |
+| F5 | read the list of machines or servers again |
 | Esc | back; on the start menu: close |
 
 - **Machines:** the status of every node, problems in words. Details, check (`Test-NexusHost`), repair
-  (`Sync-NexusFleet`), update (`Update-NexusNode`), remove (`Remove-NexusNode`). A node that is not in your inventory
+  (`Sync-NexusFleet`), update (`Update-NexusNode`), remove (`Remove-NexusNode`), and the log: what
+  NexusFleet last did on that machine. A node that is not in your inventory
   can only be looked at.
-- **Servers:** start, stop, restart (`Invoke-NexusFleetAction`), and on NexusInfra make and list backups.
-- **Add machines:** the [guided setup](#start-nexusfleetsetup), only for NexusInfra. For Portainer, use `Add-NexusNode`.
+- **Servers:** start, stop, restart (`Invoke-NexusFleetAction`), and on NexusInfra make and list backups
+  and check how long they are kept.
+- **Add machines:** the [guided setup](#start-nexusfleetsetup), only for NexusInfra.
+- **Add from a file:** every machine of an inventory file at once (`Add-NexusNode -Path`), on any platform.
 - **Connect:** the address and the token. When they were stored before, it connects by itself.
 
 Every action shows the PowerShell command that does the same, so you can copy it into a script. An action that changes
 something first shows its plan and asks; the default is no. The lists do not refresh by themselves: they are read when you
-open them and after a change.
+open them, after a change, and with F5.
+
+### Live progress
+
+While machines are handled in parallel, a terminal shows where each one is, in the menu and with every cmdlet:
+
+```text
+NexusFleet install  2 of 4 done, 1 failed  0:47
+[##########################--------------] 65%
+
+  node-web01  [####################]   0:41  done
+  node-web02  [############--------]   0:47  4/6 VerifyHealthy
+  node-web03  [xxxxxxxxxxxxxxxxxxxx]   0:12  FAILED  Docker: ...
+  node-web04  [--------------------]         waiting
+```
+
+A bar shows finished steps, not an estimate, so it stands still during a long step such as downloading an image; the time
+goes on. In a script or in CI it is PowerShell's own progress.
 
 It needs a person at a terminal; elsewhere it stops with `NexusFleet.NoScreen`. Set the environment variable `NO_COLOR` to
 turn the colours off.

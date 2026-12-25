@@ -87,6 +87,8 @@ function Initialize-NexusRunContext {
         PSTypeName   = 'NexusFleet.RunContext'
         RunId        = $runId
         LogDirectory = $logDirectory
+        # What every host is busy with (Write-NexusProgress), shared by all parallel runspaces.
+        Progress     = [System.Collections.Concurrent.ConcurrentDictionary[string, object]]::new()
         # An empty string would "match" between every two characters, so it is dropped. Longest first: when one secret
         # is part of another (the broker password in the broker URL), the longer one is then replaced as a whole.
         Secrets      = @($Secret | Where-Object { -not [string]::IsNullOrEmpty($_) } | Sort-Object -Property Length -Descending)
