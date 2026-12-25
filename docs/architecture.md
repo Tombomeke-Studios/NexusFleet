@@ -14,7 +14,7 @@ host (`Invoke-NexusStepSequence`). The public cmdlets that tie this together com
 
 The manifest (`NexusFleet.psd1`) requires PowerShell 7.6+ (Core, LTS) and exports an explicit list of public
 cmdlets. The loader (`NexusFleet.psm1`) dot-sources `src/` folder by folder in a fixed order:
-`core` → `utils` → `transports` → `api` → `steps` → `connectors` → `public` (files sorted by full path, and found in
+`core` → `utils` → `transports` → `api` → `steps` → `connectors` → `tui` → `public` (files sorted by full path, and found in
 the subfolders too: `src/connectors/<Name>/`).
 
 ## Components
@@ -30,7 +30,8 @@ One responsibility per folder in `src/`. All functions below are internal (not e
 | `api` | `Invoke-NexusApi` | The only caller of a platform's REST API (NexusInfra; Portainer through `Invoke-NexusPortainerApi`) |
 | `connectors` | `NexusInfra/`, `Portainer/` (`Invoke-NexusPortainerApi`) | One folder per platform: its operations and its steps ([connectors.md](connectors.md)) |
 | `steps` | `Docker` (10), `RegisterNode` (20), `BrokerUser` (26, NexusInfra connector, only with `Broker.PerNodeUser`), `AgentContainer` (30), `AgentProxy` (35, NexusInfra connector), `VerifyHealthy` (40), `AgentReachable` (50) | One file per installation step, each calling `Register-NexusStep` |
-| `public` | `Connect-NexusInfra`, `Import-NexusInventory`, `Test-NexusHost`, `Install-NexusNode`, `Get-NexusFleetStatus`, `Export-NexusFleetStatus`, `Get-NexusServer`, `Invoke-NexusFleetAction`, `Remove-NexusNode`, `Sync-NexusFleet`, `Update-NexusNode` | The exported cmdlets |
+| `tui` | `Select-NexusItem`, `Format-NexusMenu`, `Write-NexusScreen`, `Read-NexusKey`, `Invoke-NexusScreenAction`, `Show-NexusNodeScreen`, `Show-NexusServerScreen` | The menus of `Show-NexusFleet` and of every choice in a terminal (K47); no logic of the module itself |
+| `public` | `Show-NexusFleet`, `Connect-NexusInfra`, `Import-NexusInventory`, `Test-NexusHost`, `Install-NexusNode`, `Get-NexusFleetStatus`, `Export-NexusFleetStatus`, `Get-NexusServer`, `Invoke-NexusFleetAction`, `Remove-NexusNode`, `Sync-NexusFleet`, `Update-NexusNode` | The exported cmdlets |
 
 ## Contracts
 

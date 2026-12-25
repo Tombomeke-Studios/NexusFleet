@@ -1372,3 +1372,25 @@ bereikt.
   daar bereikt de broker van het lab zoals op een NexusInfra-server. De broker krijgt daarvoor een vaste naam
   (`container_name`). Een socket in een container is root op de machine: alleen in het lab. De lab-config zet
   `ControlPlane` en `Broker.ContainerName`; `PerNodeUser` blijft uit, de integratietest zet hem aan.
+
+### K47 — Een menu in de terminal zonder bibliotheek (#312, gevraagd door Tom op 2026-12-25; de uitwerking is een voorstel van Claude Code, door Tom te bevestigen)
+
+**Vraag.** Tom wil NexusFleet als TUI. Het verbeterplan koos op 2026-12-05 nog voor "geen volledig scherm en geen externe
+bibliotheek" bij de begeleide setup. Met wat teken je dan een menu, en wat kan het?
+
+**Voorstel.**
+- `Show-NexusFleet`, bovenop de bestaande cmdlets en zonder eigen logica. De cmdlets blijven het pad voor scripts.
+- Eigen tekenwerk in `src/tui/`: negen kleine functies, waarvan vier de terminal zelf aanraken. Het eerste deel van de keuze
+  van 2026-12-05 (geen volledig scherm) vervalt dus; het tweede (geen bibliotheek) blijft.
+- Elke wijziging toont eerst haar plan, met "no" als standaard, en elke actie toont het commando dat hetzelfde doet.
+- `Read-NexusAnswer -Choice` gebruikt hetzelfde menu, dus de wizard ook. Zonder terminal blijft de vraag gewone tekst.
+- Niets ververst vanzelf: monitoring hoort bij NexusWatch.
+
+**Verworpen.**
+- *Terminal.Gui of PwshSpectreConsole*: mooier (vensters, muis), maar een extra module of DLL om te installeren, terwijl Tom
+  één alles-in-één module wil, en code die hij niet zelf kan uitleggen.
+- *`Out-ConsoleGridView`*: een extra module, en het kan alleen kiezen, geen acties tonen.
+- *`$Host.UI.PromptForChoice`*: geen pijltjes, geen lijst met status.
+
+**Gevolg.** "Add machines" is de begeleide setup en die is voor NexusInfra gemaakt; met Portainer gebruik je `Add-NexusNode`.
+Geen muis en geen zoekveld; typen springt wel naar een naam.

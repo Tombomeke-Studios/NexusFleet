@@ -5,7 +5,7 @@ function Connect-NexusSetupPanel {
 
     .DESCRIPTION
     Step 2 of Start-NexusFleetSetup. Every answer is checked at once: the address must look like one, http:// to another
-    machine needs a yes that this is a lab on a trusted network, and Connect-NexusInfra checks the token. A failed
+    machine needs a yes that this is a lab on a trusted network, and Connect-NexusFleet checks the token. A failed
     connection is explained and can be tried again. Returns the connection, or nothing when the user stops.
 
     .PARAMETER Config
@@ -61,7 +61,7 @@ function Connect-NexusSetupPanel {
         }
 
         try {
-            $connection = Connect-NexusInfra @connect
+            $connection = Connect-NexusFleet @connect
         }
         catch {
             $caught = $_

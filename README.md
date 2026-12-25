@@ -150,6 +150,7 @@ With `Platform = 'Portainer'` in the config, the same cmdlets turn hosts into ag
 
 | Cmdlet | What it does |
 |---|---|
+| [`Show-NexusFleet`](docs/user-guide.md#show-nexusfleet) | NexusFleet as a menu in the terminal: machines and servers, check, repair, update, remove, with the arrow keys; shows the command behind every action |
 | [`Start-NexusFleetSetup`](docs/user-guide.md#start-nexusfleetsetup) | The guided setup: asks one question at a time, checks each answer, explains every failed check, and installs after you saw the plan |
 | [`Connect-NexusInfra`](docs/user-guide.md#connect-nexusinfra) | Connects to the panel and checks, before anything else, that the token may manage nodes |
 | [`Connect-NexusFleet`](docs/user-guide.md#connect-nexusfleet) | The same for any platform with a connector (`-Platform`); `Connect-NexusInfra` is its short form |

@@ -231,6 +231,11 @@ Design: K33–K35 in `docs/ontwerpkeuzes.md` (proposals of Claude Code, for Tom 
 - [ ] **[Tom]** Lab VMs: `Backup-NexusFleet` on a real running server, then `Get-NexusBackup`, `Test-`/`Set-NexusBackupRetention -KeepLast 1` (CI now does this on the node lab, #274; the steps and what to see: `lab/demo/README.md`, "5. Backups (extra)") (#266)
 - [ ] **[Tom]** Decide whether NexusInfra should get a fleet-wide backup list (`GET /backups?nodeId=`) and show a server's plan ceiling (`maxBackupsPerServer`): today NexusFleet needs one or two requests per server and cannot see the ceiling (#267)
 
+### `feature/tui`
+Asked by Tom, 2026-12-25. Design: K47 in `docs/ontwerpkeuzes.md`.
+- [x] Split `Start-NexusFleetSetup` into one function per step; `Show-NexusFleet`, a menu for machines and servers; choices of the setup as a menu (#312)
+- [ ] **[Tom]** Try `Show-NexusFleet` in Windows Terminal against the node lab, and confirm K47
+
 ### `feature/backup-demo`
 Design: K36–K37 in `docs/ontwerpkeuzes.md` (proposals of Claude Code, for Tom to confirm).
 - [x] Node lab: a real running server through NexusInfra's API (`lab/node-lab/New-NexusLabServer.ps1`), and an integration test of the four backup cmdlets on it, against NexusInfra 0.4.0, 0.4.1 and dev (K36) (#274)

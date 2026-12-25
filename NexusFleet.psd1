@@ -30,6 +30,7 @@
         'Set-NexusAgentSecret'
         'Add-NexusNode'
         'Start-NexusFleetSetup'
+        'Show-NexusFleet'
         'Update-NexusNode'
         'Get-NexusBackup'
         'Backup-NexusFleet'

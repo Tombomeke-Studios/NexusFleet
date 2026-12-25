@@ -20,7 +20,7 @@ Small internal functions the rest of the module builds on. None is exported.
 | `Assert-NexusBrokerUrl.ps1` | Checks the broker URL before any host is touched (scheme, user, password, no `<` `>`), without ever showing it |
 | `ConvertFrom-NexusJumpHost.ps1` | Splits a jump host `[user@]host[:port]` (IPv6 in brackets) into user, address and port; `$null` when it is not one (K25) |
 | **Asking the user** | |
-| `Read-NexusAnswer.ps1` | The only caller of `Read-Host`: one question, with a default, hidden for a secret, or one of a few choices (`-Choice`, word or first letter; asks again otherwise) — the seam the tests mock |
+| `Read-NexusAnswer.ps1` | The only caller of `Read-Host`: one question, with a default, hidden for a secret, or one of a few choices (`-Choice`: a menu in a terminal, else word or first letter) — the seam the tests mock |
 | `Get-NexusUrlPassword.ps1` | The password inside the broker URL, so the log can hide it on its own too |
 | **Hosts** | |
 | `Save-NexusUserInventory.ps1` | Records hosts that `Add-NexusNode` installed in `inventory.json` of the user folder (K21) |
@@ -50,6 +50,9 @@ Small internal functions the rest of the module builds on. None is exported.
 | `Test-NexusInputRedirected.ps1` | Does the input come from a pipe or a file? A seam around `[Console]::IsInputRedirected` for `Read-NexusAnswer` and `Test-NexusInteractive` |
 | `Read-NexusInputLine.ps1` | One line of redirected input, not shown: how `Read-NexusAnswer` reads a secret from a pipe or file (#226) |
 | `Test-NexusSecretStorage.ps1` | Can a secret be stored right now (file store, or SecretManagement with a vault)? The wizard only offers to store then |
+| `Connect-NexusSetupPanel.ps1` | Asks the panel's address and token until the connection works; the setup's step 2 and the menu's Connect |
+| `Get-NexusSetupSecret.ps1` | The setup's step 3: the agent's secrets from the `.env`, or typed; hidden from the log |
+| `Confirm-NexusSetupHost.ps1` | Part of the setup's step 4: checks one machine until it passes or is skipped, and prepares a fresh one (K24) |
 | `Read-NexusSetupField.ps1` | Asks one host field until it passes the inventory's rules (`ConvertTo-NexusHostList`) |
 | `Read-NexusSetupHost.ps1` | Asks one host for the guided setup and checks it against the hosts entered before |
 | `ConvertTo-NexusShellArgument.ps1` | Single-quotes a value for bash, so no value can break out of a remote command |

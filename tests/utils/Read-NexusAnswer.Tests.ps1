@@ -7,6 +7,7 @@ param()
 BeforeAll {
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Test-NexusInputRedirected.ps1')
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Read-NexusInputLine.ps1')
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/tui/Test-NexusScreen.ps1')
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Read-NexusAnswer.ps1')
 }
 
@@ -14,6 +15,8 @@ Describe 'Read-NexusAnswer' {
     BeforeEach {
         # A terminal, unless a test says otherwise.
         Mock -CommandName Test-NexusInputRedirected -MockWith { $false }
+        # Without menus: a choice is asked as text (the menu is tested in tests/tui/Select-NexusItem.Tests.ps1).
+        Mock -CommandName Test-NexusScreen -MockWith { $false }
     }
 
     It 'asks the question as the prompt and returns the trimmed answer' {

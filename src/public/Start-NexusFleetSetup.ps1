@@ -118,7 +118,15 @@ function Start-NexusFleetSetup {
         # 2. The panel: address and token, checked at once by Connect-NexusInfra.
         Write-NexusSetupMessage -Message ''
         Write-NexusSetupMessage -Message 'Step 2 of 6: your NexusInfra panel'
-        $connection = Connect-NexusSetupPanel -Config $config -CanStore:$canStore
+        # Already connected (from Show-NexusFleet, or Connect-NexusInfra before): do not ask for the token again.
+        $connection = $null
+        if ($script:NexusSession) {
+            $keep = Read-NexusAnswer -Prompt "Use the connection to $($script:NexusSession.BaseUrl) as $($script:NexusSession.User)" -Choice 'yes', 'no' -Default 'yes'
+            if ($keep -eq 'yes') { $connection = $script:NexusSession }
+        }
+        if (-not $connection) {
+            $connection = Connect-NexusSetupPanel -Config $config -CanStore:$canStore
+        }
         if (-not $connection) {
             return
         }

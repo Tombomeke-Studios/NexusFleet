@@ -134,6 +134,7 @@ THE CMDLETS
     Sync-NexusFleet          Finds drift from the inventory and repairs it.
     Set-NexusAgentSecret     Stores the agent's broker URL and internal token.
     Add-NexusNode            Turns machines into nodes by address, no file.
+    Show-NexusFleet          Everything from a menu, with the arrow keys.
     Start-NexusFleetSetup    The guided setup: asks, checks, explains, installs.
     Update-NexusNode         Upgrades the agents node by node (rolling).
     Get-NexusBackup          Lists the backups of every server.
@@ -225,6 +226,7 @@ SEE ALSO
     Sync-NexusFleet
     Set-NexusAgentSecret
     Add-NexusNode
+    Show-NexusFleet
     Start-NexusFleetSetup
     Update-NexusNode
     Get-NexusBackup
