@@ -235,7 +235,8 @@ Design: K33–K35 in `docs/ontwerpkeuzes.md` (proposals of Claude Code, for Tom 
 Asked by Tom, 2026-12-25. Design: K47 in `docs/ontwerpkeuzes.md`.
 - [x] Split `Start-NexusFleetSetup` into one function per step; `Show-NexusFleet`, a menu for machines and servers; choices of the setup as a menu (#312)
 - [x] Live progress per machine while they are handled in parallel, and in the menu: add from a file, F5, the log of a machine, check the backup retention (#314)
-- [ ] **[Tom]** Try `Show-NexusFleet` in Windows Terminal against the node lab, and confirm K47
+- [x] **[Tom]** Confirm K47, confirmed 2026-12-25
+- [ ] **[Tom]** Try `Show-NexusFleet` in Windows Terminal against the node lab
 
 ### `feature/backup-demo`
 Design: K36–K37 in `docs/ontwerpkeuzes.md` (proposals of Claude Code, for Tom to confirm).

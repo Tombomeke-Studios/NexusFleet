@@ -1373,7 +1373,7 @@ bereikt.
   (`container_name`). Een socket in een container is root op de machine: alleen in het lab. De lab-config zet
   `ControlPlane` en `Broker.ContainerName`; `PerNodeUser` blijft uit, de integratietest zet hem aan.
 
-### K47 — Een menu in de terminal zonder bibliotheek (#312, gevraagd door Tom op 2026-12-25; de uitwerking is een voorstel van Claude Code, door Tom te bevestigen)
+### K47 — Een menu in de terminal zonder bibliotheek (#312, gevraagd en bevestigd door Tom op 2026-12-25)
 
 **Vraag.** Tom wil NexusFleet als TUI. Het verbeterplan koos op 2026-12-05 nog voor "geen volledig scherm en geen externe
 bibliotheek" bij de begeleide setup. Met wat teken je dan een menu, en wat kan het?
