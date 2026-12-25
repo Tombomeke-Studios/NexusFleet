@@ -61,7 +61,8 @@ if ($report.CoverageMet -eq $false) {
 `${{ }}`-expressies, of de jobs waar je naar verwijst bestaan, en de invoer van bekende actions. Een tikfout in een
 workflow faalt dan in de PR, en niet pas bij de volgende run.
 
-**macOS (#136).** De testjob is een matrix van drie systemen: `ubuntu-latest`, `windows-latest` en `macos-latest`.
+**macOS (#136).** De testjob is een matrix van drie systemen: `ubuntu-latest`, `windows-latest` en `macos-26-intel`
+(niet `macos-latest`: van die arm64-Macs had GitHub er vaak geen vrij, #317).
 
 ## 4. Waarom zo
 
