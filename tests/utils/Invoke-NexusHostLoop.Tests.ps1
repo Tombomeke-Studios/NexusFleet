@@ -112,3 +112,59 @@ Describe 'Invoke-NexusHostLoop in parallel' -Tag 'LocalSsh' {
         $results[0].Error | Should -BeLike '*Config*'
     }
 }
+
+Describe 'Invoke-NexusHostLoop with the live board' {
+    BeforeEach {
+        $drawn = [System.Collections.Generic.List[string]]::new()
+        Mock -ModuleName NexusFleet -CommandName Test-NexusScreen -MockWith { $true }
+        Mock -ModuleName NexusFleet -CommandName Get-NexusScreenSize -MockWith { [pscustomobject]@{ Width = 100; Height = 24 } }
+        Mock -ModuleName NexusFleet -CommandName Write-NexusScreen -MockWith { $drawn.Add($Line -join "`n") }
+        Mock -ModuleName NexusFleet -CommandName Write-Progress -MockWith { }
+        $run = & $module { param($Root) Initialize-NexusRunContext -LogRoot $Root } (Join-Path -Path $TestDrive -ChildPath 'logs')
+        $loop = {
+            param($Items, $Run, $Throttle, $Function)
+            Invoke-NexusHostLoop -InputObject $Items -FunctionName $Function -Parameter @{ Config = @{ Ssh = @{ ConnectTimeoutSeconds = 3 } }; RunContext = $Run } `
+                -FailureFunction ConvertTo-NexusPreflightFailure -ThrottleLimit $Throttle -Activity 'test'
+        }
+        $items = 1..3 | ForEach-Object { Get-TestItem -Number $_ }
+    }
+
+    It 'draws every note of a host at once when the hosts run one after the other, and clears the board at the end' {
+        Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostPreflight -MockWith {
+            & $module { param($Run, $Name) Write-NexusProgress -Context $Run -HostName $Name -Step 'Docker' -Done 1 -Total 4 } $RunContext $HostInfo.Name
+            [pscustomobject]@{ Host = $HostInfo.Name; Success = $HostInfo.Name -ne 'node-2'; Error = 'no sudo' }
+        }
+
+        $results = @(& $module $loop $items $run 1 'Invoke-NexusHostPreflight')
+
+        $results | Should -HaveCount 3
+        @($drawn | Where-Object { $_ -match 'node-1 .*2/4 Docker' }) | Should -Not -BeNullOrEmpty
+        @($drawn | Where-Object { $_ -match 'node-2 .*FAILED  no sudo' }) | Should -Not -BeNullOrEmpty
+        $run.Progress['node-3'].State | Should -Be 'Done'
+        Should -Invoke -ModuleName NexusFleet -CommandName Write-NexusScreen -Times 1 -Exactly -ParameterFilter { $Close }
+        Should -Invoke -ModuleName NexusFleet -CommandName Write-Progress -Times 0 -Exactly
+        & $module { $script:NexusProgressBoard } | Should -BeNullOrEmpty
+    }
+
+    It 'returns one result per host from real parallel runspaces, and leaves no job behind' -Tag 'LocalSsh' {
+        # Invoke-NexusHostPreflight with a wrong config fails in its runspace: every host still gets its own result.
+        $jobs = @(Get-Job).Count
+        $results = @(& $module $loop $items $run 2 'Get-NexusSshParameter')
+
+        ($results.Host | Sort-Object) | Should -Be 'node-1', 'node-2', 'node-3'
+        $run.Progress['node-1'].State | Should -Be 'Failed'
+        $run.Progress['node-1'].Started | Should -Not -BeNullOrEmpty
+        @(Get-Job).Count | Should -Be $jobs
+        $drawn.Count | Should -BeGreaterThan 2
+    }
+
+    It 'leaves no board and no job behind when it is stopped halfway' {
+        Mock -ModuleName NexusFleet -CommandName Write-NexusProgressBoard -ParameterFilter { -not $Clear } -MockWith { throw 'stopped' }
+        $jobs = @(Get-Job).Count
+
+        { & $module $loop $items $run 2 'Get-NexusSshParameter' } | Should -Throw 'stopped'
+
+        @(Get-Job).Count | Should -Be $jobs
+        Should -Invoke -ModuleName NexusFleet -CommandName Write-NexusScreen -Times 1 -Exactly -ParameterFilter { $Close }
+    }
+}

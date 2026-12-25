@@ -4,8 +4,8 @@
 #     every question a cmdlet could ask.
 #   - Every exported cmdlet is called once with all its parameters (and -Confirm:$false where it changes something),
 #     with Read-NexusAnswer mocked to fail the test. A new cmdlet must be added to the table, or the test fails.
-# Start-NexusFleetSetup is the one exception: it is the guided setup, interactive by design; its parts are the cmdlets
-# tested here.
+# Start-NexusFleetSetup and Show-NexusFleet are the exceptions: the guided setup and the menu are interactive by design;
+# the cmdlets they call are tested here. A single key is read only in Read-NexusKey.
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '',
     Justification = 'Pester: variables set in BeforeAll/BeforeEach are used in It blocks and mocks; the analyzer does not look across script blocks.')]
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '',
@@ -27,7 +27,7 @@ BeforeAll {
     $module = Import-Module -Name (Join-Path -Path $root -ChildPath 'NexusFleet.psd1') -Force -PassThru
     . (Join-Path -Path $PSScriptRoot -ChildPath 'core/FakeFleet.ps1')
     $exported = (Import-PowerShellDataFile -Path (Join-Path -Path $root -ChildPath 'NexusFleet.psd1')).FunctionsToExport
-    $interactiveOnly = @('Start-NexusFleetSetup')
+    $interactiveOnly = @('Start-NexusFleetSetup', 'Show-NexusFleet')
 
     $secret = ConvertTo-SecureString -String 'fake-S3cret' -AsPlainText -Force
     $brokerUrl = ConvertTo-SecureString -String 'amqp://fleet:Br0ker-pass@broker:5672' -AsPlainText -Force
@@ -71,13 +71,13 @@ Describe 'Only Read-NexusAnswer asks a person anything' {
             $commands = $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true) |
                 Where-Object { $_.GetCommandName() -eq 'Read-Host' }
             $members = $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.InvokeMemberExpressionAst] }, $true) |
-                Where-Object { "$($_.Member)" -in 'ShouldContinue', 'Prompt', 'PromptForChoice', 'PromptForCredential', 'ReadLine', 'ReadLineAsSecureString' }
+                Where-Object { "$($_.Member)" -in 'ShouldContinue', 'Prompt', 'PromptForChoice', 'PromptForCredential', 'ReadLine', 'ReadLineAsSecureString', 'ReadKey' }
             foreach ($hit in @($commands) + @($members)) {
                 "$($file.Name):$($hit.Extent.StartLineNumber) $($hit.Extent.Text)"
             }
         }
 
-        $found | Where-Object { $_ -notlike 'Read-NexusAnswer.ps1:*' -and $_ -notlike 'Read-NexusInputLine.ps1:*' } | Should -BeNullOrEmpty
+        $found | Where-Object { $_ -notlike 'Read-NexusAnswer.ps1:*' -and $_ -notlike 'Read-NexusInputLine.ps1:*' -and $_ -notlike 'Read-NexusKey.ps1:*' } | Should -BeNullOrEmpty
     }
 }
 

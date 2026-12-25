@@ -7,6 +7,7 @@ reference is in its help: `Get-Help <cmdlet> -Full`, and the overview is in `Get
 - [What NexusFleet does](#what-nexusfleet-does)
 - [Before you start](#before-you-start)
 - [Install the module](#install-the-module)
+- [Show-NexusFleet](#show-nexusfleet): everything from a menu in the terminal
 - [Start-NexusFleetSetup](#start-nexusfleetsetup): the guided setup
 - [Connect-NexusInfra](#connect-nexusinfra)
 - [Connect-NexusFleet](#connect-nexusfleet)
@@ -117,6 +118,58 @@ Then tell NexusFleet where things are, in `config/nexusinfra.local.psd1` next to
 
 Every value is described in [configuration.md](configuration.md).
 
+## Show-NexusFleet
+
+NexusFleet as a menu, for when you do not want to remember the cmdlets:
+
+```powershell
+Show-NexusFleet                                                # the machines you added before
+Import-NexusInventory -Path ./inventory.json | Show-NexusFleet # the machines of your own file
+```
+
+| Key | Does |
+|---|---|
+| Up, Down, PageUp, PageDown, Home, End | move |
+| the start of a name | jump to it |
+| Space, Ctrl+A | mark one, mark all or none (in the lists of machines and servers) |
+| Enter | choose; in a list the marked items, or else the current one |
+| F5 | read the list of machines or servers again |
+| Esc | back; on the start menu: close |
+
+- **Machines:** the status of every node, problems in words. Details, check (`Test-NexusHost`), repair
+  (`Sync-NexusFleet`), update (`Update-NexusNode`), remove (`Remove-NexusNode`), and the log: what
+  NexusFleet last did on that machine. A node that is not in your inventory
+  can only be looked at.
+- **Servers:** start, stop, restart (`Invoke-NexusFleetAction`), and on NexusInfra make and list backups
+  and check how long they are kept.
+- **Add machines:** the [guided setup](#start-nexusfleetsetup), only for NexusInfra.
+- **Add from a file:** every machine of an inventory file at once (`Add-NexusNode -Path`), on any platform.
+- **Connect:** the address and the token. When they were stored before, it connects by itself.
+
+Every action shows the PowerShell command that does the same, so you can copy it into a script. An action that changes
+something first shows its plan and asks; the default is no. The lists do not refresh by themselves: they are read when you
+open them, after a change, and with F5.
+
+### Live progress
+
+While machines are handled in parallel, a terminal shows where each one is, in the menu and with every cmdlet:
+
+```text
+NexusFleet install  2 of 4 done, 1 failed  0:47
+[##########################--------------] 65%
+
+  node-web01  [####################]   0:41  done
+  node-web02  [############--------]   0:47  4/6 VerifyHealthy
+  node-web03  [xxxxxxxxxxxxxxxxxxxx]   0:12  FAILED  Docker: ...
+  node-web04  [--------------------]         waiting
+```
+
+A bar shows finished steps, not an estimate, so it stands still during a long step such as downloading an image; the time
+goes on. In a script or in CI it is PowerShell's own progress.
+
+It needs a person at a terminal; elsewhere it stops with `NexusFleet.NoScreen`. Set the environment variable `NO_COLOR` to
+turn the colours off.
+
 ## Start-NexusFleetSetup
 
 The easiest start: one command that asks everything it needs, one question at a time, and checks every answer at once.
@@ -146,6 +199,9 @@ It goes through six steps and only calls the cmdlets below, so the result is exa
 Secrets are only stored when this computer can already store them (SecretManagement with a vault, see
 [security.md](security.md)) and you say yes; otherwise they are used for this run only and asked again next time. The
 wizard never installs a module or creates a vault.
+
+A choice such as `yes`/`no` is a small menu: move with the arrow keys or type the word, and press Enter. When you are
+already connected, it offers to keep that connection.
 
 The wizard is the interactive path: it needs a person at the keyboard, and `Ctrl+C` stops it at any question. For
 scripts, use the cmdlets below with parameters; they never ask anything when every parameter is given.

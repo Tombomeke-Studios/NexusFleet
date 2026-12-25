@@ -20,7 +20,7 @@ Small internal functions the rest of the module builds on. None is exported.
 | `Assert-NexusBrokerUrl.ps1` | Checks the broker URL before any host is touched (scheme, user, password, no `<` `>`), without ever showing it |
 | `ConvertFrom-NexusJumpHost.ps1` | Splits a jump host `[user@]host[:port]` (IPv6 in brackets) into user, address and port; `$null` when it is not one (K25) |
 | **Asking the user** | |
-| `Read-NexusAnswer.ps1` | The only caller of `Read-Host`: one question, with a default, hidden for a secret, or one of a few choices (`-Choice`, word or first letter; asks again otherwise) — the seam the tests mock |
+| `Read-NexusAnswer.ps1` | The only caller of `Read-Host`: one question, with a default, hidden for a secret, or one of a few choices (`-Choice`: a menu in a terminal, else word or first letter) — the seam the tests mock |
 | `Get-NexusUrlPassword.ps1` | The password inside the broker URL, so the log can hide it on its own too |
 | **Hosts** | |
 | `Save-NexusUserInventory.ps1` | Records hosts that `Add-NexusNode` installed in `inventory.json` of the user folder (K21) |
@@ -50,6 +50,9 @@ Small internal functions the rest of the module builds on. None is exported.
 | `Test-NexusInputRedirected.ps1` | Does the input come from a pipe or a file? A seam around `[Console]::IsInputRedirected` for `Read-NexusAnswer` and `Test-NexusInteractive` |
 | `Read-NexusInputLine.ps1` | One line of redirected input, not shown: how `Read-NexusAnswer` reads a secret from a pipe or file (#226) |
 | `Test-NexusSecretStorage.ps1` | Can a secret be stored right now (file store, or SecretManagement with a vault)? The wizard only offers to store then |
+| `Connect-NexusSetupPanel.ps1` | Asks the panel's address and token until the connection works; the setup's step 2 and the menu's Connect |
+| `Get-NexusSetupSecret.ps1` | The setup's step 3: the agent's secrets from the `.env`, or typed; hidden from the log |
+| `Confirm-NexusSetupHost.ps1` | Part of the setup's step 4: checks one machine until it passes or is skipped, and prepares a fresh one (K24) |
 | `Read-NexusSetupField.ps1` | Asks one host field until it passes the inventory's rules (`ConvertTo-NexusHostList`) |
 | `Read-NexusSetupHost.ps1` | Asks one host for the guided setup and checks it against the hosts entered before |
 | `ConvertTo-NexusShellArgument.ps1` | Single-quotes a value for bash, so no value can break out of a remote command |
@@ -58,7 +61,8 @@ Small internal functions the rest of the module builds on. None is exported.
 | `ConvertFrom-NexusEnvFile.ps1` | The text of a `.env` file as a hashtable: comments and `export` skipped, one pair of quotes taken off |
 | `Get-NexusControlPlaneSecret.ps1` | The agent's values from NexusInfra's own `.env` (K23), on this computer or on the control plane over ssh; each failure with a `Fix:` |
 | `Get-NexusAgentSecret.ps1` | Where a run's agent secrets come from: parameters, else stored by `Set-NexusAgentSecret`, else the `.env` |
-| `Invoke-NexusHostLoop.ps1` | Runs a per-host function for every host, one after the other or in parallel. In parallel, the module is loaded in each runspace. It shows a progress bar, and every host gets a result, also when its work fails |
+| `Write-NexusProgress.ps1` | A host notes what it is busy with, in the run context all runspaces share; the live board reads it |
+| `Invoke-NexusHostLoop.ps1` | Runs a per-host function for every host, one after the other or in parallel. In parallel, the module is loaded in each runspace. It shows a live board in a terminal, else PowerShell's progress bar, and every host gets a result, also when its work fails |
 | `Resolve-NexusServerList.ps1` | The servers a backup cmdlet works on: those from the pipeline (an empty pipeline is none), else the connector's `GetServers` with the filters |
 | `Get-NexusExpiredBackup.ps1` | The backups a retention policy no longer keeps (NexusInfra's rule: both limits, the newest always kept); only to report (K31) |
 | `Format-NexusRetention.ps1` | A retention policy in words: `keep the last 7, at most 30 days` |

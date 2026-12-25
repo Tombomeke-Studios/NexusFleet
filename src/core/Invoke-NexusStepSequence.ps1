@@ -79,6 +79,10 @@ function Invoke-NexusStepSequence {
     for ($i = 0; $i -lt $ordered.Count; $i++) {
         $current = $ordered[$i]
         $phase = 'Test'
+        # $i steps are finished now; the live progress board shows this one as busy.
+        if ($RunContext) {
+            Write-NexusProgress -Context $RunContext -HostName $HostName -Step $current.Name -Done $i -Total $ordered.Count
+        }
         try {
             $answer = & $current.Test $Context
             if ($answer -isnot [bool]) {
@@ -127,6 +131,9 @@ function Invoke-NexusStepSequence {
             $wasTouched = ($i -eq $failedIndex -and $failedPhase -eq 'Apply') -or $outcomes[$i].Outcome -eq 'Applied'
             if (-not $wasTouched) {
                 continue
+            }
+            if ($RunContext) {
+                Write-NexusProgress -Context $RunContext -HostName $HostName -Step "undoing $($ordered[$i].Name)" -Done $i -Total $ordered.Count
             }
             try {
                 $null = & $ordered[$i].Rollback $Context

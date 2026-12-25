@@ -14,7 +14,7 @@ BeforeDiscovery {
 BeforeAll {
     $script:repoRoot = Split-Path -Path $PSScriptRoot -Parent
     $script:manifestPath = Join-Path -Path $script:repoRoot -ChildPath 'NexusFleet.psd1'
-    $script:sourceFolders = 'core', 'utils', 'transports', 'api', 'steps', 'connectors', 'public'
+    $script:sourceFolders = 'core', 'utils', 'transports', 'api', 'steps', 'connectors', 'tui', 'public'
 }
 
 Describe 'NexusFleet manifest' {

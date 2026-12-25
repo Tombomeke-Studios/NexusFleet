@@ -26,7 +26,8 @@ function Read-NexusAnswer {
     Ask for a secret: the input is hidden (shown as *) and returned as a SecureString.
 
     .PARAMETER Choice
-    The answers that are allowed, e.g. 'yes', 'no'. They are shown after the question ("Continue? (yes/no) [yes]").
+    The answers that are allowed, e.g. 'yes', 'no'. In a terminal they are a small menu for the arrow keys
+    (Select-NexusItem). With input from a pipe or a file they are shown after the question ("Continue? (yes/no) [yes]").
     The answer may be the whole word or its first letter, in any case; the choice itself is returned, as written in
     -Choice. Anything else asks the question again. Give every choice its own first letter.
 
@@ -74,6 +75,14 @@ function Read-NexusAnswer {
             $PSCmdlet.ThrowTerminatingError((& $ended $Prompt))
         }
         return [System.Net.NetworkCredential]::new('', $line).SecurePassword
+    }
+
+    if ($Choice -and (Test-NexusScreen)) {
+        # A person at a terminal picks with the arrow keys. The question and the answer stay on the screen.
+        $items = foreach ($option in $Choice) { @{ Label = $option } }
+        $picked = Select-NexusItem -Title $Prompt -Item $items -Default $Default -Required
+        $Host.UI.WriteLine("${Prompt}: $picked")
+        return $picked
     }
 
     if ($Choice) {

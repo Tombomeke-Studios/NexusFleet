@@ -4,7 +4,7 @@
 # Which functions the user sees is decided by FunctionsToExport in NexusFleet.psd1.
 # src/connectors holds one folder per platform (K15, docs/connectors.md); its files are found in those subfolders.
 
-$sourceFolders = 'core', 'utils', 'transports', 'api', 'steps', 'connectors', 'public'
+$sourceFolders = 'core', 'utils', 'transports', 'api', 'steps', 'connectors', 'tui', 'public'
 
 foreach ($folder in $sourceFolders) {
     $folderPath = Join-Path -Path $PSScriptRoot -ChildPath "src/$folder"

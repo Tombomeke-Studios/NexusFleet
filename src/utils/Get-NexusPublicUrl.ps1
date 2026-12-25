@@ -24,7 +24,8 @@ function Get-NexusPublicUrl {
         [pscustomobject]$Session
     )
 
-    if ($Session.PSObject.Properties['PublicUrl'] -and $Session.PublicUrl) {
+    # A plain read: .PSObject.Properties is not safe when parallel runspaces share the session (#315).
+    if ($Session.PublicUrl) {
         return $Session.PublicUrl
     }
     $Session.BaseUrl

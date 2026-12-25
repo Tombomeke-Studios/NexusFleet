@@ -17,7 +17,7 @@ The run writes `TestResults/report-<suite>.md`, with every failure, its reason a
 |---|---|
 | `NexusFleet.Tests.ps1` | The module as a whole: the manifest, the loader, the exports, and the **help test**. Every cmdlet needs a real description, every parameter, two explained examples that parse, inputs, outputs, notes, links and the about topic |
 | `Quality.Tests.ps1` | **Tests about the tests.** Every config value has a validation rule, every error id is asserted somewhere, every link in the docs works, and every cmdlet passes the log settings |
-| `NoPrompt.Tests.ps1` | **Callable by other tools** (#181): the only `Read-Host` is in `Read-NexusAnswer` (checked in the syntax tree of every file), and every exported cmdlet, called with all its parameters and `-Confirm:$false`, asks nothing, even with a person at the keyboard. A new cmdlet must be added to its table. `Start-NexusFleetSetup` is the one exception: interactive by design |
+| `NoPrompt.Tests.ps1` | **Callable by other tools** (#181): the only `Read-Host` is in `Read-NexusAnswer` (checked in the syntax tree of every file), and every exported cmdlet, called with all its parameters and `-Confirm:$false`, asks nothing, even with a person at the keyboard. A new cmdlet must be added to its table. `Start-NexusFleetSetup` and `Show-NexusFleet` are the exceptions: interactive by design |
 | [`core/`](core/README.md) | The step runner, the per-host engines, the contracts |
 | [`steps/`](steps/README.md) | Each shared installation step |
 | [`connectors/NexusInfra/`](connectors/NexusInfra/README.md) | The NexusInfra connector and its installation steps |
@@ -25,6 +25,7 @@ The run writes `TestResults/report-<suite>.md`, with every failure, its reason a
 | [`api/`](api/README.md) | The REST client, also against a real local HTTP server |
 | [`utils/`](utils/README.md) | Config, logging, secrets, the per-host loop |
 | [`public/`](public/README.md) | The cmdlets, and the scale tests with 50 and 100 hosts |
+| [`tui/`](tui/README.md) | The menus: their text and their keys |
 | [`runner/`](runner/README.md) | The runner behind the panel's "New node" button (prototype, K22) |
 | [`tools/`](tools/README.md) | The scripts in `tools/`: lint, build, the test report |
 | [`lab/`](lab/README.md) | The lab scripts CI and the demo rely on: `New-NexusLabServer.ps1` against a fake NexusInfra, `Invoke-NexusLabRetry.ps1` |

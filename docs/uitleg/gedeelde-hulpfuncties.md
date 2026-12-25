@@ -113,7 +113,8 @@ elk antwoord de voortgangsbalk zodra die server klaar is, ook terwijl de andere 
   niet heeft. `& $FailureFunction @failed` met een onbekende sleutel zou zelf weer een fout geven.
 - **Afgewezen:** één grote functie met een `switch` op de cmdlet ("als preflight dan ..., als installatie dan ...").
   Dan moet de lus elke cmdlet kennen, en verandert hij voor elke nieuwe cmdlet. Nu weet hij van geen enkele.
-- **Gedrag blijft gelijk**, op één tekst na: de voortgangsbalk zegt nu overal "N of M hosts done".
+- **Gedrag blijft gelijk**, op één tekst na: de voortgangsbalk zegt nu overal "N of M hosts done". Sinds 2026-12-25 toont een
+  terminal in de plaats daarvan een live balk per machine: zie [tui.md](tui.md).
 
 ## 5. PowerShell-concepten
 

@@ -87,7 +87,7 @@ Describe 'Start-NexusFleetSetup' {
             [pscustomobject]@{ Name = 'ssh client'; Passed = $true; Detail = 'ssh found'; Fix = 'Fix: install ssh' }
         }
         Mock -ModuleName NexusFleet -CommandName Test-NexusSecretStorage -MockWith { $true }
-        Mock -ModuleName NexusFleet -CommandName Connect-NexusInfra -MockWith {
+        Mock -ModuleName NexusFleet -CommandName Connect-NexusFleet -MockWith {
             [pscustomobject]@{ PSTypeName = 'NexusFleet.Connection'; BaseUrl = $BaseUrl; User = 'admin@example.com' }
         }
         Mock -ModuleName NexusFleet -CommandName Set-NexusAgentSecret -MockWith { }
@@ -129,7 +129,7 @@ Describe 'Start-NexusFleetSetup' {
 
         $status | Should -HaveCount 1
         $status[0].Health | Should -Be 'healthy'
-        Should -Invoke -ModuleName NexusFleet -CommandName Connect-NexusInfra -Times 1 -Exactly -ParameterFilter {
+        Should -Invoke -ModuleName NexusFleet -CommandName Connect-NexusFleet -Times 1 -Exactly -ParameterFilter {
             $BaseUrl -eq 'https://panel.test' -and $Token -is [securestring] -and $Save -and -not $AllowUnencryptedHttp
         }
         Should -Invoke -ModuleName NexusFleet -CommandName Set-NexusAgentSecret -Times 1 -Exactly -ParameterFilter { $BrokerUser -eq 'nexusinfra' }
@@ -278,7 +278,7 @@ Describe 'Start-NexusFleetSetup' {
 
     It 'explains a wrong token and asks it again after "retry"' {
         $tries = @{ Value = 0 }
-        Mock -ModuleName NexusFleet -CommandName Connect-NexusInfra -MockWith {
+        Mock -ModuleName NexusFleet -CommandName Connect-NexusFleet -MockWith {
             $tries.Value++
             if ($tries.Value -eq 1) {
                 throw 'NexusInfra API GET /me failed 401: the API token is invalid or expired'
@@ -294,13 +294,13 @@ Describe 'Start-NexusFleetSetup' {
 
         $null = Start-NexusFleetSetup
 
-        Should -Invoke -ModuleName NexusFleet -CommandName Connect-NexusInfra -Times 2 -Exactly
+        Should -Invoke -ModuleName NexusFleet -CommandName Connect-NexusFleet -Times 2 -Exactly
         $messages | Should -Contain '  Could not connect: NexusInfra API GET /me failed 401: the API token is invalid or expired'
         $messages | Should -Contain '  Check the address (open it in a browser) and the token, then try again.'
     }
 
     It 'stops without installing when the user chooses "stop" after a failed connection' {
-        Mock -ModuleName NexusFleet -CommandName Connect-NexusInfra -MockWith { throw 'cannot reach the panel' }
+        Mock -ModuleName NexusFleet -CommandName Connect-NexusFleet -MockWith { throw 'cannot reach the panel' }
         $answers = Get-HappyAnswer
         $answers['Try again or stop'] = @('stop')
         Initialize-Answer -Answer $answers
@@ -323,7 +323,7 @@ Describe 'Start-NexusFleetSetup' {
 
         $messages | Should -Contain '  That is not an address: it starts with https:// (or http:// for a lab), e.g. https://panel.example.com.'
         $messages | Should -Contain '  Nothing was typed. Create a token in the panel, copy it, and paste it here.'
-        Should -Invoke -ModuleName NexusFleet -CommandName Connect-NexusInfra -Times 1 -Exactly
+        Should -Invoke -ModuleName NexusFleet -CommandName Connect-NexusFleet -Times 1 -Exactly
     }
 
     It 'allows http:// to another machine only when the user says it is a trusted lab' {
@@ -335,7 +335,7 @@ Describe 'Start-NexusFleetSetup' {
         $null = Start-NexusFleetSetup
 
         $messages | Should -Contain '  Then use the https:// address of the panel.'
-        Should -Invoke -ModuleName NexusFleet -CommandName Connect-NexusInfra -Times 1 -Exactly -ParameterFilter {
+        Should -Invoke -ModuleName NexusFleet -CommandName Connect-NexusFleet -Times 1 -Exactly -ParameterFilter {
             $BaseUrl -eq 'http://192.168.0.117:9400' -and $AllowUnencryptedHttp
         }
     }
@@ -463,7 +463,7 @@ Describe 'Start-NexusFleetSetup' {
 
         $null = Start-NexusFleetSetup
 
-        Should -Invoke -ModuleName NexusFleet -CommandName Connect-NexusInfra -Times 1 -Exactly -ParameterFilter { -not $Save }
+        Should -Invoke -ModuleName NexusFleet -CommandName Connect-NexusFleet -Times 1 -Exactly -ParameterFilter { -not $Save }
         Should -Invoke -ModuleName NexusFleet -CommandName Set-NexusAgentSecret -Times 0 -Exactly
         @($messages | Where-Object { $_ -like '*secrets cannot be stored on this computer yet*' }) | Should -HaveCount 1
     }
@@ -485,6 +485,24 @@ Describe 'Start-NexusFleetSetup' {
         Should -Invoke -ModuleName NexusFleet -CommandName Read-NexusAnswer -Times 1 -Exactly -ParameterFilter { $Prompt -like 'SSH user*' -and $Default -eq 'azureuser' }
         Should -Invoke -ModuleName NexusFleet -CommandName Install-NexusNode -Times 1 -Exactly -ParameterFilter {
             -not $PesterBoundParameters['WhatIf'] -and $InputObject.Count -eq 2 -and $InputObject[1].Reach -eq 'outbound' -and -not $InputObject[1].AgentUrl
+        }
+    }
+
+    It 'keeps the connection that is there already, without asking for the token again' {
+        & $module { $script:NexusSession = [pscustomobject]@{ BaseUrl = 'https://panel.test'; User = 'admin@example.com' } }
+        try {
+            $answers = Get-HappyAnswer
+            foreach ($key in 'Address of the panel', 'API token', 'Store the token') { $answers.Remove($key) }
+            $answers['Use the connection to https://panel.test'] = @('yes')
+            Initialize-Answer -Answer $answers
+
+            $null = Start-NexusFleetSetup
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Connect-NexusFleet -Times 0 -Exactly
+            Should -Invoke -ModuleName NexusFleet -CommandName Install-NexusNode -Times 2 -Exactly
+        }
+        finally {
+            & $module { $script:NexusSession = $null }
         }
     }
 

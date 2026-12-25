@@ -16,6 +16,9 @@ bestaande cmdlets aan.
 | Pad | Inhoud |
 |---|---|
 | `src/public/Start-NexusFleetSetup.ps1` | De wizard: zes stappen na elkaar |
+| `src/utils/Connect-NexusSetupPanel.ps1` | Stap 2: adres en token vragen tot de verbinding werkt |
+| `src/utils/Get-NexusSetupSecret.ps1` | Stap 3: de geheimen van de agent |
+| `src/utils/Confirm-NexusSetupHost.ps1` | Deel van stap 4: één machine controleren, en een verse klaarzetten |
 | `src/utils/Read-NexusAnswer.ps1` | De enige plek met `Read-Host`; nu ook `-Choice` (bv. `yes`/`no`, `retry`/`skip`) |
 | `src/utils/Write-NexusSetupMessage.ps1` | De enige plek waar de wizard tekst toont (`Write-Information`) |
 | `src/utils/Test-NexusSetupRequirement.ps1` | PowerShell 7.6+ en een ssh-client, met een `Fix:` per besturingssysteem |
@@ -27,6 +30,11 @@ bestaande cmdlets aan.
 | `tests/public/Start-NexusFleetSetup.Tests.ps1` en de tests van elke helper in `tests/utils/` | De tests |
 
 ## 3. Hoe het werkt
+
+**Eén functie per stap** (2026-12-25). De wizard was één functie van bijna 400 regels. Stap 2, stap 3 en de controle van
+één machine staan nu elk in een eigen functie; `Start-NexusFleetSetup` roept ze na elkaar op. Het wachtwoord van verse
+machines gaat mee in een hashtable (`-Login $login`): een functie kan een hashtable van haar oproeper aanvullen, zodat
+het wachtwoord maar één keer gevraagd wordt. Ben je al verbonden, dan biedt stap 2 aan die verbinding te houden.
 
 **Stap 1, de vereisten.** `Test-NexusSetupRequirement` geeft per vereiste een object met `Passed`, `Detail` en `Fix`.
 Ontbreekt er iets, dan toont de wizard de `Fix:` en stopt hij met een fout:
@@ -45,7 +53,7 @@ lab op een vertrouwd netwerk is. Dan:
 
 ```powershell
 try {
-    $connection = Connect-NexusInfra @connect
+    $connection = Connect-NexusFleet @connect
 }
 catch {
     $caught = $_
@@ -121,7 +129,8 @@ de wizard zelf aanroept (`Connect-NexusInfra`, `Set-NexusAgentSecret`, `Install-
   daarom alleen als het nu al kan, en anders gelden de geheimen voor deze run.
 - **`-InputObject` in plaats van de pipeline.** Hetzelfde resultaat, maar een mock van een cmdlet met pipeline-invoer
   wordt per object opgeroepen; met `-InputObject` is de test eenvoudiger en de code even duidelijk.
-- **Geen dashboard.** Een scherm dat zichzelf ververst is monitoring, en dat hoort bij het Final Work (NexusWatch).
+- **Geen dashboard.** Een scherm dat zichzelf ververst is monitoring, en dat hoort bij het Final Work (NexusWatch). Het
+  menu `Show-NexusFleet` ([tui.md](tui.md)) ververst daarom ook niet vanzelf.
 
 ## 5. PowerShell-concepten
 
