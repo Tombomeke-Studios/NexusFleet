@@ -118,170 +118,24 @@ function Start-NexusFleetSetup {
         # 2. The panel: address and token, checked at once by Connect-NexusInfra.
         Write-NexusSetupMessage -Message ''
         Write-NexusSetupMessage -Message 'Step 2 of 6: your NexusInfra panel'
-        $connection = $null
-        $baseUrl = $config.Api.BaseUrl
-        while (-not $connection) {
-            # The default is the address from the config, or the one typed last (after a failed try).
-            $baseUrl = Read-NexusAnswer -Prompt 'Address of the panel (e.g. https://panel.example.com)' -Default $baseUrl
-            if ("$baseUrl" -notmatch '^https?://\S+$') {
-                Write-NexusSetupMessage -Message '  That is not an address: it starts with https:// (or http:// for a lab), e.g. https://panel.example.com.'
-                continue
-            }
-            $connect = @{ BaseUrl = $baseUrl }
-
-            # A token over plain http:// to another machine can be read on the way; only for a lab on a trusted network.
-            $panel = [uri]$baseUrl
-            if ($panel.Scheme -eq 'http' -and -not $panel.IsLoopback -and -not $config.Api.AllowUnencryptedHttp) {
-                Write-NexusSetupMessage -Message '  With http:// the token travels unencrypted. That is only acceptable for a lab on a network you trust.'
-                $lab = Read-NexusAnswer -Prompt 'Is this a lab on a network you trust' -Choice 'yes', 'no' -Default 'no'
-                if ($lab -eq 'no') {
-                    Write-NexusSetupMessage -Message '  Then use the https:// address of the panel.'
-                    continue
-                }
-                $connect.AllowUnencryptedHttp = $true
-            }
-
-            $token = Read-NexusAnswer -Prompt 'API token (made in the panel by a platform administrator, scopes write and admin)' -AsSecureString
-            if ($null -eq $token -or $token.Length -eq 0) {
-                Write-NexusSetupMessage -Message '  Nothing was typed. Create a token in the panel, copy it, and paste it here.'
-                continue
-            }
-            $connect.Token = $token
-            if ($canStore) {
-                $store = Read-NexusAnswer -Prompt 'Store the token, so the next session does not ask for it' -Choice 'yes', 'no' -Default 'yes'
-                $connect.Save = ($store -eq 'yes')
-            }
-
-            try {
-                $connection = Connect-NexusInfra @connect
-            }
-            catch {
-                $caught = $_
-                Write-NexusSetupMessage -Message "  Could not connect: $($caught.Exception.Message)"
-                Write-NexusSetupMessage -Message '  Check the address (open it in a browser) and the token, then try again.'
-                $next = Read-NexusAnswer -Prompt 'Try again or stop' -Choice 'retry', 'stop' -Default 'retry'
-                if ($next -eq 'stop') {
-                    Write-NexusSetupMessage -Message 'Stopped. Nothing was installed.'
-                    return
-                }
-            }
+        $connection = Connect-NexusSetupPanel -Config $config -CanStore:$canStore
+        if (-not $connection) {
+            return
         }
-        Write-NexusSetupMessage -Message "  Connected to $($connection.BaseUrl) as $($connection.User)."
 
         # 3. The agent's secrets: read from NexusInfra's own .env (K23), typed only as a last resort.
         Write-NexusSetupMessage -Message ''
         Write-NexusSetupMessage -Message 'Step 3 of 6: the secrets of the node agent'
         Write-NexusSetupMessage -Message "  Every node's agent needs three values from NexusInfra's .env file. NexusFleet can read them there itself."
         $config = Get-NexusConfig
-        $rabbitMqUrl = $null
-        $internalApiToken = $null
-        if ($config.ControlPlane.EnvFile) {
-            try {
-                $read = Get-NexusControlPlaneSecret -Config $config
-                Assert-NexusBrokerUrl -Url $read.RabbitMqUrl -ExpectedHost $config.Broker.Host
-                $rabbitMqUrl = $read.RabbitMqUrl
-                $internalApiToken = $read.InternalApiToken
-                Write-NexusSetupMessage -Message "  Read them from the .env you set before ($($config.ControlPlane.EnvFile))."
-            }
-            catch {
-                Write-NexusSetupMessage -Message "  $($_.Exception.Message)"
-            }
-        }
-        $panelHost = ([uri]$config.Api.BaseUrl).Host
-        while (-not $rabbitMqUrl) {
-            $source = Read-NexusAnswer -Prompt "Where is NexusInfra's .env: on the panel's server (server), on this computer (here), or type the three values (type)" `
-                -Choice 'server', 'here', 'type' -Default 'server'
-
-            if ($source -eq 'type') {
-                $brokerUser = Read-NexusAnswer -Prompt 'Broker user (RABBITMQ_USER in the .env)' -Default 'nexusinfra'
-                $brokerPassword = Read-NexusAnswer -Prompt 'Broker password (RABBITMQ_PASS in the .env)' -AsSecureString
-                $typedToken = Read-NexusAnswer -Prompt 'INTERNAL_API_TOKEN (in the .env)' -AsSecureString
-                foreach ($typed in $brokerPassword, $typedToken) {
-                    if ($typed) { Add-NexusLogSecret -Context $run -Secret ([System.Net.NetworkCredential]::new('', $typed).Password) }
-                }
-                if (-not $brokerUser -or $null -eq $brokerPassword -or $brokerPassword.Length -eq 0 -or $null -eq $typedToken -or $typedToken.Length -eq 0) {
-                    Write-NexusSetupMessage -Message '  All three are needed. Open the .env on the panel''s server and copy them from there.'
-                    continue
-                }
-                $url = ConvertTo-NexusBrokerUrl -User $brokerUser -Password $brokerPassword -BrokerHost $config.Broker.Host -Port $config.Broker.Port -Tls:($config.Broker.Tls -eq $true)
-                try {
-                    Assert-NexusBrokerUrl -Url $url -ExpectedHost $config.Broker.Host
-                }
-                catch {
-                    Write-NexusSetupMessage -Message "  $($_.Exception.Message)"
-                    continue
-                }
-                $rabbitMqUrl = $url
-                $internalApiToken = $typedToken
-                # Typed values are a manual override: offered for storing, so the next run does not ask again.
-                if ($canStore) {
-                    $store = Read-NexusAnswer -Prompt 'Store these secrets, so the next run does not ask for them' -Choice 'yes', 'no' -Default 'yes'
-                    if ($store -eq 'yes') {
-                        $null = Set-NexusAgentSecret -BrokerUser $brokerUser -BrokerPassword $brokerPassword -InternalApiToken $internalApiToken -Confirm:$false
-                    }
-                }
-                continue
-            }
-
-            # Where the .env is: on this computer, or on the panel's server (read over ssh, like a node).
-            if ($source -eq 'here') {
-                $place = @{ Host = ''; User = ''; Port = 22; KeyFile = '' }
-                $place.EnvFile = Read-NexusAnswer -Prompt 'Path of the .env on this computer'
-            }
-            else {
-                $place = @{}
-                $place.Host = Read-NexusAnswer -Prompt 'Panel server: address' -Default $panelHost
-                $place.User = Read-NexusAnswer -Prompt 'Panel server: SSH user'
-                $portText = Read-NexusAnswer -Prompt 'Panel server: SSH port' -Default '22'
-                $port = 0
-                if (-not [int]::TryParse($portText, [ref]$port) -or $port -lt 1 -or $port -gt 65535) {
-                    Write-NexusSetupMessage -Message '  The SSH port is a number from 1 to 65535.'
-                    continue
-                }
-                $place.Port = $port
-                $place.KeyFile = Read-NexusAnswer -Prompt "Panel server: SSH private key file (empty: ssh's default key)" -Default ''
-                $place.EnvFile = Read-NexusAnswer -Prompt "Panel server: path of the .env (in the folder where NexusInfra's installer put the stack)"
-            }
-            try {
-                $read = Get-NexusControlPlaneSecret -Config $config -ControlPlane $place
-                Assert-NexusBrokerUrl -Url $read.RabbitMqUrl -ExpectedHost $config.Broker.Host
-            }
-            catch {
-                Write-NexusSetupMessage -Message "  $($_.Exception.Message)"
-                Write-NexusSetupMessage -Message '  Try again, or choose type to type the three values.'
-                continue
-            }
-            $rabbitMqUrl = $read.RabbitMqUrl
-            $internalApiToken = $read.InternalApiToken
-            # Remember where the .env is, never its values: every next run reads them again, so a changed password is
-            # picked up and nothing secret is stored on this computer. Not under -WhatIf (#280).
-            if (-not $PSCmdlet.ShouldProcess('your NexusFleet settings (config.psd1 in the user folder)', 'Remember where NexusInfra''s .env is')) {
-                Write-NexusSetupMessage -Message '  Read. Where the .env is is not remembered (-WhatIf).'
-                continue
-            }
-            $settingsPath = Save-NexusUserConfig -Setting @{
-                'ControlPlane.EnvFile' = $place.EnvFile
-                'ControlPlane.Host'    = $place.Host
-                'ControlPlane.User'    = $place.User
-                'ControlPlane.Port'    = $place.Port
-                'ControlPlane.KeyFile' = $place.KeyFile
-            }
-            Write-NexusSetupMessage -Message "  Read. Where the .env is (not its values) is remembered in $settingsPath; next time nothing is asked."
-        }
-
-        # The agent's values, however they were found, are redacted from the log from here on.
-        $known = @([System.Net.NetworkCredential]::new('', $rabbitMqUrl).Password, [System.Net.NetworkCredential]::new('', $internalApiToken).Password)
-        $known += @(Get-NexusUrlPassword -Url $known[0])
-        foreach ($item in $known | Where-Object { $_ }) {
-            Add-NexusLogSecret -Context $run -Secret $item
-        }
+        $secrets = Get-NexusSetupSecret -Config $config -RunContext $run -CanStore:$canStore
 
         # 4. The machines, one by one, each checked by Test-NexusHost.
         Write-NexusSetupMessage -Message ''
         Write-NexusSetupMessage -Message 'Step 4 of 6: the machines that become nodes'
         $entries = [System.Collections.Generic.List[hashtable]]::new()
         # The login password of fresh machines (K24), asked once and only used in this run.
-        $setupPassword = $null
+        $login = @{}
         $hosts = [System.Collections.Generic.List[object]]::new()
         $previous = @{}
         $more = 'yes'
@@ -291,67 +145,10 @@ function Start-NexusFleetSetup {
                 continue
             }
             $previous = $entry
-            $hostInfo = (ConvertTo-NexusHostList -Entry @($entry) -AgentPort (Get-NexusAgentPort -Config $config) -AgentScheme (Get-NexusAgentScheme -Config $config)).Hosts[0]
-
-            # A machine prepared before took NexusFleet's own key: use it when no key file was given.
-            if (-not $hostInfo.KeyFile) {
-                $readiness = Get-NexusHostReadiness -HostInfo $hostInfo -Config $config
-                if ($readiness.KeyFile) {
-                    $hostInfo.KeyFile = $readiness.KeyFile
-                    $entry.keyFile = $readiness.KeyFile
-                }
-            }
-
-            $next = 'retry'
-            while ($next -in 'retry', 'prepare') {
-                if ($next -eq 'prepare') {
-                    # Preparing changes the machine (its authorized_keys, a sudoers file): not under -WhatIf (#280).
-                    if (-not $PSCmdlet.ShouldProcess($hostInfo.Name, "Prepare for NexusFleet: add the key, sudo without a password for $($hostInfo.User)")) {
-                        Write-NexusSetupMessage -Message "  $($hostInfo.Name) is not prepared (-WhatIf), so it cannot pass the checks and is left out."
-                        break
-                    }
-                    if (-not $setupPassword) {
-                        $setupPassword = Read-NexusAnswer -Prompt "Password of $($hostInfo.User) on $($hostInfo.Address)" -AsSecureString
-                        if ($setupPassword) { Add-NexusLogSecret -Context $run -Secret ([System.Net.NetworkCredential]::new('', $setupPassword).Password) }
-                    }
-                    $key = if ($hostInfo.KeyFile) { Get-NexusSshKey -KeyFile $hostInfo.KeyFile } else { Get-NexusSshKey }
-                    $hostInfo.KeyFile = $key.KeyFile
-                    $entry.keyFile = $key.KeyFile
-                    Write-NexusSetupMessage -Message "  Preparing $($hostInfo.Name) ..."
-                    $prepared = Invoke-NexusHostBootstrap -HostInfo $hostInfo -Config $config -Password $setupPassword -PublicKey $key.PublicKey
-                    if ($prepared.Success) {
-                        Write-NexusSetupMessage -Message "  Prepared: $($prepared.Detail)."
-                    }
-                    else {
-                        Write-NexusSetupMessage -Message "  Could not prepare it: $($prepared.Error)"
-                        # A wrong password is asked again the next time.
-                        $setupPassword = $null
-                    }
-                }
-                Write-NexusSetupMessage -Message "  Checking $($hostInfo.Name) ($($hostInfo.Address)) ..."
-                $check = Test-NexusHost -InputObject $hostInfo
-                if ($check.Success) {
-                    Write-NexusSetupMessage -Message '  All checks passed.'
-                    $entries.Add($entry)
-                    $hosts.Add($hostInfo)
-                    break
-                }
-                $failed = @($check.Checks | Where-Object Status -EQ 'Fail')
-                foreach ($item in $failed) {
-                    Write-NexusSetupMessage -Message "  FAILED  $($item.Name): $($item.Detail)"
-                }
-                if ($failed.Count -eq 0) {
-                    Write-NexusSetupMessage -Message "  FAILED  $($check.Error)"
-                }
-                # Only the key or sudo missing: a freshly installed machine, which NexusFleet can prepare itself.
-                $fresh = $failed.Count -gt 0 -and -not @($failed | Where-Object Name -NotIn 'SshAuth', 'Sudo')
-                if ($fresh) {
-                    Write-NexusSetupMessage -Message "  This looks like a freshly installed machine. NexusFleet can prepare it with the password of $($hostInfo.User): it puts its key on it and lets $($hostInfo.User) use sudo without a password. The password is not stored."
-                    $next = Read-NexusAnswer -Prompt 'Prepare it now, try again, or skip this machine' -Choice 'prepare', 'retry', 'skip' -Default 'prepare'
-                }
-                else {
-                    $next = Read-NexusAnswer -Prompt 'Fix it and try again, or skip this machine' -Choice 'retry', 'skip' -Default 'retry'
-                }
+            $hostInfo = Confirm-NexusSetupHost -Entry $entry -Config $config -RunContext $run -Login $login
+            if ($hostInfo) {
+                $entries.Add($entry)
+                $hosts.Add($hostInfo)
             }
 
             $defaultMore = if ($hosts.Count -eq 0) { 'yes' } else { 'no' }
@@ -365,7 +162,7 @@ function Start-NexusFleetSetup {
         # 5. The plan: what Install-NexusNode would do, without changing anything.
         Write-NexusSetupMessage -Message ''
         Write-NexusSetupMessage -Message 'Step 5 of 6: the plan'
-        $install = @{ InputObject = $hosts.ToArray(); RabbitMqUrl = $rabbitMqUrl; InternalApiToken = $internalApiToken }
+        $install = @{ InputObject = $hosts.ToArray() } + $secrets
         $plan = @(Install-NexusNode @install -WhatIf)
         foreach ($result in $plan) {
             Write-NexusSetupMessage -Message "  $($result.Host):"
