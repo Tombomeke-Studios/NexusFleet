@@ -77,6 +77,30 @@ Describe 'Write-NexusProgress' {
         $run.Progress['a'].Started | Should -BeNullOrEmpty
     }
 
+    It 'keeps every note when many runspaces note on the same new run context at once' {
+        # Found in CI: .PSObject.Properties[...] on an object that several runspaces share now and then gave nothing, and
+        # the host failed with "Cannot index into a null array". The barrier lets all runspaces start each round together.
+        $runs = @(1..500 | ForEach-Object {
+                [pscustomobject]@{ RunId = "$_"; Progress = [System.Collections.Concurrent.ConcurrentDictionary[string, object]]::new() }
+            })
+        $barrier = [System.Threading.Barrier]::new(8)
+        $definition = & $module { ${function:Write-NexusProgress}.ToString() }
+
+        $problems = 1..8 | ForEach-Object -ThrottleLimit 8 -Parallel {
+            $name = "node-$_"
+            $function:note = $using:definition
+            $all = $using:runs
+            $together = $using:barrier
+            foreach ($one in $all) {
+                $null = $together.SignalAndWait()
+                try { note -Context $one -HostName $name } catch { $_.Exception.Message }
+            }
+        }
+
+        $problems | Should -BeNullOrEmpty
+        @($runs | Where-Object { $_.Progress.Count -ne 8 }) | Should -HaveCount 0
+    }
+
     It 'does nothing for a run context without a progress table' {
         { & $module { Write-NexusProgress -Context ([pscustomobject]@{ RunId = 'x' }) -HostName 'a' } } | Should -Not -Throw
     }

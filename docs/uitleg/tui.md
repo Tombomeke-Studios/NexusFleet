@@ -80,6 +80,9 @@ zouden tekenen, schrijven ze door elkaar. Daarom is het werk verdeeld:
    ```
    Dat gaat in `$RunContext.Progress`, een `ConcurrentDictionary`: een hashtable die meerdere threads tegelijk mogen
    gebruiken. Alle runspaces zitten in hetzelfde proces en delen dat ene object.
+   Let op: de functie leest gewoon `$Context.Progress`. Een eerdere versie keek met `$Context.PSObject.Properties['Progress']`
+   of de tabel bestond, en dat ging in CI soms mis als twee runspaces het tegelijk deden. Een test met acht runspaces die
+   telkens samen starten, bewaakt dat nu.
 2. De hoofdrunspace tekent. `Invoke-NexusHostLoop` start het parallelle werk als job, en kijkt om de 150 milliseconden:
    ```powershell
    $job = $InputObject | ForEach-Object -ThrottleLimit $ThrottleLimit -Parallel $oneHost -AsJob

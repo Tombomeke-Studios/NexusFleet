@@ -50,16 +50,19 @@ function Write-NexusProgress {
         [int]$Total = 0
     )
 
-    if (-not $Context.PSObject.Properties['Progress']) {
+    # Read once, as a plain property. Not .PSObject.Properties['Progress']: that is not safe when several runspaces do it
+    # on the same object at the same time, and now and then gives nothing.
+    $progress = $Context.Progress
+    if ($null -eq $progress) {
         return
     }
     $now = [datetime]::UtcNow
     $started = $null
     if ($State -ne 'Waiting') {
-        $before = $Context.Progress[$HostName]
+        $before = $progress[$HostName]
         $started = if ($before -and $before.Started) { $before.Started } else { $now }
     }
-    $Context.Progress[$HostName] = [pscustomobject]@{
+    $progress[$HostName] = [pscustomobject]@{
         Host    = $HostName
         State   = $State
         Step    = $Step

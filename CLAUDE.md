@@ -300,6 +300,8 @@ never committed.
   `$m = Import-Module $using:manifest -PassThru; & $m { param(...) ... } $args` (tested in
   `tests/utils/Write-NexusLog.Tests.ps1`). Module variables do not carry over either: pass a context object.
   Always pass `-ThrottleLimit` from a parameter.
+- **`$object.PSObject.Properties['X']` is not safe on an object that parallel runspaces share** (the run context): two of them at
+  once now and then get nothing. Read `$object.X` and compare with `$null` (`Write-NexusProgress`; found in CI, #314).
 - **`-WhatIf` is inherited** (`$WhatIfPreference`) by every command below a cmdlet. Anything that must happen
   in a dry run too (logging) uses `-WhatIf:$false` explicitly. An internal function that changes something but has no
   `-WhatIf` (`Invoke-NexusHostBootstrap`, `Save-NexusUserConfig`, `Save-NexusUserInventory`) is not stopped by it: the
