@@ -2,14 +2,14 @@
 # release notes (.github/release.yml) group it right without anyone labelling by hand. When the title changes, the
 # label follows.
 #
-# pull_request_target and not pull_request: it runs with this repository's token, which may set labels also on a
-# pull request from a fork. That is safe here only because it checks out the base branch (never the pull request's
-# code) and reads the title through an environment variable.
+# pull_request and not pull_request_target: GitHub blocks that one in public repositories since December 2026, because it
+# gives a token that may write to a run a stranger can start. With pull_request that token only exists for a branch of
+# this repository. A pull request from a fork, or from Dependabot (which sets its own label), is skipped.
 
 name: Pull request labels
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, synchronize]
 
 permissions:
@@ -19,12 +19,12 @@ permissions:
 jobs:
   label:
     name: Label from the title
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     defaults:
       run:
         shell: pwsh
     steps:
-      # The base branch: the checker as it is on dev, not as the pull request may have changed it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set the type label

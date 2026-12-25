@@ -130,9 +130,10 @@ Met de hand gestart (`workflow_dispatch`) doet hij stap 1 en 3: een proefrelease
   zet `pr-labels.yml` zelf, uit de titel van de PR: `feat(...)` wordt `type:feature`. Het gebruikt daarvoor
   hetzelfde `Test-NexusCommitMessage.ps1` (de eigenschap `Type`).
 
-`pr-labels.yml` draait op `pull_request_target`: met het token van deze repository, zodat het ook labels mag zetten
-op een PR uit een fork. Dat is alleen veilig omdat het de code van de PR nooit uitcheckt (alleen `dev`) en de titel
-via `env:` leest.
+`pr-labels.yml` draait op `pull_request`. Tot 2026-12-25 was dat `pull_request_target`, dat ook op een PR uit een fork met
+een schrijftoken draait. GitHub blokkeert dat sinds december 2026 in publieke repository's, en de workflow startte dus
+nooit (#316). Omdat zo'n run geen check op de PR zet, viel het niet op. Een PR uit een fork krijgt nu geen label vanzelf. De titel
+komt nog altijd via `env:` binnen.
 
 **Het demoscript** voert de vijf fases uit, meet elke fase met een `Stopwatch`, en beoordeelt daarna de drie
 criteria op de resultaten zelf (niet op wat iemand ziet): zijn alle geslaagde servers nu *healthy*, veranderde de
@@ -204,4 +205,4 @@ Invoke-Pester -Path ./tests/public/Scale.Tests.ps1 -Output Detailed
 7. Wat doet `cancel-in-progress`, en waarom alleen bij een pull request?
 8. Wat moet je veranderen om de lab-jobs ook tegen een nieuwe NexusInfra-versie te laten draaien, en waarom is dat maar één plaats?
 9. Wat bewijst een build provenance attestation dat een `SHA256SUMS`-bestand niet bewijst?
-10. Waarom is `pull_request_target` gevaarlijk, en wat maakt het in `pr-labels.yml` toch veilig?
+10. Waarom is `pull_request_target` gevaarlijk, en wat verlies je door in `pr-labels.yml` `pull_request` te gebruiken?
