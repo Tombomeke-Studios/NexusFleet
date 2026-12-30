@@ -43,7 +43,8 @@ BeforeAll {
     # What the broker says about the connections of node-lab1: 'true' (TLS) or 'false', one per connection.
     $encrypted = {
         $json = docker exec nexusfleet-node-lab-rabbitmq rabbitmqctl -q list_connections peer_host ssl --formatter json
-        @($json | ConvertFrom-Json | Where-Object peer_host -EQ '172.29.50.21').ssl
+        # The address is a list of numbers: [172,29,50,21].
+        @($json | ConvertFrom-Json | Where-Object { ($_.peer_host -join '.') -eq '172.29.50.21' }).ssl
     }
 }
 
