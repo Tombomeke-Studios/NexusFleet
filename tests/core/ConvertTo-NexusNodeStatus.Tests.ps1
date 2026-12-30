@@ -66,6 +66,7 @@ Describe 'ConvertTo-NexusNodeStatus' {
         @{ Why = 'degraded'; NodeChange = 'degraded'; SeenChange = @{}; Expected = 'NexusInfra reports it degraded' }
         @{ Why = 'host unreachable'; NodeChange = ''; SeenChange = @{ Reachable = $false; Error = 'cannot reach 10.0.0.5:22 over ssh: timed out' }; Expected = 'cannot reach 10.0.0.5:22 over ssh: timed out' }
         @{ Why = 'agent stopped'; NodeChange = ''; SeenChange = @{ AgentState = 'exited' }; Expected = 'the agent container is exited' }
+        @{ Why = 'no sudo to look'; NodeChange = ''; SeenChange = @{ AgentState = 'unknown' }; Expected = 'the agent container could not be looked at: the ssh user may not use sudo without a password' }
         @{ Why = 'agent missing'; NodeChange = ''; SeenChange = @{ AgentState = 'missing' }; Expected = 'the agent container is missing' }
     ) {
         $thisNode = $node.PSObject.Copy()

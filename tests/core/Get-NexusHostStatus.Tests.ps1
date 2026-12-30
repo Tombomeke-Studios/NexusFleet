@@ -55,6 +55,14 @@ Describe 'Get-NexusHostStatus' {
             $KeyFile -eq 'C:/keys/fleet' -and $KnownHostsFile -eq 'C:/keys/known_hosts' -and $ConnectTimeoutSeconds -eq 7
         }
     }
+    It 'says unknown, not missing, when the user may not use sudo to look (#324)' {
+        Mock -CommandName Invoke-NexusHostCommand -MockWith {
+            ConvertTo-NexusCommandResult -HostName '10.0.0.5' -ExitCode 0 -StdOut 'uptime=5', 'diskfreemb=100', 'docker=Docker version 27.3.1', 'sudo=no'
+        }
+
+        (Get-NexusHostStatus -HostInfo $hostInfo -Config $config).AgentState | Should -Be 'unknown'
+    }
+
     It 'reports a missing agent container as missing' {
         Mock -CommandName Invoke-NexusHostCommand -MockWith { Get-FactsResult -Change @{ agent = '' } }
 
