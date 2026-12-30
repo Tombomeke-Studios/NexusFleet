@@ -91,6 +91,21 @@ De node gaat terug uit onderhoud, omdat hij er vóór de run ook niet in stond. 
 automatisch herstart: na een mislukte upgrade is de node offline, en starten zou toch geweigerd worden. Het resultaat
 zegt welke servers nog gestopt zijn.
 
+**Ctrl+C is geen fout (#328).** Stopt iemand de cmdlet, dan slaat PowerShell de `catch` over; alleen `finally` draait dan
+nog. Vroeger bleef de node zo in onderhoud staan, en sloeg de volgende run hem over ("al in onderhoud"). Nu kijkt `finally`
+of de node nog in onderhoud staat, haalt hem eruit en noemt de servers die nog gestopt zijn:
+
+```powershell
+finally {
+    if ($drained) {
+        Write-Warning $message
+        & $setMaintenance $false
+    }
+}
+```
+
+`$drained` staat na een gewone afloop, en na de `catch`, al op `$false`. Dan doet `finally` dus niets.
+
 ## 4. Waarom zo
 
 - **De upgrade ís de installatie.** Er is geen aparte upgradestap. Zo maakt de upgrade de agent met exact dezelfde
@@ -162,3 +177,4 @@ Invoke-Pester -Path ./tests/core/Invoke-NexusHostMaintenance.Tests.ps1, ./tests/
 4. Wat doet `-Force` precies in de installatie, en waarom is dat genoeg om de agent te upgraden, ook als het image
    dezelfde naam (`:community`) houdt?
 5. Waarom wordt een node die al in onderhoud stond overgeslagen in plaats van gewoon geüpgraded?
+6. Wat gebeurt er met de node als je `Update-NexusNode` met Ctrl+C stopt, en waarom kan dat niet in de `catch` staan?

@@ -1401,3 +1401,19 @@ gokt (dat is geen echte voortgang).
 
 **Gevolg.** "Add machines" is de begeleide setup en die is voor NexusInfra gemaakt; "Add from a file" werkt op elk platform.
 Geen muis en geen zoekveld; typen springt wel naar een naam.
+
+### K48 — Een label zegt van wie een container is (#322, voorstel van Claude Code, door Tom te bevestigen)
+
+**Vraag.** Hoe weet een rollback welke container hij mag verwijderen? De naam zegt het niet: faalt een installatie vóór
+`docker rename`, dan heeft de oude, werkende agent nog de gewone naam.
+
+**Keuze.** Elke installatie krijgt per host een eigen nummer (`State.InstallId`). Elke container die ze start, krijgt dat als
+label `nexusfleet.install`. De rollback verwijdert alleen een container met dat nummer. De drie stappen die een container
+vervangen, delen dit stuk (`Get-NexusContainerUndoScript`).
+
+**Verworpen.**
+- *Onthouden of er vooraf een container was.* Dan weet je nog niet of hij al hernoemd was toen het misging.
+- *In het script zelf opruimen met `trap`.* Dat werkt niet als een latere stap faalt, en een rollback moet daar ook werken.
+
+**Gevolg.** Containers van vóór deze versie hebben geen label. Dat is goed: de rollback raakt ze dan niet aan. `Test` kijkt
+niet naar het label, dus een bestaande installatie blijft "in orde".

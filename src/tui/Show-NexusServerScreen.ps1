@@ -36,7 +36,7 @@ function Show-NexusServerScreen {
         if ($ids.Count -eq 0) {
             return
         }
-        if ($ids[0] -eq 'F5') {
+        if ($ids[0] -eq '(refresh)') {
             $servers = $null
             continue
         }

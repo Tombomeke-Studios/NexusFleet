@@ -133,7 +133,7 @@ Describe 'Step AgentProxy (K33)' {
         It 'runs the pinned Caddy on the host network with the restart policy, labelled with the hash of its Caddyfile' {
             $hash = & $module { param($Config) Get-NexusAgentProxyHash -Config $Config } $context.Config
             Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -ParameterFilter {
-                $Command -match "docker run -d --name 'nexusfleet-agent-proxy' --restart 'unless-stopped' --network host" -and
+                $Command -match "docker run -d --name 'nexusfleet-agent-proxy' --label nexusfleet\.install=abc123 --restart 'unless-stopped' --network host" -and
                 $Command -match "--label 'nexusfleet\.caddyfile=$hash'" -and
                 $Command -match "-v '/etc/nexusinfra/agent-proxy/Caddyfile:/etc/caddy/Caddyfile:ro' 'caddy:2\.10\.2-alpine'"
             }
@@ -175,7 +175,7 @@ Describe 'Step AgentProxy (K33)' {
             Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -Times 1 -Exactly -ParameterFilter {
                 $Command -match "docker rm -f 'nexusfleet-agent-proxy'" -and
                 $Command -match "for f in '/etc/nexusinfra/agent-proxy/Caddyfile' '/etc/nexusinfra/agent-proxy/agent.crt'" -and
-                $Command -match 'mv -f "\$f.previous" "\$f"; else sudo -n rm -f "\$f"' -and
+                $Command -match 'mv -f "\$f.previous" "\$f"' -and
                 $Command -match "docker rename 'nexusfleet-agent-proxy-previous' 'nexusfleet-agent-proxy'" -and
                 $Command -match "docker start 'nexusfleet-agent-proxy'"
             }
@@ -222,6 +222,8 @@ Describe 'Step AgentProxy (K33)' {
 
         It 'is not in order when <Why>' -ForEach @(
             @{ Why = 'there is no certificate on the host'; Replace = @{ certfile = 'certfile=' }; Detail = 'no readable certificate' }
+            @{ Why = 'the certificate on the host is damaged (#325)'; Replace = @{ certfile = 'certfile=LS0tLS1CRUdJTg==' }; Detail = 'no readable certificate' }
+            @{ Why = 'the certificate on the host is not even base64 (#325)'; Replace = @{ certfile = 'certfile=%%%' }; Detail = 'no readable certificate' }
             @{ Why = 'its key is missing'; Replace = @{ keyfile = 'keyfile=no' }; Detail = 'the key of the certificate is on the host' }
             @{ Why = 'the proxy serves another certificate'; Replace = @{ certificate = 'certificate=abc' }; Detail = 'it serves the certificate on the host' }
             @{ Why = 'the proxy was started without TLS'; Replace = @{ label = 'label=abc' }; Detail = 'current allowlist' }

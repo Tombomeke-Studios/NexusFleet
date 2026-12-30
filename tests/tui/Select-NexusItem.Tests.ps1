@@ -58,9 +58,9 @@ Describe 'Select-NexusItem' {
         & $select @{ Title = 'x'; Item = $names; Required = $true } | Should -Be 'prepare'
     }
 
-    It 'returns F5 for a refresh, only with -Refresh' {
+    It 'returns (refresh) for F5, only with -Refresh; never a possible name (a machine can be called f5, #327)' {
         $pressed.Queue = Get-FakeKeyQueue -Name 'F5'
-        & $select @{ Title = 'x'; Item = $names; Refresh = $true } | Should -Be 'F5'
+        & $select @{ Title = 'x'; Item = $names; Refresh = $true } | Should -Be '(refresh)'
 
         $pressed.Queue = Get-FakeKeyQueue -Name 'F5', 'Enter'
         & $select @{ Title = 'x'; Item = $names } | Should -Be 'prepare'

@@ -88,6 +88,23 @@ Found by reading every file of `src/` and `runner/` against CLAUDE.md section 8 
 - [x] Name the right port and the real problem in three error messages (#281)
 - [x] Keep the runner running when a caller disconnects before its answer (#288)
 
+## Second bug hunt, before Tom tests everything (2026-12-30)
+
+Found by reading `src/` again, and by running the host scripts for real in bash (`tests/shell/`). Branch `feature/bug-hunt-2`.
+- [x] Broker users: parallel installs overwrote each other's definitions file (#319)
+- [x] Recorded hosts lost their agentUrl, and drift repair then used the wrong address (#320)
+- [x] Inventory fields in another case were ignored without a word (#321)
+- [x] A rollback could remove the old, running agent (#322); a damaged certificate stopped every installation (#325)
+- [x] Preparing a host broke an existing SSH key without a final line break (#323)
+- [x] Without sudo, `Remove-NexusNode` said it was done while the agent ran on (#324)
+- [x] Upper case in node names (#326), IPv6 in the default agentUrl (#331)
+- [x] An error of several lines broke the live board and the menus (#327)
+- [x] Ctrl+C left a node in maintenance (#328)
+- [x] `Update-NexusNode -AgentSecret` for Portainer (#329)
+- [x] `docs/uitleg/controlevragen.md`, two more about topics, leerlogboek points 10-23 (#330)
+- [ ] **[Tom]** Confirm K48 (a label says whose container it is) in `docs/ontwerpkeuzes.md`
+- [ ] **[Tom]** Put the points of `docs/leerlogboek.md` in your own words
+
 ## Phase 4f — Usability after the first lab-VM demo
 
 Plan and reasons: [docs/verbeterplan.md](docs/verbeterplan.md) (Dutch). The demo on the lab VMs (2026-12-04) met all

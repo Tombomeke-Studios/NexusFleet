@@ -54,6 +54,13 @@ Describe 'Format-NexusProgress' {
         $lines.Count | Should -BeLessThan 12
     }
 
+    It 'keeps an error of several lines on one line, or the next drawing starts at the wrong place (#327)' {
+        $lines = @(& $format @(Get-TestEntry -Name 'node-a' -State Failed -Step "docker: refused`r`n  see the log`tthere" -Started $start -Ended $start))
+
+        $lines | Should -HaveCount 4
+        $lines[3] | Should -BeLike '*FAILED  docker: refused see the log there'
+    }
+
     It 'cuts long errors to the width' {
         $lines = @(& $format @(Get-TestEntry -Name 'node-a' -State Failed -Step ('x' * 300) -Started $start -Ended $start) 24 60)
         ($lines | Measure-Object -Property Length -Maximum).Maximum | Should -Be 59

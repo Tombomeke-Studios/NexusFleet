@@ -56,6 +56,15 @@ Describe 'Step RegisterNode' {
             $context.State.NodeExisted | Should -BeTrue
         }
 
+        It 'sees a location that differs only in upper and lower case (#326)' {
+            $changed = $sameNode.PSObject.Copy()
+            $changed.location = 'Home'
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith { @($changed) }
+
+            & $step.Test $context | Should -BeFalse
+            $context.State.Detail | Should -Be "location is 'Home', not 'home'"
+        }
+
         It 'is not in order when the node is still registered as outbound (#113)' {
             $wasOutbound = $sameNode.PSObject.Copy()
             $wasOutbound | Add-Member -NotePropertyName connection -NotePropertyValue 'outbound'

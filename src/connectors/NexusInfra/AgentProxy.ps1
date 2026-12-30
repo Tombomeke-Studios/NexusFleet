@@ -67,9 +67,15 @@ echo "file=`$(sudo -n sha256sum $file 2>/dev/null | cut -d ' ' -f 1)"
         $pem = ''
         $thumbprint = ''
         if ($facts.certfile) {
-            $pem = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($facts.certfile))
-            $read = [System.Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem($pem)
-            $thumbprint = $read.GetCertHashString([System.Security.Cryptography.HashAlgorithmName]::SHA256).ToLowerInvariant()
+            try {
+                $pem = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($facts.certfile))
+                $read = [System.Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem($pem)
+                $thumbprint = $read.GetCertHashString([System.Security.Cryptography.HashAlgorithmName]::SHA256).ToLowerInvariant()
+            }
+            catch {
+                # Damaged, e.g. by a full disk: no fingerprint, so not in order, and Apply writes a new one (#325).
+                Write-Verbose "The certificate on $($Context.HostInfo.Name) cannot be read: $($_.Exception.Message)"
+            }
         }
         try {
             $authority = Get-NexusCertificateAuthority
@@ -168,7 +174,7 @@ sudo -n tee $file >/dev/null <<'NEXUSFLEET_CADDYFILE'
 $($caddyfile.TrimEnd("`n"))
 NEXUSFLEET_CADDYFILE
 sudo -n docker pull -q $image >/dev/null || sudo -n docker image inspect $image >/dev/null
-sudo -n docker run -d --name $name --restart $(& $q $agent.RestartPolicy) --network host --label $(& $q "nexusfleet.caddyfile=$hash") $tlsOptions-v $(& $q "$($proxy.ConfigFile):/etc/caddy/Caddyfile:ro") $image >/dev/null
+sudo -n docker run -d --name $name --label nexusfleet.install=$($Context.State.InstallId) --restart $(& $q $agent.RestartPolicy) --network host --label $(& $q "nexusfleet.caddyfile=$hash") $tlsOptions-v $(& $q "$($proxy.ConfigFile):/etc/caddy/Caddyfile:ro") $image >/dev/null
 "@
     }
     $purpose = if ($wanted) { 'start the agent proxy' } else { 'remove the agent proxy' }
@@ -182,16 +188,17 @@ sudo -n docker run -d --name $name --restart $(& $q $agent.RestartPolicy) --netw
     param($Context)
     $proxy = $Context.Config.Agent.Proxy
     $name = ConvertTo-NexusShellArgument -Value $proxy.ContainerName
-    $previous = ConvertTo-NexusShellArgument -Value "$($proxy.ContainerName)-previous"
+    $undo = Get-NexusContainerUndoScript -ContainerName $proxy.ContainerName -InstallId $Context.State.InstallId
     $files = @($proxy.ConfigFile, $proxy.Tls.CertificateFile, $proxy.Tls.KeyFile | ForEach-Object { ConvertTo-NexusShellArgument -Value $_ }) -join ' '
-    # The new proxy goes; the Caddyfile, certificate, key and proxy that were there before this run come back.
+    # The new proxy goes; the Caddyfile, certificate, key and proxy that were there before this run come back. A file
+    # without a .previous is a new one, unless the old proxy was never moved: then its files were not either (#322).
     $script = @"
-sudo -n docker rm -f $name >/dev/null 2>&1 || true
+$undo
 for f in $files; do
-    if sudo -n test -f "`$f.previous"; then sudo -n mv -f "`$f.previous" "`$f"; else sudo -n rm -f "`$f"; fi
+    if sudo -n test -f "`$f.previous"; then sudo -n mv -f "`$f.previous" "`$f"
+    elif [ "`$old" != kept ]; then sudo -n rm -f "`$f"; fi
 done
-if sudo -n docker inspect $previous >/dev/null 2>&1; then
-    sudo -n docker rename $previous $name
+if [ "`$old" != none ]; then
     sudo -n docker start $name >/dev/null
     echo restored=yes
 fi

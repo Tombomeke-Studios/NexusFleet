@@ -212,6 +212,7 @@ function Invoke-NexusHostMaintenance {
         # The node was not in maintenance before this run, so it goes back out. After a failed upgrade it is offline
         # anyway, and NexusInfra places nothing on a node that is not healthy.
         if ($drained) {
+            $drained = $false
             try {
                 & $setMaintenance $false
             }
@@ -223,6 +224,19 @@ function Invoke-NexusHostMaintenance {
             $result.Error += " The server(s) stopped for this upgrade are still stopped: $($result.Servers -join ', ')."
         }
         & $log $result.Error 'Error'
+    }
+    finally {
+        # Still drained here means Ctrl+C: PowerShell skips the catch, but always runs this. Without it the next run would
+        # skip the node, because it "was already in maintenance" (#328).
+        if ($drained) {
+            $message = "$name was stopped halfway: it goes out of maintenance again."
+            if ($result.Servers.Count -gt 0) {
+                $message += " These servers are still stopped: $($result.Servers -join ', ')."
+            }
+            Write-Warning $message
+            & $log $message 'Warning'
+            & $setMaintenance $false
+        }
     }
     $result
 }

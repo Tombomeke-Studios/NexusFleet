@@ -81,7 +81,7 @@ else echo 'docker cannot be used, not as this user and not with sudo -n' >&2; ex
 fi
 if ! `$d inspect "`$c" >/dev/null 2>&1; then echo "there is no container `$c" >&2; exit 91; fi
 rmq() { timeout $TimeoutSeconds `$d exec "`$c" rabbitmqctl -q "`$@"; }
-rmq_import() { timeout $TimeoutSeconds `$d exec "`$c" sh -c 'f=/tmp/nexusfleet-definitions.json; umask 077; printf "%s" "`$1" > "`$f"; rabbitmqctl -q import_definitions "`$f"; r=`$?; rm -f "`$f"; exit `$r' rmq_import "`$1"; }
+rmq_import() { timeout $TimeoutSeconds `$d exec "`$c" sh -c 'f=`$(mktemp /tmp/nexusfleet-XXXXXX) || exit 1; printf "%s" "`$1" > "`$f"; rabbitmqctl -q import_definitions "`$f"; r=`$?; rm -f "`$f"; exit `$r' rmq_import "`$1"; }
 $Script
 "@
     $result = Invoke-NexusHostCommand @ssh -Command $full

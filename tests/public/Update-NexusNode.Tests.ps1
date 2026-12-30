@@ -50,6 +50,15 @@ Describe 'Update-NexusNode' {
         { $hosts | Update-NexusNode -WhatIf } | Should -Throw -ErrorId 'NexusFleet.NotConnected*'
     }
 
+    It 'hands the given secrets on to the installation, Portainer''s too (#329)' {
+        $secret = ConvertTo-SecureString -String 'agent-fake' -AsPlainText -Force
+        $null = $hosts[0] | Update-NexusNode -AgentSecret $secret -Confirm:$false
+
+        Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostMaintenance -Times 1 -Exactly -ParameterFilter {
+            $InstallParameter.AgentSecret -eq $secret -and $InstallParameter.Count -eq 1
+        }
+    }
+
     It 'refuses a platform whose connector cannot list its nodes' {
         & $module { if (-not $script:NexusConnectorRegistry.ContainsKey('NoNodes')) { Register-NexusConnector -Name 'NoNodes' } }
         $config.Platform = 'NoNodes'

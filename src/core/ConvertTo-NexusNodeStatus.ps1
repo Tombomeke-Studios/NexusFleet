@@ -97,6 +97,9 @@ function ConvertTo-NexusNodeStatus {
         if (-not $HostStatus.Reachable) {
             $problems.Add($HostStatus.Error)
         }
+        elseif ($HostStatus.AgentState -eq 'unknown') {
+            $problems.Add('the agent container could not be looked at: the ssh user may not use sudo without a password')
+        }
         elseif ($HostStatus.AgentState -ne 'running') {
             $problems.Add("the agent container is $($HostStatus.AgentState)")
         }

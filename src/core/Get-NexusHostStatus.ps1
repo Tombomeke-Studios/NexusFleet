@@ -68,7 +68,7 @@ function Get-NexusHostStatus {
 echo "uptime=$(cut -d. -f1 /proc/uptime)"
 echo "diskfreemb=$(df -Pm / | awk 'NR==2 {print $4}')"
 if command -v docker >/dev/null 2>&1; then echo "docker=$(docker --version 2>/dev/null)"; else echo "docker="; fi
-if a=$(sudo -n docker inspect --format '{{.State.Status}}|{{.State.StartedAt}}|{{.RestartCount}}|{{.Config.Image}}' {Name} 2>/dev/null); then echo "agent=$a"; else echo "agent="; fi
+if a=$(sudo -n docker inspect --format '{{.State.Status}}|{{.State.StartedAt}}|{{.RestartCount}}|{{.Config.Image}}' {Name} 2>/dev/null); then echo "agent=$a"; elif sudo -n true 2>/dev/null; then echo "agent="; else echo "sudo=no"; fi
 '@
         # The agent container of the configured platform (K27).
         $agent = $Config.Agent
@@ -99,6 +99,10 @@ if a=$(sudo -n docker inspect --format '{{.State.Status}}|{{.State.StartedAt}}|{
                 $status.AgentStartedAt = $started
                 if ([int]::TryParse($restarts, [ref]$number)) { $status.AgentRestarts = $number }
                 $status.AgentImage = $image
+            }
+            elseif ($facts.sudo -eq 'no') {
+                # Not allowed to look is not the same as not there (#324).
+                $status.AgentState = 'unknown'
             }
             else {
                 $status.AgentState = 'missing'

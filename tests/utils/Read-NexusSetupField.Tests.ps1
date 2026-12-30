@@ -3,7 +3,7 @@
 param()
 
 BeforeAll {
-    foreach ($file in 'Read-NexusAnswer', 'Write-NexusSetupMessage', 'Get-NexusNodeName', 'ConvertTo-NexusHostList', 'Read-NexusSetupField') {
+    foreach ($file in 'Read-NexusAnswer', 'Write-NexusSetupMessage', 'Get-NexusNodeName', 'Copy-NexusHashtable', 'Get-NexusDefaultAgentUrl', 'ConvertTo-NexusHostList', 'Read-NexusSetupField') {
         . (Join-Path -Path $PSScriptRoot -ChildPath "../../src/utils/$file.ps1")
     }
 }

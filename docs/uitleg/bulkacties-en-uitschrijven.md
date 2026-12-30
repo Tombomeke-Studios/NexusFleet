@@ -46,7 +46,9 @@ Bovenaan staat `ConfirmImpact = 'High'`. Daardoor vraagt PowerShell per server o
 Met `-Confirm:$false` vraagt het niets, met `-WhatIf` geeft `ShouldProcess` altijd `$false` terug en wordt het een
 droge run.
 
-Het werk voor één server staat in `Invoke-NexusHostRemoval`, in vijf stappen:
+Het werk voor één server staat in `Invoke-NexusHostRemoval`, in vijf stappen. Voor het iets doet, vraagt het of de gebruiker
+`sudo` zonder wachtwoord mag. Zonder dat antwoordt elke controle "nee", en leek een draaiende agent afwezig: de node werd
+dan uitgeschreven, en de volgende heartbeat maakte hem opnieuw (#324).
 
 1. **Host**: één `ssh`-aanroep die alleen kijkt. Het script drukt `exists=yes|no` (de container) en `envfile=yes|no`
    af; `ConvertFrom-NexusFactLine` maakt daar een hashtable van. Antwoordt de server niet, dan stopt het hier en is
@@ -182,3 +184,4 @@ andere test en kijk welke verwachting dan breekt.
    welk resultaat?
 5. Hoe weet `Get-NexusServer` dat het alle pagina's gelezen heeft, en waarom staat `$items.Count -gt 0` in de
    voorwaarde van de lus?
+6. Wat is het verschil tussen "de agent is er niet" en "ik mag niet kijken", en waarom stopt `Remove-NexusNode` in dat tweede geval?

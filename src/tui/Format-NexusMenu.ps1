@@ -64,12 +64,9 @@ function Format-NexusMenu {
     )
 
     $color = -not $env:NO_COLOR
-    # One column stays free: some terminals wrap when the last column is written.
-    $room = [math]::Max(10, $Width - 1)
-    $cut = { param([string]$Text) if ($Text.Length -gt $room) { $Text.Substring(0, $room - 3) + '...' } else { $Text } }
 
     foreach ($line in $Title) {
-        & $cut $line
+        Format-NexusLine -Text $line -Width $Width
     }
 
     # The items that fit: the title, an empty line, the counter, the keys and the cursor's own line also need room.
@@ -84,7 +81,7 @@ function Format-NexusMenu {
         $cursor = if ($number -eq $Index) { '> ' } else { '  ' }
         $box = if (-not $Multiple) { '' } elseif ($number -in $Marked) { '[x] ' } else { '[ ] ' }
         $detail = if ($entry.Detail) { "  $($entry.Detail)" } else { '' }
-        $line = & $cut "$cursor$box$("$($entry.Label)".PadRight($labelWidth))$detail".TrimEnd()
+        $line = Format-NexusLine -Text "$cursor$box$("$($entry.Label)".PadRight($labelWidth))$detail".TrimEnd() -Width $Width
 
         # Colour goes on after the cut, so a colour code is never cut in two.
         if ($color -and $number -eq $Index) {
@@ -101,6 +98,6 @@ function Format-NexusMenu {
     }
     if ($Help) {
         ''
-        & $cut $Help
+        Format-NexusLine -Text $Help -Width $Width
     }
 }

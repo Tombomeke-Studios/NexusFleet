@@ -125,6 +125,19 @@ env-bestand. Nu:
    }
    ```
 
+**Welke container is van mij? (#322)** De vlag was nog niet genoeg. Tussen `docker stop` en `docker rename` heeft de oude
+agent nog de gewone naam. Weigerde Docker een van die twee, dan deed de rollback `docker rm -f` op de óude agent. De naam
+zegt dus niet van wie een container is. Daarom:
+
+1. `Invoke-NexusHostInstall` maakt per host één nummer: `State.InstallId`.
+2. Elke stap start zijn container met dat nummer als label: `docker run ... --label nexusfleet.install=<nummer>`.
+3. De rollback leest het label. Alleen een container met dít nummer mag weg.
+
+Drie stappen vervangen een container (`AgentContainer`, `AgentProxy`, `PortainerAgent`). Hun gedeelde stuk staat één keer in
+`src/utils/Get-NexusContainerUndoScript.ps1`. Daarna zegt de shellvariabele `$old` wat er aan de hand was: `kept` (de oude is
+nooit verplaatst), `restored` (de oude is teruggehernoemd) of `none` (er was er geen). De stap gebruikt dat om te weten
+welke bestanden hij moet terugzetten of weghalen.
+
 `RegisterNode` onthoudt in zijn `Test` het record zoals het was (`State.PreviousRecord`); zijn `Rollback` stuurt die
 oude naam, locatie en agentUrl terug met `POST /nodes`. Een outbound-agent waarvan de link werkt, houdt zijn eigen
 link-token (op de host gelezen), want een nieuw token zou de link van de oude agent verbreken.
@@ -231,3 +244,4 @@ Register-NexusStep -Name 'Firewall' -Order 20 -Test { $true } -Apply { }    # Or
    en wat doet de `Rollback` als een latere stap faalt?
 9. `Update-NexusNode` draait met een `Agent.Image` waarvan de tag niet bestaat. Wat gebeurt er met de agent die op de
    node draait, en welke regel in `AgentContainer.ps1` zorgt daarvoor?
+10. Waarom is de naam van een container niet genoeg om te weten of de rollback hem mag verwijderen, en wat is wel genoeg?

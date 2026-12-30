@@ -40,6 +40,8 @@ leest dat bestand, vult ontbrekende velden aan met de standaardwaarden, controle
    welke server en hoe hij eruit moet zien (`{ "address": "10.0.0.5" }`), in plaats van PowerShell's eigen "Cannot
    convert ... to type Hashtable" die geen server noemt (#281). De `-isnot [hashtable]`-controle gebeurt vóór
    `ConvertTo-NexusHostList`, want die functie neemt alleen hashtables aan (`[hashtable[]]$Entry`).
+   `-AsHashtable` maakt verschil tussen `"keyfile"` en `"keyFile"`, anders dan een gewone hashtable. `Copy-NexusHashtable`
+   zet alles over in een gewone, zodat een veld in elke schrijfwijze gevonden wordt (#321).
 3. Per server:
    - een onbekend veld (bijvoorbeeld `adress`) geeft een **waarschuwing**;
    - voor elk veld geldt: de waarde op de server zelf, anders die uit `defaults`, en voor `port` anders 22;
@@ -63,6 +65,11 @@ leest dat bestand, vult ontbrekende velden aan met de standaardwaarden, controle
   voorzichtige regel (kleine letters, cijfers, streepjes, max 63), omdat de naam ook de `NODE_ID` van de agent
   wordt, een logbestandsnaam, en misschien een DNS-naam. Dat staat zo in de help: het is een keuze van
   NexusFleet.
+- **`-cnotmatch` voor de naam.** `-notmatch` maakt geen verschil tussen hoofdletters en kleine letters, dus `Web1` glipte
+  door de regel "kleine letters" (#326). In NexusInfra zijn `web1` en `Web1` twee verschillende nodes.
+- **Een eigen `agentUrl` wordt bewaard, de standaard niet.** `Save-NexusUserInventory` schrijft alleen een `agentUrl` die
+  afwijkt van de standaard. Zonder die eigen waarde zag `Sync-NexusFleet` later een "verschil", en herstelde het de node
+  naar het verkeerde adres (#320). De standaard volgt uit de config en mag dus nog veranderen.
 - **Dubbels weigeren.** Twee servers met dezelfde naam zouden in NexusInfra dezelfde node worden. Twee keer
   dezelfde machine zou twee agents op dezelfde server proberen te zetten.
 - **Een waarschuwing voor onbekende velden** in plaats van een fout: een extra veld is onschuldig (misschien een
@@ -107,3 +114,5 @@ Import-NexusInventory "$env:TEMP/kapot.json"
 5. Waarom geeft de cmdlet de servers één voor één aan de pijplijn, en niet als één lijst?
 6. Wat zou er gebeuren met `"hosts": ["10.0.0.5"]` als `Import-NexusInventory` de servers niet eerst op hun type
    controleerde, en waarom is die fout slechter dan `NexusFleet.InventoryInvalid`?
+7. Wat is het verschil tussen `-match` en `-cmatch`, en waar in de inventaris maakt dat iets uit?
+8. Waarom bewaart NexusFleet de `agentUrl` van een host soms wel en soms niet?

@@ -132,6 +132,20 @@ De dekking wees nog zes ongeteste gedragingen aan (de sleutel en `known_hosts` b
 gebruikersnaam of `agentUrl` in de inventaris, een ontbrekend SecretManagement bij `-Save`, een andere fout dan 403 bij
 `Connect-NexusInfra`, een antwoord van het paneel dat geen JSON is); die hebben nu elk een test.
 
+### Shell-tests: het script echt uitvoeren
+
+Een mock ziet alleen de **tekst** van een script voor een host. Of het script na een fout halverwege de juiste toestand
+achterlaat, ziet hij niet. `tests/shell/HostScripts.Tests.ps1` (tag `LocalShell`, alleen op Linux) voert die scripts daarom
+echt uit in bash op de machine die test:
+
+- `tests/shell/LocalShell.ps1` zet een klein nagemaakt `docker` en `sudo` vooraan in het `PATH`. Een container is daar een
+  bestand met `running=yes` en `image=old`.
+- `Invoke-NexusHostCommand` is gemockt met een functie die het script aan `bash -c` geeft in plaats van aan `ssh`.
+- Een test kan een Docker-commando laten weigeren (`stop`, `rename`, `run`) en daarna kijken wat er op de "host" staat.
+
+Bij de eerste run faalden er 9 van de 23, door vier fouten die alle andere tests gemist hadden (#319, #322, #323, #324).
+Elk pad op de host staat in de map van de test, want het nagemaakte `sudo` voert alles uit als jezelf.
+
 ## 4. Waarom zo
 
 - **Een settings-bestand in de repo** in plaats van de regels telkens op de commandoregel mee te geven. Zo
@@ -331,3 +345,6 @@ Of op GitHub: tabblad **Actions** van de repository.
 11. Hoe vindt `tests/Quality.Tests.ps1` een config-sleutel waarvoor geen controleregel bestaat?
 12. Waarom is "de cmdlet heeft help" niet genoeg, en wat controleert de helptest nog meer?
 13. Waarom kon de help van een interne functie verdwijnen zonder dat een test het merkte, en hoe merkt de test het nu?
+14. Welke soorten tests heeft NexusFleet (unit, nagemaakte vloot, shell, lokale HTTP en SSH, integratie)? Geef voor elke soort een fout die alleen die
+    soort kan vinden.
+15. Waarom draaien de shell-tests niet op Windows, en waarom is dat geen probleem?

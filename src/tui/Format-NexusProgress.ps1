@@ -53,8 +53,6 @@ function Format-NexusProgress {
     )
 
     $color = -not $env:NO_COLOR
-    $room = [math]::Max(10, $Width - 1)
-    $cut = { param([string]$Text) if ($Text.Length -gt $room) { $Text.Substring(0, $room - 3) + '...' } else { $Text } }
     $bar = {
         param([double]$Part, [int]$Size, [char]$Mark = '#')
         $full = [int][math]::Floor($Part * $Size)
@@ -73,8 +71,8 @@ function Format-NexusProgress {
     $summary = "$finished of $($Entry.Count) done"
     if ($failed -gt 0) { $summary += ", $failed failed" }
 
-    & $cut "$Activity  $summary  $(& $time ($Now - $Started))"
-    & $cut "$(& $bar $average 40) $([math]::Floor(100 * $average))%"
+    Format-NexusLine -Text "$Activity  $summary  $(& $time ($Now - $Started))" -Width $Width
+    Format-NexusLine -Text "$(& $bar $average 40) $([math]::Floor(100 * $average))%" -Width $Width
     ''
 
     # The lines that fit: the three above, "and more", and the cursor's own line also need room.
@@ -100,7 +98,7 @@ function Format-NexusProgress {
         }
         # A failed host gets x, so a full bar never looks like a success.
         $mark = if ($item.State -eq 'Failed') { 'x' } else { '#' }
-        $line = & $cut "  $($item.Host.PadRight($nameWidth))  $(& $bar (& $part $item) 20 $mark)  $($spent.PadLeft(5))  $text"
+        $line = Format-NexusLine -Text "  $($item.Host.PadRight($nameWidth))  $(& $bar (& $part $item) 20 $mark)  $($spent.PadLeft(5))  $text" -Width $Width
         if ($color -and $item.State -eq 'Failed') {
             $line = "$($PSStyle.Foreground.BrightRed)$line$($PSStyle.Reset)"
         }

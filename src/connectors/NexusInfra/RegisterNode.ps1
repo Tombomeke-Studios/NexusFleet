@@ -15,7 +15,7 @@ Register-NexusStep -Connector 'NexusInfra' -Name 'RegisterNode' -Order 20 -Descr
         if (-not $node) { 'the node is not registered' }
         else {
             if ($node.name -ne $hostInfo.Name) { "name is '$($node.name)'" }
-            if ($node.location -ne $hostInfo.Location) { "location is '$($node.location)', not '$($hostInfo.Location)'" }
+            if ($node.location -cne $hostInfo.Location) { "location is '$($node.location)', not '$($hostInfo.Location)'" }
             if ($hostInfo.Reach -eq 'outbound') {
                 if ($node.connection -ne 'outbound') { 'connection is direct, not outbound' }
             }

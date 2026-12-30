@@ -1,0 +1,76 @@
+TOPIC
+    about_NexusFleet_Troubleshooting
+
+SHORT DESCRIPTION
+    How to find out what went wrong, and what to do about it.
+
+LONG DESCRIPTION
+    One machine that fails never stops the others. Its result says what
+    happened, so start there:
+
+        $result = Import-NexusInventory | Install-NexusNode
+        $result | Where-Object Success -EQ $false | Format-List Host, Step, Error
+
+    Step is the check or step that failed. Error says why, and most errors end
+    with a sentence that starts with "Fix:". A failed installation has been
+    undone, so you can fix the cause and simply run the same command again.
+
+MORE DETAIL
+    Every step of one machine, with what was rolled back:
+
+        $result[0].Steps
+
+    The log. Each command has a folder of its own, with one file per machine:
+
+        Get-ChildItem ~/.config/nexusfleet/logs | Select-Object -Last 1
+        Get-ChildItem $env:APPDATA\NexusFleet\logs | Select-Object -Last 1
+
+    (the first on Linux and macOS, the second on Windows). In the menu:
+    Show-NexusFleet, Machines, a machine, Log. Secrets are never in a log.
+
+    Without changing anything:
+
+        Import-NexusInventory | Test-NexusHost             # is it ready?
+        Import-NexusInventory | Sync-NexusFleet -WhatIf    # what differs?
+
+COMMON PROBLEMS
+    Reachable    The machine is off, or its address, port or firewall is
+                 wrong. A machine with only a private address needs a jumpHost.
+    SshAuth      The machine refuses the key. For a freshly installed machine:
+                 Add-NexusNode -Address <address> -User <user> prepares it.
+    Sudo         The user may not use sudo without a password. Add-NexusNode
+                 sets that up too.
+    Broker       The machine cannot reach NexusInfra's broker. Publish it on an
+                 address the machine can reach (BROKER_BIND in NexusInfra's
+                 .env), and open the port.
+    VerifyHealthy
+                 The agent runs but no heartbeat arrives. Look at the agent's
+                 log on the machine: sudo docker logs nexusinfra-node-agent
+    AgentReachable
+                 The node is healthy, but NexusInfra cannot call its agent.
+                 Open port 9100 for NexusInfra, or use reach outbound.
+
+ERROR IDS
+    A script should look at the id of an error, not at its text:
+
+        try { Get-NexusFleetStatus }
+        catch { if ($_.FullyQualifiedErrorId -like 'NexusFleet.NotConnected*') { Connect-NexusInfra } }
+
+    NexusFleet.NotConnected       Run Connect-NexusInfra first.
+    NexusFleet.AgentSecretMissing The agent's secrets are not known yet.
+    NexusFleet.InventoryInvalid   The inventory has problems; all are listed.
+    NexusApi.Unauthorized         The API token is wrong, expired or revoked.
+    NexusApi.Forbidden            The token lacks the scope write or admin.
+    NexusApi.Unreachable          The panel does not answer.
+
+    docs/troubleshooting.md lists all of them.
+
+SEE ALSO
+    about_NexusFleet
+    about_NexusFleet_Inventory
+    Test-NexusHost
+    Sync-NexusFleet
+    https://github.com/Tombomeke-Studios/NexusFleet/blob/dev/docs/troubleshooting.md
+
+KEYWORDS
+    error, log, Fix, preflight, rollback

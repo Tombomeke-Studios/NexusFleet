@@ -29,13 +29,13 @@ function Save-NexusUserInventory {
     $path = Join-Path -Path (Get-NexusUserFolder) -ChildPath 'inventory.json'
     $inventory = @{}
     if (Test-Path -LiteralPath $path -PathType Leaf) {
-        $inventory = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable
+        $inventory = Copy-NexusHashtable -Table (Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable)
     }
 
     # The entries already there, without the ones these hosts replace (same name, or same address and port behind the
     # same jump host: 10.0.0.4 in two private networks is two machines).
     $entries = [System.Collections.Generic.List[object]]::new()
-    foreach ($old in @($inventory.hosts | Where-Object { $_ })) {
+    foreach ($old in @($inventory.hosts | Where-Object { $_ } | ForEach-Object { Copy-NexusHashtable -Table $_ })) {
         $oldPort = if ($old.port) { $old.port } else { 22 }
         $replaced = $HostInfo | Where-Object { $_.Name -eq $old.name -or ($_.Address -eq $old.address -and $_.Port -eq $oldPort -and "$($_.JumpHost)" -eq "$($old.jumpHost)") }
         if (-not $replaced) {
@@ -43,7 +43,13 @@ function Save-NexusUserInventory {
         }
     }
 
-    # Only the fields that say something: an empty keyFile or role, or the default reach, is left out.
+    $config = Get-NexusConfig
+    $scheme = Get-NexusAgentScheme -Config $config
+    $agentPort = Get-NexusAgentPort -Config $config
+
+    # Only the fields that say something: an empty keyFile or role, or the default reach, is left out. Unless the file has
+    # a default of its own for it (you may write one by hand): leaving it out would then give the host that value.
+    $defaults = Copy-NexusHashtable -Table $inventory.defaults
     foreach ($nexusHost in $HostInfo) {
         $entry = [ordered]@{
             name     = $nexusHost.Name
@@ -52,11 +58,14 @@ function Save-NexusUserInventory {
             user     = $nexusHost.User
             location = $nexusHost.Location
         }
-        if ($nexusHost.KeyFile) { $entry.keyFile = $nexusHost.KeyFile }
+        # Its own agentUrl (a port forward, a private network). Not the default one: that follows from the config, so it
+        # must not be frozen here (#320).
+        if ($nexusHost.AgentUrl -and $nexusHost.AgentUrl -ne (Get-NexusDefaultAgentUrl -Address $nexusHost.Address -Scheme $scheme -Port $agentPort)) { $entry.agentUrl = $nexusHost.AgentUrl }
+        if ($nexusHost.KeyFile -or $defaults.keyFile) { $entry.keyFile = $nexusHost.KeyFile }
         if ($nexusHost.Role) { $entry.role = $nexusHost.Role }
-        if ($nexusHost.Reach -and $nexusHost.Reach -ne 'direct') { $entry.reach = $nexusHost.Reach }
-        if ($nexusHost.PSObject.Properties['JumpHost'] -and $nexusHost.JumpHost) { $entry.jumpHost = $nexusHost.JumpHost }
-        if ($nexusHost.PSObject.Properties['JumpKeyFile'] -and $nexusHost.JumpKeyFile) { $entry.jumpKeyFile = $nexusHost.JumpKeyFile }
+        if ($nexusHost.Reach -and ($nexusHost.Reach -ne 'direct' -or $defaults.reach)) { $entry.reach = $nexusHost.Reach }
+        if ($nexusHost.JumpHost -or $defaults.jumpHost) { $entry.jumpHost = "$($nexusHost.JumpHost)" }
+        if ($nexusHost.JumpKeyFile) { $entry.jumpKeyFile = $nexusHost.JumpKeyFile }
         $entries.Add($entry)
     }
 

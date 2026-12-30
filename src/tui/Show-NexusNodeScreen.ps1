@@ -47,7 +47,7 @@ function Show-NexusNodeScreen {
         if ($names.Count -eq 0) {
             return
         }
-        if ($names[0] -eq 'F5') {
+        if ($names[0] -eq '(refresh)') {
             $status = $null
             continue
         }

@@ -126,6 +126,29 @@ Describe 'A broker user per node in the node lab (K45)' -Tag 'Integration' {
         $check.Status | Should -Be 'Pass' -Because $check.Detail
     }
 
+    It 'makes the users of five nodes at the same time, each its own (#319)' {
+        # Install-NexusNode handles hosts in parallel, so their imports reach the broker together.
+        $names = 1..5 | ForEach-Object { "nexusfleet-many-$_" }
+        $manifest = (Resolve-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../../NexusFleet.psd1')).ProviderPath
+        try {
+            $names | ForEach-Object -ThrottleLimit 5 -Parallel {
+                $user = @{ name = $_; password_hash = 'kI3GCqW5JLMJa4iX1lo7X4D6XbYqlLgxIs30+P6tENUV2POR'; hashing_algorithm = 'rabbit_password_hashing_sha256'; tags = @() }
+                $definitions = @{ users = @($user) } | ConvertTo-Json -Depth 4 -Compress
+                $module = Import-Module -Name $using:manifest -PassThru
+                & $module {
+                    param($Config, $Definitions)
+                    $null = Invoke-NexusBrokerCommand -Config $Config -Purpose 'import a user' -Script "rmq_import $(ConvertTo-NexusShellArgument -Value $Definitions)"
+                } $using:config $definitions
+            }
+
+            $users = (& $broker -Script 'rmq list_users --formatter json').StdOut | ConvertFrom-Json
+            foreach ($name in $names) { $users.user | Should -Contain $name }
+        }
+        finally {
+            foreach ($name in $names) { $null = & $broker -Script "rmq delete_user '$name' 2>/dev/null || true" }
+        }
+    }
+
     It 'installs the node with its own broker user, with exactly the rights an agent needs' {
         $first[0].Success | Should -BeTrue -Because $first[0].Error
         ($first[0].Steps | Where-Object Step -EQ 'BrokerUser').Outcome | Should -Be 'Applied'

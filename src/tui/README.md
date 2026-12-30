@@ -8,6 +8,7 @@ What `Show-NexusFleet` and every choice of `Read-NexusAnswer` are drawn with. No
 | `Read-NexusKey.ps1` | Waits for one key; the only caller of `[Console]::ReadKey`, the seam the tests mock |
 | `Get-NexusScreenSize.ps1` | The size of the window, asked again for every drawing |
 | `Format-NexusMenu.ps1` | Makes the text of a menu; draws nothing, so every line can be tested |
+| `Format-NexusLine.ps1` | Any text as exactly one line that fits: `Write-NexusScreen` counts lines |
 | `Write-NexusScreen.ps1` | Draws lines over the previous ones; the only place with cursor escape codes |
 | `Select-NexusItem.ps1` | The loop: draw, wait for a key, move or mark, until Enter or Esc |
 | `Invoke-NexusScreenAction.ps1` | Runs one action: shows the command, the plan, asks, shows the result or the error |

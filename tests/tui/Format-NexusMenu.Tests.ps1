@@ -46,6 +46,13 @@ Describe 'Format-NexusMenu' {
         $lines.Count | Should -BeLessThan 10 -Because 'the cursor needs the last line'
     }
 
+    It 'keeps a title, label or detail of several lines on one line (#327)' {
+        $item = @(@{ Label = 'node-a'; Detail = "PROBLEM: first`nsecond" })
+        $lines = @(& $format @{ Title = "Not connected: one`ntwo"; Item = $item; Index = 0; Width = 80; Height = 24 })
+
+        $lines | Should -Be @('Not connected: one two', '> node-a  PROBLEM: first second')
+    }
+
     It 'cuts every line to the width of the terminal, so nothing wraps' {
         $long = @(@{ Label = 'x' * 100; Detail = 'y' * 100 })
         $lines = @(& $format @{ Title = 't' * 100; Item = $long; Help = 'h' * 100; Width = 40; Height = 24 })

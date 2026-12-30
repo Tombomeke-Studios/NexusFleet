@@ -44,6 +44,10 @@ function Update-NexusNode {
     NexusInfra's INTERNAL_API_TOKEN for the new agent containers, as a SecureString. Default: the stored secret, as
     in Install-NexusNode.
 
+    .PARAMETER AgentSecret
+    Portainer's AGENT_SECRET for the new agent containers (Platform = 'Portainer', K28), as a SecureString. Default: the
+    stored secret, as in Install-NexusNode.
+
     .EXAMPLE
     Import-NexusInventory ./config/inventory.json | Update-NexusNode -WhatIf
 
@@ -103,7 +107,9 @@ function Update-NexusNode {
 
         [securestring]$RabbitMqUrl,
 
-        [securestring]$InternalApiToken
+        [securestring]$InternalApiToken,
+
+        [securestring]$AgentSecret
     )
 
     begin {
@@ -141,6 +147,7 @@ function Update-NexusNode {
             $install = @{}
             if ($RabbitMqUrl) { $install.RabbitMqUrl = $RabbitMqUrl }
             if ($InternalApiToken) { $install.InternalApiToken = $InternalApiToken }
+            if ($AgentSecret) { $install.AgentSecret = $AgentSecret }
             $failedNode = $null
             $image = (Get-NexusAgentConfig -Config $config).Image
             $question = if ($connector.Operation.ContainsKey('SetMaintenance')) {

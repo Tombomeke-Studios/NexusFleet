@@ -201,7 +201,7 @@ printf '%s=%s\n' $(& $q $agent.EnvNames.NodeId) $(& $q $hostInfo.Name) \
     $(& $q $agent.EnvNames.InternalApiToken) "`$internal_token" \
     $reachEnv | sudo -n tee $envFile >/dev/null
 sudo -n chmod 600 $envFile
-sudo -n docker run -d --name $name \
+sudo -n docker run -d --name $name --label nexusfleet.install=$($Context.State.InstallId) \
     --restart $(& $q $agent.RestartPolicy) \
     --env-file $envFile $publish \
     -v $(& $q "$($agent.DockerSocket):$($agent.DockerSocket)") \
@@ -223,15 +223,14 @@ sudo -n docker run -d --name $name \
     }
     $agent = $Context.Config.Agent
     $name = ConvertTo-NexusShellArgument -Value $agent.ContainerName
-    $previous = ConvertTo-NexusShellArgument -Value "$($agent.ContainerName)-previous"
+    $undo = Get-NexusContainerUndoScript -ContainerName $agent.ContainerName -InstallId $Context.State.InstallId
     $envFile = ConvertTo-NexusShellArgument -Value $agent.EnvFile
     $envPrevious = ConvertTo-NexusShellArgument -Value "$($agent.EnvFile).previous"
-    # The new container goes. When Apply kept the agent that ran before, it comes back with its own env file, and
-    # starts again; else the new env file goes too (it holds the secrets). Never the backups volume: that is data.
+    # The new container goes. The agent that ran before comes back with its own env file, and starts again; without one
+    # the new env file goes too (it holds the secrets). Never the backups volume: that is data.
     $script = @"
-sudo -n docker rm -f $name >/dev/null 2>&1 || true
-if sudo -n docker inspect $previous >/dev/null 2>&1; then
-    sudo -n docker rename $previous $name
+$undo
+if [ "`$old" != none ]; then
     if sudo -n test -f $envPrevious; then sudo -n mv -f $envPrevious $envFile; fi
     sudo -n docker start $name >/dev/null
     echo restored=yes

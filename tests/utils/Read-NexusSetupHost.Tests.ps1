@@ -3,7 +3,7 @@
 param()
 
 BeforeAll {
-    foreach ($file in 'Read-NexusAnswer', 'Write-NexusSetupMessage', 'ConvertTo-NexusHostList', 'Get-NexusNodeName', 'Read-NexusSetupField', 'Read-NexusSetupHost') {
+    foreach ($file in 'Read-NexusAnswer', 'Write-NexusSetupMessage', 'Copy-NexusHashtable', 'Get-NexusDefaultAgentUrl', 'ConvertTo-NexusHostList', 'Get-NexusNodeName', 'Read-NexusSetupField', 'Read-NexusSetupHost') {
         . (Join-Path -Path $PSScriptRoot -ChildPath "../../src/utils/$file.ps1")
     }
     $keyFile = Join-Path -Path $TestDrive -ChildPath 'azure.pem'

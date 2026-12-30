@@ -54,11 +54,11 @@ Describe 'Invoke-NexusBrokerCommand' {
         }
     }
 
-    It 'imports definitions through a file of mode 600 in the container, removed right after (rmq_import)' {
+    It 'imports definitions through a file of its own in the container (mktemp: mode 600), removed right after (rmq_import)' {
         $null = & $run -Script "rmq_import '{}'"
 
         Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -ParameterFilter {
-            $Command -match [regex]::Escape('rmq_import() { timeout 60 $d exec "$c" sh -c ''f=/tmp/nexusfleet-definitions.json; umask 077; printf "%s" "$1" > "$f"; rabbitmqctl -q import_definitions "$f"; r=$?; rm -f "$f"; exit $r'' rmq_import "$1"; }')
+            $Command -match [regex]::Escape('rmq_import() { timeout 60 $d exec "$c" sh -c ''f=$(mktemp /tmp/nexusfleet-XXXXXX) || exit 1; printf "%s" "$1" > "$f"; rabbitmqctl -q import_definitions "$f"; r=$?; rm -f "$f"; exit $r'' rmq_import "$1"; }')
         }
     }
 

@@ -132,7 +132,7 @@ Describe 'Show-NexusFleet' {
     }
 
     It 'reads the lists again with F5' {
-        & $choose 'nodes' 'F5' '' 'servers' 'F5' '' 'quit'
+        & $choose 'nodes' '(refresh)' '' 'servers' '(refresh)' '' 'quit'
 
         Show-NexusFleet
 

@@ -93,6 +93,7 @@ never reads secrets back from a host. Run `Install-NexusNode -Force`.
 | Problem | Meaning |
 |---|---|
 | `NexusInfra reports it offline; the agent container is exited` | The agent stopped. `sudo docker logs nexusinfra-node-agent` says why; `Install-NexusNode` starts it again |
+| `the agent container could not be looked at: the ssh user may not use sudo without a password` | NexusFleet logs in, but may not ask Docker. `Add-NexusNode -Address <address> -User <user>` sets sudo up again. `Remove-NexusNode` stops for the same reason, before it changes anything |
 | `NexusInfra reports it offline; the agent container is missing` | The container was removed; `Install-NexusNode` recreates it |
 | `NexusInfra reports it offline` (agent running) | The agent runs but its heartbeats do not arrive: broker URL, password, or network |
 | `not registered in NexusInfra` | The host is in the inventory but not in the panel: run `Install-NexusNode` |
