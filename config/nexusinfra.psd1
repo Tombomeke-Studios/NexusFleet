@@ -36,6 +36,8 @@
         HostGateway     = 'host.docker.internal:host-gateway'
         # On the host: the agent's environment, secrets included (mode 600, only root can read it).
         EnvFile         = '/etc/nexusinfra/agent.env'
+        # On the host, only with Broker.Tls: the public certificate of the NexusFleet CA, which the agent trusts (K53).
+        CaFile          = '/etc/nexusinfra/nexusfleet-ca.pem'
         # Names of the environment variables the agent reads.
         # A token of its own for every agent, instead of the one shared INTERNAL_API_TOKEN (K50). Only when NexusInfra
         # supports it; an older NexusInfra keeps using the shared token.
@@ -50,6 +52,8 @@
             AgentToken       = 'AGENT_TOKEN'
             # Set to node when the agent reports under its own name (Broker.PerNodeUser with a NexusInfra that can, K51).
             ReportKeys       = 'REPORT_KEYS'
+            # Node's own variable for an extra CA to trust (Broker.Tls, K53).
+            ExtraCa          = 'NODE_EXTRA_CA_CERTS'
             # Only for a host with reach "outbound" (docs/agent-link.md).
             LinkUrl          = 'AGENT_LINK_URL'
             LinkToken        = 'AGENT_LINK_TOKEN'
@@ -111,8 +115,9 @@
     Broker         = @{
         Host          = ''
         Port          = 5672
-        # amqps:// (TLS) instead of amqp:// in the broker URL NexusFleet builds (K35). Only for a broker with a TLS
-        # listener and a certificate the agent trusts; NexusInfra's bundled broker has none. Set Port to its TLS port.
+        # TLS for every agent's connection to the broker (K35, K53). The broker needs a TLS listener with a certificate of
+        # the NexusFleet CA first: Export-NexusFleetCertificate -ServerFolder writes the files for it, and the guided
+        # setup does all of this. Set Port to the TLS port (5671) as well.
         Tls           = $false
         # A RabbitMQ user of its own for every node (K45): nexusfleet-<node>, with a random password and only the
         # rights its agent needs. Remove-NexusNode deletes it, so one node's access is revoked at once. NexusFleet makes

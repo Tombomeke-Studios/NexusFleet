@@ -10,6 +10,7 @@ function Get-NexusTrafficWarning {
 
     - A direct host without the agent proxy: anyone who reaches the machine reaches the agent, over plain HTTP.
     - A direct host with the proxy but without TLS: only the NexusInfra server gets in, but the token is readable.
+    - Any host while the broker connection has no TLS (Broker.Tls): the broker password is readable.
     - An outbound host whose link is ws://: no open port, but the link is not encrypted.
 
     One warning per kind, naming the hosts. Returns objects with Id (the kind) and Message; nothing when all is well.
@@ -55,6 +56,13 @@ function Get-NexusTrafficWarning {
             Id      = 'AgentNotEncrypted'
             Message = "Only the addresses in Agent.Proxy.AllowFrom reach the agent of $direct, but the token NexusInfra sends it is not encrypted. " +
             'Fix: turn on Agent.Proxy.Tls (docs/security.md#tls-to-the-agent-proxy).'
+        }
+    }
+    if (-not $Config.Broker.Tls) {
+        [pscustomobject]@{
+            Id      = 'BrokerNotEncrypted'
+            Message = "The agent of $($HostInfo.Name -join ', ') connects to the broker without encryption, its password included. " +
+            'Fix: run Start-NexusFleetSetup, which offers it, or turn on Broker.Tls (docs/security.md#tls-to-the-broker).'
         }
     }
     if ($outbound) {

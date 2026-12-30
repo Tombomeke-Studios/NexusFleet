@@ -14,7 +14,8 @@ Other ways (an inventory file, many hosts, scripts): the [user guide](user-guide
   the stack). The node's agent needs three values from that file; the guided setup reads them there itself, so you
   never copy them. (No SSH access? Then you type `RABBITMQ_USER`, `RABBITMQ_PASS` and `INTERNAL_API_TOKEN` instead.)
 - **The broker reachable from the VM.** The agent sends its heartbeats to NexusInfra's broker (RabbitMQ, port 5672),
-  which NexusInfra publishes on `127.0.0.1` unless told otherwise. See
+  which NexusInfra publishes on `127.0.0.1` unless told otherwise. When you let the setup encrypt that connection
+  (recommended), it is port **5671**, and the files the setup writes publish it. Without encryption, see
   [Before you start](user-guide.md#before-you-start) for `BROKER_BIND`; the guided setup checks it from the VM and
   says what to do when it fails.
 
@@ -39,8 +40,7 @@ the NexusInfra server instead of your PC: [deployment.md](deployment.md).) Then 
 - **outbound** (the safe standard, for a panel on `https://` with NexusInfra 0.4.1 or later): the agent connects to the
   panel itself, encrypted. You open nothing in Azure.
 - **direct** (when outbound is not possible): the panel calls the agent. The guided setup then offers to protect it:
-  Caddy lets only your NexusInfra server in, and the traffic is encrypted. Press Enter twice and follow the two steps
-  it shows for the NexusInfra server. In the VM's network security group, add an inbound rule for TCP **9101**, from the
+  Caddy lets only your NexusInfra server in, and the traffic is encrypted. In the VM's network security group, add an inbound rule for TCP **9101**, from the
   NexusInfra server's IP address only. Do not open 9100.
 
 ## 3. Prepare your computer
@@ -83,7 +83,7 @@ Answer its questions:
 | Node name, location | the defaults are fine, e.g. `node-20-31-4-5`, or a location such as `azure-westeurope` |
 | How does the panel reach the agent | Enter: `outbound` is proposed when your panel can do it |
 | *Only with `direct`:* let only the NexusInfra server reach the agent | Enter (`yes`), then check the IP address it proposes |
-| *Only with `direct`:* encrypt that traffic | Enter (`yes`), do the two steps it shows, then `yes` again |
+| Encrypt that traffic | Enter (`yes`), run the two commands it shows for the NexusInfra server, then Enter again |
 
 The setup then checks the VM. A failed check comes with a `Fix:` sentence: do what it says, then answer `retry`.
 It shows the plan, and after your `yes` it installs Docker and the agent, registers the node and waits until the

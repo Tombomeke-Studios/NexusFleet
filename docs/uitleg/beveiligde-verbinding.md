@@ -460,3 +460,65 @@ Invoke-Pester ./tests/connectors/NexusInfra, ./tests/core/Invoke-NexusHostInstal
    gedeeld tussen de nodes?
 6. Wat ging er mis toe elke host hetzelfde tijdelijke bestand in de broker gebruikte, en waarom vond een test met één node dat niet?
 7. Waarom moet de rollback de oude rechten teruggeven, en waarom wordt de oude queue pas in `Complete` verwijderd?
+
+# Deel 4: TLS naar de broker (K53)
+
+## Wat het doet
+
+Elke agent houdt een verbinding open met de broker. Daarover gaan zijn wachtwoord, de opdrachten en de heartbeats. Met
+`Broker.Tls` is die verbinding versleuteld, en controleert de agent of hij met de echte broker praat.
+
+## Waar het staat
+
+| Wat | Bestand |
+|---|---|
+| De bestanden voor de NexusInfra-server | `src/connectors/NexusInfra/Export-NexusServerFile.ps1`, via `Export-NexusFleetCertificate -ServerFolder` |
+| `amqp://` wordt `amqps://` | `src/connectors/NexusInfra/ConvertTo-NexusTlsBrokerUrl.ps1` |
+| De agent krijgt het CA-certificaat | `src/connectors/NexusInfra/AgentContainer.ps1`, `Get-NexusAuthorityFile.ps1` |
+| Het aanbod in de setup | `src/utils/Set-NexusSetupProtection.ps1` |
+| Tests | `tests/public/Install-NexusNode.Tests.ps1` (context K53) en `Install-NexusNode.BrokerTls.Integration.Tests.ps1` (echt, in CI) |
+
+## Hoe het werkt
+
+1. **Het certificaat.** De CA van NexusFleet (deel 2) ondertekent een certificaat voor het adres van de broker. Alleen wie de
+   sleutel heeft die erbij hoort, kan zich als die broker voordoen.
+2. **De server.** `docker-compose.override.yml` ligt naast het gewone compose-bestand. Docker Compose leest het vanzelf en
+   voegt het toe: de broker luistert dan ook op poort 5671, met TLS.
+3. **De agent.** AgentContainer schrijft het publieke CA-certificaat op de host, koppelt het in de container en zet
+   `NODE_EXTRA_CA_CERTS`. Node leest die variabele bij het starten en vertrouwt dan ook onze CA.
+4. **De Test** vergelijkt de hash van dat bestand op de host met de CA op deze computer. Is de CA nieuw, dan start de agent
+   opnieuw met de nieuwe.
+5. **De URL.** `GetSecrets` maakt van `amqp://...:5672` zelf `amqps://...:5671`. Zo hoef je een bewaarde URL niet opnieuw
+   in te geven.
+
+## Waarom zo
+
+- **Een override, geen wijziging in NexusInfra.** Zo werkt het ook met de versies die al uit zijn.
+- **Beide poorten blijven eerst open.** Anders vallen alle nodes weg op het moment dat je TLS aanzet.
+- **Het CA-certificaat is geen geheim**, dus het mag in het script staan. De sleutel van de CA verlaat je computer nooit.
+
+## PowerShell-concepten
+
+- **`-match` met benoemde groepen** (`(?<host>...)`, daarna `$Matches.host`): stukken uit een tekst halen.
+  <https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_regular_expressions>
+- **Parametersets**: `Export-NexusFleetCertificate` heeft `-Path` of `-ServerFolder`, nooit allebei.
+  <https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_parameter_sets>
+
+## Zelf proberen
+
+```powershell
+Export-NexusFleetCertificate -ServerFolder ./for-nexusinfra -BrokerHost 192.168.1.10
+Get-ChildItem ./for-nexusinfra -Recurse
+
+# In het node-lab: de echte test. De broker zegt zelf of de verbinding versleuteld is.
+Invoke-Pester ./tests/public/Install-NexusNode.BrokerTls.Integration.Tests.ps1 -TagFilter Integration -Output Detailed
+```
+
+Zien falen: maak de bestanden met een ander adres (`-BrokerHost 10.9.9.9`). De agent weigert dan de broker, de node wordt niet
+gezond en de installatie draait zichzelf terug.
+
+## Controlevragen
+
+1. Wat controleert de agent precies aan het certificaat van de broker, en wat gebeurt er als het adres niet klopt?
+2. Waarom mag het CA-certificaat leesbaar in een script staan, en de sleutel van de broker niet?
+3. Waarom blijft poort 5672 eerst nog open, en wanneer sluit je die?

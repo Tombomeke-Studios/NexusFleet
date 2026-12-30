@@ -106,6 +106,7 @@ With `Platform = 'Portainer'` these keys describe the Portainer server: `BaseUrl
 | `DockerSocket` | `/var/run/docker.sock` | absolute path | The host's Docker socket, mounted so the agent can run servers. |
 | `HostGateway` | `host.docker.internal:host-gateway` | `<name>:host-gateway` | Lets the agent reach a server's published port on the host. |
 | `EnvFile` | `/etc/nexusinfra/agent.env` | absolute file path | On the host: the agent's environment, secrets included. NexusFleet writes it with mode 600, owned by root. |
+| `CaFile` | `/etc/nexusinfra/nexusfleet-ca.pem` | absolute file path | On the host, only with `Broker.Tls`: the public certificate of the NexusFleet CA, which the agent trusts. |
 | `PerNodeToken` | `$true` | `$true`/`$false` | Give every agent a token of its own instead of the shared `INTERNAL_API_TOKEN`, when NexusInfra supports it ([security.md](security.md#a-token-per-node), K50). An older NexusInfra keeps the shared token. Off: the next install goes back to the shared token. |
 | `EnvNames.NodeId` | `NODE_ID` | variable name | The environment variable names the agent reads. Change them only when NexusInfra does. |
 | `EnvNames.RabbitMqUrl` | `RABBITMQ_URL` | variable name | |
@@ -113,6 +114,7 @@ With `Platform = 'Portainer'` these keys describe the Portainer server: `BaseUrl
 | `EnvNames.AgentUrl` | `AGENT_URL` | variable name | |
 | `EnvNames.AgentToken` | `AGENT_TOKEN` | variable name | The node's own token (`PerNodeToken`). |
 | `EnvNames.ReportKeys` | `REPORT_KEYS` | variable name | Set to `node` when the agent must report under its own name (`Broker.PerNodeUser` with a NexusInfra that has `node-routing`, K51). |
+| `EnvNames.ExtraCa` | `NODE_EXTRA_CA_CERTS` | variable name | Node's own variable for an extra CA to trust. Only with `Broker.Tls`. |
 | `EnvNames.LinkUrl` | `AGENT_LINK_URL` | variable name | For a host with `reach: outbound` only (see [agent-link.md](agent-link.md)). |
 | `EnvNames.LinkToken` | `AGENT_LINK_TOKEN` | variable name | |
 | `EnvNames.LinkInsecure` | `AGENT_LINK_ALLOW_INSECURE` | variable name | Set to `true` only when the link URL is `ws://` (a lab). |
@@ -145,7 +147,7 @@ With `Platform = 'Portainer'` these keys describe the Portainer server: `BaseUrl
 |---|---|---|---|
 | `Host` | `''` | host name or IP, or `''` | The broker's address **as seen from the hosts**. `''` means the host of `Api.BaseUrl`: NexusInfra runs the broker on the control plane, so with a panel at `https://panel.example.com` the hosts use `panel.example.com:5672`. Set it only when the hosts reach the broker under another name (a private address, say), and when NexusFleet runs on the control plane and talks to the panel on `localhost` without NexusInfra giving its public address (`PANEL_URL`): a broker on `localhost` is refused, because every node would look for it on itself ([deployment.md](deployment.md#on-the-nexusinfra-server)). `Test-NexusHost` checks it from each host; `Set-NexusAgentSecret` builds the broker URL with it. |
 | `Port` | `5672` | 1-65535 | The AMQP port. With `Tls`, the broker's TLS port (often `5671`); the `.env`'s `BROKER_PORT` is then not used. |
-| `Tls` | `$false` | `$true`/`$false` | Build the broker URL as `amqps://` (K35, [security.md](security.md#the-broker)): the agent connects over TLS and checks the broker's certificate against Node's public CAs. Only for a broker with a TLS listener; the broker of NexusInfra's bundle has none. |
+| `Tls` | `$false` | `$true`/`$false` | Every agent connects to the broker over TLS (`amqps://`) and trusts the NexusFleet CA next to the public ones ([security.md](security.md#tls-to-the-broker), K53). The broker needs its certificate first; the guided setup does all of it. Set `Port` too. |
 | `PerNodeUser` | `$false` | `$true`/`$false` | Give every node its own broker user `nexusfleet-<node>`, with a random password and only the rights its agent needs, and delete it with `Remove-NexusNode` (K45, [security.md](security.md#a-broker-user-per-node)). Made with `rabbitmqctl` over ssh on the control plane, so it needs `ControlPlane.Host` and `ControlPlane.User` (the config is refused without them), and that user must be able to run `docker` there (itself, or with `sudo -n`). Off: the step `BrokerUser` does not run, and every agent uses the shared user of NexusInfra's `.env`. Turning it off again later: `Install-NexusNode -Force` gives the agents the shared URL back; their users stay until `Remove-NexusNode` with the switch on. |
 | `ContainerName` | `'nexusinfra-rabbitmq'` | Docker container name | The broker's container on the control plane, as NexusInfra's compose files name it. Only used with `PerNodeUser`. |
 

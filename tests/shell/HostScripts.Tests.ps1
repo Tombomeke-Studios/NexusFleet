@@ -124,6 +124,23 @@ Describe 'Scripts for a host, run in bash' -Tag 'LocalShell' -Skip:(-not $IsLinu
             $lines | Should -Contain 'INTERNAL_API_TOKEN=internal-T0ken'
             $lines -like 'AGENT_TOKEN*' | Should -BeNullOrEmpty
         }
+
+        It 'writes the CA certificate whole, and names it, with Broker.Tls (K53)' {
+            $savedUserFolder = $env:NEXUSFLEET_HOME
+            $env:NEXUSFLEET_HOME = "$folder/home"
+            try {
+                $null = Export-NexusFleetCertificate -Path "$folder/exported.pem"
+                $config.Broker.Tls = $true
+
+                $null = & $item.Apply $context
+            }
+            finally {
+                $env:NEXUSFLEET_HOME = $savedUserFolder
+            }
+
+            Get-Content -LiteralPath $config.Agent.CaFile -Raw | Should -BeExactly (Get-Content -LiteralPath "$folder/exported.pem" -Raw)
+            Get-Content -LiteralPath "$folder/etc/agent.env" | Should -Contain "NODE_EXTRA_CA_CERTS=$($config.Agent.CaFile)"
+        }
     }
 
     Context 'preparing a fresh machine (Invoke-NexusHostBootstrap)' {

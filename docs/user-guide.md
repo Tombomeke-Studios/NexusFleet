@@ -191,14 +191,15 @@ It goes through six steps and only calls the cmdlets below, so the result is exa
    reach the agent (`direct`) or the agent connects out (`outbound`, behind NAT or a cloud firewall). Each answer is
    checked with the rules of an inventory. Then `Test-NexusHost` checks the machine; for every failed check you see
    its `Fix:` sentence, fix it, and choose `retry`, or `skip` the machine.
-   For the first `direct` machine it also asks, with `yes` as the default (K52):
-   - *Let only the NexusInfra server reach the agent?* This turns on [Caddy](security.md#the-agent-proxy). It proposes
+   It also asks, with `yes` as the default (K52):
+   - *Let only the NexusInfra server reach the agent?* Only for a `direct` machine. This turns on [Caddy](security.md#the-agent-proxy). It proposes
      the server's IP address.
-   - *Encrypt that traffic?* This turns on [TLS](security.md#tls-to-the-agent-proxy). It writes the two files for the
+   - *Encrypt that traffic?* This turns on [TLS to the broker](security.md#tls-to-the-broker), and for a `direct` machine
+     behind Caddy also [TLS to the agent](security.md#tls-to-the-agent-proxy). It writes the files for the
      NexusInfra server to `for-nexusinfra` in your user folder, and shows the commands to run. With `later` the machine
      is installed without encryption for now.
 
-   The choice is saved and counts for every direct node. A wrong address, or a server that does not trust the
+   The choice is saved and counts for every node. A wrong address, or a server that does not trust the
    certificate yet, fails at AgentReachable, and the machine is put back as it was.
 5. **The plan:** what `Install-NexusNode -WhatIf` would do per machine. Nothing changes before you answer `yes`.
 6. **Install:** `Install-NexusNode`, then the status (`Get-NexusFleetStatus`). It offers to save the machines in
@@ -801,7 +802,15 @@ Export-NexusFleetCertificate -Path ./nexusfleet-ca.pem
 Export-NexusFleetCertificate -Path ./nexusfleet-ca.pem | Select-Object Thumbprint, NotAfter
 ```
 
-The file holds only the public certificate. Give it to the orchestrator with a `docker-compose.override.yml` next to
+For everything the NexusInfra server needs at once, also for [TLS to the broker](security.md#tls-to-the-broker) (K53):
+
+```powershell
+Export-NexusFleetCertificate -ServerFolder ./for-nexusinfra
+```
+
+That folder holds the broker's private key: delete it after copying.
+
+The file of `-Path` holds only the public certificate. Give it to the orchestrator with a `docker-compose.override.yml` next to
 NexusInfra's compose file, step by step in [security.md](security.md#tls-to-the-agent-proxy), and only then turn on
 `Agent.Proxy.Tls.Enabled`. `Install-NexusNode` and `Sync-NexusFleet` then give every node a certificate, check it on
 every run, and renew it 30 days (`Agent.Proxy.Tls.RenewDays`) before it ends.

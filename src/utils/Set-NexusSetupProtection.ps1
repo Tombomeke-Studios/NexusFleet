@@ -1,18 +1,19 @@
 function Set-NexusSetupProtection {
     <#
     .SYNOPSIS
-    Offers, in the guided setup, to close the agent's port and to encrypt its traffic.
+    Offers, in the guided setup, to close the agent's port and to encrypt the traffic of the nodes.
 
     .DESCRIPTION
-    Part of step 4 of Start-NexusFleetSetup, asked once, for the first machine the panel reaches directly (K52). Two
-    questions, both yes by default:
-    1. Put Caddy in front of the agent (Agent.Proxy, K33), so only the NexusInfra server gets in. It proposes that
+    Part of step 4 of Start-NexusFleetSetup, asked once per way the panel reaches a machine (K52). Two questions, both
+    yes by default:
+    1. Only for a direct machine: put Caddy in front of the agent (Agent.Proxy, K33), so only the NexusInfra server gets in. It proposes that
        server's address, which the installation then proves: when it is wrong, NexusInfra cannot reach the agent, and
        the machine is put back as it was.
-    2. Encrypt the traffic (Agent.Proxy.Tls, K34). NexusInfra must trust NexusFleet's certificates first, and only its
-       administrator can arrange that: this writes the two files and shows the commands, and waits for the answer.
+    2. Encrypt the traffic: every agent's connection to the broker (Broker.Tls, K53), and for a direct machine also
+       NexusInfra's calls to the agent (Agent.Proxy.Tls, K34; only with Caddy). That takes a few files on the
+       NexusInfra server, which only its administrator can put there: this writes them, shows the commands and waits.
 
-    The choices are saved in config.psd1 of the user folder, so they count for every direct node from then on. With
+    The choices are saved in config.psd1 of the user folder, so they count for every node from then on. With
     -WhatIf (inherited from the setup) nothing is written.
 
     Returns the config to go on with: read again when something was saved, else the one given.
@@ -20,27 +21,34 @@ function Set-NexusSetupProtection {
     .PARAMETER Config
     The configuration (Get-NexusConfig).
 
+    .PARAMETER Direct
+    The panel reaches the machine directly, so the agent's own port matters too.
+
     .EXAMPLE
-    $config = Set-NexusSetupProtection -Config $config
+    $config = Set-NexusSetupProtection -Config $config -Direct
     #>
     [CmdletBinding(SupportsShouldProcess)]
     [OutputType([hashtable])]
     param(
         [Parameter(Mandatory)]
-        [hashtable]$Config
+        [hashtable]$Config,
+
+        [switch]$Direct
     )
 
     $proxy = $Config.Agent.Proxy
     $setting = @{}
 
-    if (-not $proxy.Enabled) {
+    $caddy = [bool]$proxy.Enabled
+    if ($Direct -and -not $caddy) {
         Write-NexusSetupMessage -Message "  The agent listens on port $($Config.Agent.Port), for everyone who can reach the machine. NexusFleet can put Caddy in front of it, so only your NexusInfra server gets in."
         $protect = Read-NexusAnswer -Prompt 'Let only the NexusInfra server reach the agent' -Choice 'yes', 'no' -Default 'yes'
         if ($protect -eq 'no') {
             Write-NexusSetupMessage -Message '  The port stays open. You can turn this on later: run this setup again, or see docs/security.md.'
-            return $Config
         }
-
+        $caddy = $protect -eq 'yes'
+    }
+    if ($caddy -and $Direct -and -not $proxy.Enabled) {
         # The control plane's own address when it is known: the panel's name can be a proxy such as Cloudflare.
         $server = @($Config.ControlPlane.Host, $Config.Broker.Host) | Where-Object { $_ -and -not (Test-NexusLoopbackHost -Name $_) } | Select-Object -First 1
         $proposal = Resolve-NexusAddress -Name "$server"
@@ -54,23 +62,36 @@ function Set-NexusSetupProtection {
         $setting['Agent.Proxy.AllowFrom'] = @($address)
     }
 
-    if (-not $proxy.Tls.Enabled) {
-        Write-NexusSetupMessage -Message '  NexusInfra sends the agent a token with every request. Without encryption, someone on the network in between can read it.'
-        $encrypt = Read-NexusAnswer -Prompt 'Encrypt that traffic (one step on the NexusInfra server)' -Choice 'yes', 'no' -Default 'yes'
-        if ($encrypt -eq 'yes' -and $PSCmdlet.ShouldProcess('the folder for-nexusinfra in the user folder', 'Write the certificate and compose file for the NexusInfra server')) {
-            $folder = Export-NexusOrchestratorTrust
-            Write-NexusSetupMessage -Message "  NexusInfra must trust NexusFleet's certificates first. The two files for that are in $folder."
-            Write-NexusSetupMessage -Message '  1. Copy both to the NexusInfra server, next to its docker-compose.yml and .env:'
-            Write-NexusSetupMessage -Message "       $(Get-NexusTrustCopyCommand -Config $Config -Folder $folder)"
+    # Caddy speaks https only when it is there; the broker is there for every node.
+    $agentTls = $Direct -and $caddy -and -not $proxy.Tls.Enabled
+    $brokerTls = -not $Config.Broker.Tls
+    # Without an address for the broker there is nothing to make a certificate for; the check of the machine says that.
+    $hasAddress = -not (Test-NexusLoopbackHost -Name $Config.Broker.Host)
+    if ($hasAddress -and ($agentTls -or $brokerTls)) {
+        Write-NexusSetupMessage -Message '  The machine and NexusInfra send each other passwords and tokens. Without encryption, someone on the network in between can read them.'
+        $encrypt = Read-NexusAnswer -Prompt 'Encrypt that traffic (two commands for the NexusInfra server)' -Choice 'yes', 'no' -Default 'yes'
+        if ($encrypt -eq 'yes' -and $PSCmdlet.ShouldProcess('the folder for-nexusinfra in the user folder', 'Write the TLS files for the NexusInfra server')) {
+            $folder = Join-Path -Path (Get-NexusUserFolder) -ChildPath 'for-nexusinfra'
+            $null = Export-NexusFleetCertificate -ServerFolder $folder -BrokerHost $Config.Broker.Host
+            $commands = Get-NexusServerFileCommand -Config $Config -Folder $folder
+            Write-NexusSetupMessage -Message "  The files for the NexusInfra server are in $folder. Two commands:"
+            Write-NexusSetupMessage -Message '  1. Copy them to that server, next to its docker-compose.yml and .env:'
+            Write-NexusSetupMessage -Message "       $($commands.Copy)"
             Write-NexusSetupMessage -Message '     (Is there a docker-compose.override.yml already? Do not replace it: add these lines to it.)'
-            Write-NexusSetupMessage -Message '  2. On that server, in that folder: docker compose up -d orchestrator'
+            Write-NexusSetupMessage -Message '  2. On that server, in that folder (the broker restarts, the game servers keep running):'
+            Write-NexusSetupMessage -Message "       $($commands.Apply)"
             Write-NexusSetupMessage -Message '     (A COMPOSE_FILE line in the .env needs one more change: docs/security.md#tls-to-the-agent-proxy.)'
+            Write-NexusSetupMessage -Message '  A firewall in front of that server must let the machine in on port 5671.'
             $done = Read-NexusAnswer -Prompt 'Done on the NexusInfra server (later: install without encryption for now)' -Choice 'yes', 'later' -Default 'yes'
-            if ($done -eq 'yes') {
-                $setting['Agent.Proxy.Tls.Enabled'] = $true
+            if ($done -eq 'later') {
+                Write-NexusSetupMessage -Message '  Not encrypted yet. Run the two commands when you can, then this setup again.'
             }
-            else {
-                Write-NexusSetupMessage -Message '  Not encrypted yet. Do the two steps when you can, then run this setup again.'
+            elseif ($brokerTls) {
+                $setting['Broker.Tls'] = $true
+                $setting['Broker.Port'] = 5671
+            }
+            if ($done -eq 'yes' -and $agentTls) {
+                $setting['Agent.Proxy.Tls.Enabled'] = $true
             }
         }
     }
@@ -78,12 +99,12 @@ function Set-NexusSetupProtection {
     if ($setting.Count -eq 0) {
         return $Config
     }
-    if (-not $PSCmdlet.ShouldProcess('your NexusFleet settings (config.psd1 in the user folder)', 'Protect the agent of every direct node')) {
+    if (-not $PSCmdlet.ShouldProcess('your NexusFleet settings (config.psd1 in the user folder)', 'Protect the nodes')) {
         Write-NexusSetupMessage -Message '  Not turned on (-WhatIf): the plan below is without it.'
         return $Config
     }
     $path = Save-NexusUserConfig -Setting $setting
-    Write-NexusSetupMessage -Message "  Turned on for every direct node, and saved in $path. Direct nodes you already have follow with Sync-NexusFleet."
+    Write-NexusSetupMessage -Message "  Turned on for every node, and saved in $path. Nodes you already have follow with Sync-NexusFleet."
     if ($setting['Agent.Proxy.Enabled']) {
         Write-NexusSetupMessage -Message "  Is there a cloud firewall? Let $address in on port $($proxy.Port), and close port $($Config.Agent.Port)."
     }

@@ -73,6 +73,54 @@ Describe 'Install-NexusNode' {
         Get-Content -Path (Join-Path -Path $runContext.LogDirectory -ChildPath 'run.log') -Raw | Should -Match 'listens on port 9100'
     }
 
+    Context 'TLS to the broker (Broker.Tls, K53)' {
+        BeforeAll {
+            $brokerTlsConfig = & $module { Get-NexusConfig }
+            $brokerTlsConfig.Broker.Host = 'broker'
+            $brokerTlsConfig.Broker.Port = 5671
+            $brokerTlsConfig.Broker.Tls = $true
+            $savedUserFolder = $env:NEXUSFLEET_HOME
+        }
+
+        BeforeEach {
+            $env:NEXUSFLEET_HOME = Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))
+            $agentHost = $fake.Hosts['10.0.0.1']
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith {
+                Invoke-FakeHostCommand -Fake $fake -HostName $HostName -Command $Command -Secret $PesterBoundParameters.Secret
+            }
+        }
+
+        AfterEach {
+            $env:NEXUSFLEET_HOME = $savedUserFolder
+        }
+
+        It 'moves an existing agent to amqps with the CA, and a second run changes nothing' {
+            $null = $hosts[0] | Install-NexusNode -ThrottleLimit 1 -WarningAction SilentlyContinue
+            $agentHost.BrokerUrl | Should -BeLike 'amqp://*'
+            Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { $brokerTlsConfig }
+
+            $plan = $hosts[0] | Install-NexusNode -ThrottleLimit 1 -WhatIf -WarningAction SilentlyContinue
+            $moved = $hosts[0] | Install-NexusNode -ThrottleLimit 1 -WarningAction SilentlyContinue
+            $again = $hosts[0] | Install-NexusNode -ThrottleLimit 1 -WarningAction SilentlyContinue
+
+            ($plan.Steps | Where-Object Step -EQ 'AgentContainer').Detail | Should -Match 'broker with TLS'
+            $moved.Success | Should -BeTrue -Because $moved.Error
+            $agentHost.BrokerUrl | Should -Be 'amqps://fleet:stored-pass@broker:5671'
+            $exported = Join-Path -Path $env:NEXUSFLEET_HOME -ChildPath 'exported.pem'
+            $null = Export-NexusFleetCertificate -Path $exported
+            $agentHost.CaHash | Should -Be (Get-FileHash -Path $exported).Hash.ToLowerInvariant() -Because 'the agent gets exactly the CA of this computer'
+            $again.Changed | Should -BeFalse
+        }
+
+        It 'gives an agent the new CA when it changed' {
+            Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { $brokerTlsConfig }
+            $null = $hosts[0] | Install-NexusNode -ThrottleLimit 1 -WarningAction SilentlyContinue
+            $agentHost.CaHash = 'another'
+
+            ($hosts[0] | Install-NexusNode -ThrottleLimit 1 -WarningAction SilentlyContinue).Changed | Should -BeTrue
+        }
+    }
+
     It 'changes nothing on a second run' {
         $null = $hosts | Install-NexusNode -ThrottleLimit 1
         $fake.Changes.Clear()

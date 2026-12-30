@@ -325,6 +325,9 @@ Register-NexusConnector -Name 'NexusInfra' -Description 'NexusInfra: self-hosted
         param([hashtable]$Context)
         $config = $Context.Config
         $found = Get-NexusAgentSecret -Config $config -RabbitMqUrl $Context.Given.RabbitMqUrl -InternalApiToken $Context.Given.InternalApiToken
+        if ($config.Broker.Tls) {
+            $found.RabbitMqUrl = ConvertTo-NexusTlsBrokerUrl -Url $found.RabbitMqUrl -Port $config.Broker.Port
+        }
         Assert-NexusBrokerUrl -Url $found.RabbitMqUrl -ExpectedHost $config.Broker.Host
         @{ RabbitMqUrl = $found.RabbitMqUrl; InternalApiToken = $found.InternalApiToken }
     }
@@ -360,7 +363,7 @@ Register-NexusConnector -Name 'NexusInfra' -Description 'NexusInfra: self-hosted
                 Test = "timeout 3 bash -c '</dev/tcp/$($config.Broker.Host)/$($config.Broker.Port)'"
                 Pass = "broker $broker reachable from the host"
                 Fail = "broker $broker is not reachable from the host (the agent needs it for heartbeats)"
-                Fix  = "Fix: on the control plane, publish the broker on an address this host can reach (BROKER_BIND in NexusInfra's .env) and let port $($config.Broker.Port) through its firewall; Broker.Host in the config must be that address."
+                Fix  = "Fix: on the control plane, publish the broker on an address this host can reach ($(if ($config.Broker.Tls) { 'the TLS files of docs/security.md#tls-to-the-broker' } else { "BROKER_BIND in NexusInfra's .env" })) and let port $($config.Broker.Port) through its firewall; Broker.Host in the config must be that address."
             }
         }
 

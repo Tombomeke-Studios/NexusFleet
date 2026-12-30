@@ -13,7 +13,7 @@ BeforeAll {
 
 Describe 'Get-NexusTrafficWarning' {
     BeforeEach {
-        $config = @{ Agent = @{ Port = 9100; Link = @{ Url = ''; Path = '/agent-link' }; Proxy = @{ Enabled = $false; Tls = @{ Enabled = $false } } } }
+        $config = @{ Broker = @{ Tls = $true }; Agent = @{ Port = 9100; Link = @{ Url = ''; Path = '/agent-link' }; Proxy = @{ Enabled = $false; Tls = @{ Enabled = $false } } } }
     }
 
     It 'says that the port of a direct node is open, names only that node, and says how to fix it' {
@@ -36,6 +36,14 @@ Describe 'Get-NexusTrafficWarning' {
         $config.Agent.Proxy.Tls.Enabled = $true
 
         Get-NexusTrafficWarning -HostInfo $direct -Config $config -Session $https | Should -BeNullOrEmpty
+    }
+
+    It 'says for every node that the broker password is readable while Broker.Tls is off' {
+        $config.Broker.Tls = $false
+
+        $warning = @(Get-NexusTrafficWarning -HostInfo $direct, $outbound -Config $config -Session $https) | Where-Object Id -EQ 'BrokerNotEncrypted'
+
+        $warning.Message | Should -Match 'node-a, node-b.*Fix: '
     }
 
     It 'says that an outbound node is not encrypted when the panel is on http' {

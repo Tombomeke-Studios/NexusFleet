@@ -90,6 +90,7 @@ function Get-LocalConfig {
     param([object]$Module, [string]$Path)
     $config = & $Module { Get-NexusConfig }
     $config.Agent.EnvFile = "$Path/etc/agent.env"
+    $config.Agent.CaFile = "$Path/etc/nexusfleet-ca.pem"
     $config.PortainerAgent.EnvFile = "$Path/etc/portainer.env"
     $config.Agent.Proxy.ConfigFile = "$Path/etc/Caddyfile"
     $config.Agent.Proxy.Tls.CertificateFile = "$Path/etc/agent.crt"

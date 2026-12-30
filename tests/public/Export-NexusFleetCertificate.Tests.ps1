@@ -3,7 +3,7 @@
 param()
 
 BeforeAll {
-    $null = Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../NexusFleet.psd1') -Force -PassThru
+    $module = Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../NexusFleet.psd1') -Force -PassThru
     $savedUserFolder = $env:NEXUSFLEET_HOME
 }
 
@@ -37,6 +37,37 @@ Describe 'Export-NexusFleetCertificate' {
         $two = Export-NexusFleetCertificate -Path (Join-Path -Path $TestDrive -ChildPath 'two.pem')
 
         $two.Thumbprint | Should -Be $one.Thumbprint
+    }
+
+    Context '-ServerFolder (K53)' {
+        BeforeEach {
+            $folder = Join-Path -Path $env:NEXUSFLEET_HOME -ChildPath 'server'
+        }
+
+        It 'writes a broker certificate for that address, signed by the CA, with its key and settings' {
+            $null = Export-NexusFleetCertificate -ServerFolder $folder -BrokerHost 'broker.example.com'
+
+            $ca = [System.Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem((Get-Content -Path "$folder/nexusfleet-ca.pem" -Raw))
+            $pem = Get-Content -Path "$folder/broker-tls/broker.crt" -Raw
+            & $module { param($Pem, $Ca) Test-NexusNodeCertificate -CertificatePem $Pem -Address 'broker.example.com' -Authority $Ca -RenewDays 1000 } $pem $ca | Should -BeNullOrEmpty
+            { [System.Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem($pem, (Get-Content -Path "$folder/broker-tls/broker.key" -Raw)) } | Should -Not -Throw
+            Get-Content -Path "$folder/broker-tls/tls.conf" -Raw | Should -Match 'listeners.ssl.default = 5671'
+        }
+
+        It 'writes files Linux can read, and mounts every file it writes' {
+            $null = Export-NexusFleetCertificate -ServerFolder $folder -BrokerHost '10.0.0.2'
+
+            $override = Get-Content -Path "$folder/docker-compose.override.yml" -Raw
+            foreach ($file in Get-ChildItem -Path $folder -Recurse -File) {
+                Get-Content -Path $file.FullName -Raw | Should -Not -Match "`r"
+                if ($file.Name -ne 'docker-compose.override.yml') { $override | Should -Match ([regex]::Escape("/$($file.Name):")) }
+            }
+        }
+
+        It 'refuses an address that every node would look for on itself' {
+            { Export-NexusFleetCertificate -ServerFolder $folder -BrokerHost 'localhost' } | Should -Throw -ErrorId 'NexusFleet.BrokerHostLoopback*'
+            Test-Path -Path $folder | Should -BeFalse
+        }
     }
 
     It 'makes nothing with -WhatIf, and logs the dry run' {
