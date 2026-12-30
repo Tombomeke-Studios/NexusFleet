@@ -119,6 +119,10 @@ $kept = @(Get-Content -Path $envFile | Where-Object { $_ -notmatch '^(NEXUSINFRA
 if (-not ($kept | Where-Object { $_ -like 'FRESH_PASSWORD=*' })) {
     $kept += "FRESH_PASSWORD=$([Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(24)).ToLower())"
 }
+# The key NexusInfra seals each node's token with (K50): exactly 32 bytes. Kept, else the stored tokens no longer open.
+if (-not ($kept | Where-Object { $_ -like 'SECRETS_KEY=*' })) {
+    $kept += "SECRETS_KEY=$([Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLower())"
+}
 $lines = $kept + "NEXUSINFRA_VERSION=$Version" + "FLEET_RUNNER_URL=$runnerUrl" + "LAB_AGENT_IMAGE=$agentImage"
 Set-Content -Path $envFile -Value $lines
 $settings = @{}

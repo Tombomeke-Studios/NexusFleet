@@ -95,4 +95,4 @@ Klaar met de kernvragen? Dan heeft elk bestand onderaan zijn eigen controlevrage
 | [ ] [status](status.md) | [ ] [config-en-geheimen](config-en-geheimen.md) | [ ] [backups](backups.md) | [ ] [lab-vms](lab-vms.md) |
 | [ ] [weergave](weergave.md) | [ ] [geheimen-uit-env](geheimen-uit-env.md) | [ ] [tui](tui.md) | [ ] [runner](runner.md) |
 | [ ] [eenvoudig-pad](eenvoudig-pad.md) | [ ] [bereikbaarheid](bereikbaarheid.md) | [ ] [host-klaarzetten](host-klaarzetten.md) | |
-| [ ] [begeleide-setup](begeleide-setup.md) | [ ] [agent-link](agent-link.md) | | |
+| [ ] [begeleide-setup](begeleide-setup.md) | [ ] [agent-link](agent-link.md) | [ ] [agent-token](agent-token.md) | |

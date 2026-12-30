@@ -71,9 +71,10 @@ Import-NexusInventory ./config/inventory.json | Install-NexusNode
 |---|---|---|---|
 | Docker | `command -v docker && sudo -n docker info` | `apt-get install docker.io`, daemon starten | pakket weer verwijderen |
 | RegisterNode | staat de node in `GET /nodes`, met dezelfde naam, locatie, agentUrl? | `POST /nodes` | `DELETE /nodes/:id`, alleen als het record vóór de run niet bestond |
+| AgentToken | heeft de node een eigen token, bij NexusInfra en in het env-bestand? (kent NexusInfra dat niet: in orde) | `POST /nodes/<id>/agent-token` | het token weer vergeten, als er vóór de run geen was |
 | AgentContainer | draait de container, met het juiste image, restart policy, poort, volume, socket, host-gateway, `NODE_ID`, `AGENT_URL`? | env-bestand schrijven (geheimen via stdin), container (opnieuw) maken | container en env-bestand weg, het backup-volume nooit |
 | VerifyHealthy | zegt `GET /nodes` `healthy`? (nooit "al in orde" als deze run de agent startte) | eerst `DegradedAfterSeconds` wachten als de agent net (opnieuw) startte, dan `GET /nodes` herhalen tot `healthy`, of opgeven na de time-out | niets |
-| AgentReachable | antwoordt `GET /nodes/<id>/disk`? Dan belde de orchestrator de agent met het `INTERNAL_API_TOKEN` | niets te wijzigen: nog één keer proberen, en anders falen met wat je moet nakijken | niets |
+| AgentReachable | antwoordt `GET /nodes/<id>/disk`? Dan belde de orchestrator de agent met het token van die node (of het gedeelde `INTERNAL_API_TOKEN`) | niets te wijzigen: nog één keer proberen, en anders falen met wat je moet nakijken | niets |
 
 De agent-stap stuurt de twee geheimen als twee regels over stdin; op de server leest bash ze en schrijft ze in een
 bestand dat alleen root kan lezen:

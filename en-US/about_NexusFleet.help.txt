@@ -190,6 +190,9 @@ SECRETS
 
         Set-NexusAgentSecret
 
+    When NexusInfra supports it, every agent gets a token of its own instead
+    of INTERNAL_API_TOKEN (Agent.PerNodeToken in the config).
+
     The broker URL is checked before any host is touched.
 
     They reach a host over the stdin of ssh, never on a command line, and are

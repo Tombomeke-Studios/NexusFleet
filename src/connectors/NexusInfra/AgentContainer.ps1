@@ -18,6 +18,11 @@ Register-NexusStep -Connector 'NexusInfra' -Name 'AgentContainer' -Order 30 -Des
         $Context.State.Detail = 'the agent gets its own broker user'
         return $false
     }
+    # The step AgentToken (27, K50) changes the token NexusInfra calls this agent with.
+    if ($Context.State.AgentTokenChanging) {
+        $Context.State.Detail = 'the token of the agent changes'
+        return $false
+    }
     $agent = $Context.Config.Agent
     $hostInfo = $Context.HostInfo
     $outbound = $hostInfo.Reach -eq 'outbound'
@@ -140,7 +145,15 @@ sudo -n docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$c"
     if ($Context.State.BrokerUrl) {
         $brokerUrl = $Context.State.BrokerUrl
     }
-    $secrets = @($brokerUrl, $Context.Secrets.InternalApiToken)
+    # The node's own token (step AgentToken, K50) takes the place of the shared one, so the shared one never reaches this
+    # host. It is written under both names: an agent image from before AGENT_TOKEN then accepts it too.
+    $internalToken = $Context.Secrets.InternalApiToken
+    $ownTokenEnv = ''
+    if ($Context.State.AgentToken) {
+        $internalToken = $Context.State.AgentToken
+        $ownTokenEnv = "$(& $q $agent.EnvNames.AgentToken) " + '"$internal_token"'
+    }
+    $secrets = @($brokerUrl, $internalToken)
     $keepToken = ''
     if ($outbound) {
         # A new link token cuts the link of the agent that runs now (NexusInfra keeps only the newest), so a rollback
@@ -199,7 +212,7 @@ $keepToken
 printf '%s=%s\n' $(& $q $agent.EnvNames.NodeId) $(& $q $hostInfo.Name) \
     $(& $q $agent.EnvNames.RabbitMqUrl) "`$rabbitmq_url" \
     $(& $q $agent.EnvNames.InternalApiToken) "`$internal_token" \
-    $reachEnv | sudo -n tee $envFile >/dev/null
+    $ownTokenEnv $reachEnv | sudo -n tee $envFile >/dev/null
 sudo -n chmod 600 $envFile
 sudo -n docker run -d --name $name --label nexusfleet.install=$($Context.State.InstallId) \
     --restart $(& $q $agent.RestartPolicy) \

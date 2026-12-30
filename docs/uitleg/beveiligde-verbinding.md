@@ -383,8 +383,8 @@ toegang van één node meteen ingetrokken is.
   tonen die niets doet, en veranderden alle bestaande tests en de demo.
 - **De rechten zo smal als de agent toelaat.** De agent declareert de gedeelde exchanges zelf, dus heeft hij daarop
   configure nodig; maar andermans queue matcht geen enkele regex, dus hij kan die niet lezen of verwijderen.
-- **Eerlijk:** opdrachten gaan naar elke node (NexusInfra #604), dus een node ziet ze nog in zijn eigen queue; en het
-  gedeelde `INTERNAL_API_TOKEN` blijft tot NexusFleet het token per node van NexusInfra #602 gebruikt (#299).
+- **Eerlijk:** opdrachten gaan naar elke node (NexusInfra #604), dus een node ziet ze nog in zijn eigen queue; het
+  gedeelde `INTERNAL_API_TOKEN` is intussen vervangen door een token per node ([agent-token.md](agent-token.md), K50).
 
 ## PowerShell-concepten
 

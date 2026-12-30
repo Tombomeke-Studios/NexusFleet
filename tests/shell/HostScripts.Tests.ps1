@@ -98,6 +98,34 @@ Describe 'Scripts for a host, run in bash' -Tag 'LocalShell' -Skip:(-not $IsLinu
         }
     }
 
+    Context 'the token in the agent''s env file (K50)' {
+        BeforeEach {
+            $item = & $module { Get-NexusStep -Connector 'NexusInfra' } | Where-Object Name -EQ 'AgentContainer'
+            $context = Get-TestStepContext -Module $module
+            $context.Config = $config
+            $null = New-Item -Path "$folder/etc" -ItemType Directory
+        }
+
+        It 'writes the node''s own token under both names, and not the shared one' {
+            $context.State.AgentToken = ConvertTo-SecureString -String 'nxa_own' -AsPlainText -Force
+
+            $null = & $item.Apply $context
+
+            $lines = Get-Content -LiteralPath "$folder/etc/agent.env"
+            $lines | Should -Contain 'AGENT_TOKEN=nxa_own'
+            $lines | Should -Contain 'INTERNAL_API_TOKEN=nxa_own'
+            $lines -join ' ' | Should -Not -Match 'internal-T0ken'
+        }
+
+        It 'writes only the shared token when the node has none of its own' {
+            $null = & $item.Apply $context
+
+            $lines = Get-Content -LiteralPath "$folder/etc/agent.env"
+            $lines | Should -Contain 'INTERNAL_API_TOKEN=internal-T0ken'
+            $lines -like 'AGENT_TOKEN*' | Should -BeNullOrEmpty
+        }
+    }
+
     Context 'preparing a fresh machine (Invoke-NexusHostBootstrap)' {
         BeforeEach {
             $prepare = {

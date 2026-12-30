@@ -37,11 +37,17 @@
         # On the host: the agent's environment, secrets included (mode 600, only root can read it).
         EnvFile         = '/etc/nexusinfra/agent.env'
         # Names of the environment variables the agent reads.
+        # A token of its own for every agent, instead of the one shared INTERNAL_API_TOKEN (K50). Only when NexusInfra
+        # supports it; an older NexusInfra keeps using the shared token.
+        PerNodeToken    = $true
+
         EnvNames        = @{
             NodeId           = 'NODE_ID'
             RabbitMqUrl      = 'RABBITMQ_URL'
             InternalApiToken = 'INTERNAL_API_TOKEN'
             AgentUrl         = 'AGENT_URL'
+            # The node's own token (PerNodeToken).
+            AgentToken       = 'AGENT_TOKEN'
             # Only for a host with reach "outbound" (docs/agent-link.md).
             LinkUrl          = 'AGENT_LINK_URL'
             LinkToken        = 'AGENT_LINK_TOKEN'

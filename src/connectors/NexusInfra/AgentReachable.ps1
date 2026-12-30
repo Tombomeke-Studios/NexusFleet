@@ -31,8 +31,13 @@ Register-NexusStep -Connector 'NexusInfra' -Name 'AgentReachable' -Order 50 -Des
         # With the agent proxy on (K33) the control plane calls the proxy's port, and the proxy only lets AllowFrom in.
         $port = Get-NexusAgentPort -Config $Context.Config
         $allowList = if ($Context.Config.Agent.Proxy.Enabled) { ', is its address in Agent.Proxy.AllowFrom' } else { '' }
+        # Which token NexusInfra calls the agent with: the node's own (K50), or the shared one.
+        $tokenAdvice = 'is the INTERNAL_API_TOKEN the same as in its .env?'
+        if ($Context.State.AgentToken) {
+            $tokenAdvice = 'does it still work after Install-NexusNode -Force, which gives the agent a new token?'
+        }
         throw "NexusInfra cannot reach the agent of $name at $($Context.HostInfo.AgentUrl): " +
         "$($caught.Exception.Message) Can the control plane open port $port on this host " +
-        "(firewall, port forwarding, the agentUrl in the inventory)$allowList, and is the INTERNAL_API_TOKEN the same as in its .env?"
+        "(firewall, port forwarding, the agentUrl in the inventory)$allowList, and $tokenAdvice"
     }
 }

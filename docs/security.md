@@ -9,7 +9,7 @@ them, and what it deliberately does not do.
 |---|---|---|
 | API token (`nxi_...`) | NexusInfra token of a platform administrator, with the scopes `write` and `admin` | The secret store (`Api.SecretName`, see below) or the `-Token` parameter |
 | Broker URL | `amqp://user:password@host:5672`, so it contains the broker's password | Nowhere by default: built on every run from NexusInfra's own `.env` (`ControlPlane`, K23). A value set by hand: the secret store (`Agent.SecretNames.RabbitMqUrl`) or `-RabbitMqUrl`. Checked before any host is touched |
-| `INTERNAL_API_TOKEN` | NexusInfra's shared token between the orchestrator and the agents | Nowhere by default: read on every run from NexusInfra's `.env`. A value set by hand: the secret store (`Agent.SecretNames.InternalApiToken`) or `-InternalApiToken` |
+| `INTERNAL_API_TOKEN` | NexusInfra's shared token between the orchestrator and the agents that have no [token of their own](#a-token-per-node) | Nowhere by default: read on every run from NexusInfra's `.env`. A value set by hand: the secret store (`Agent.SecretNames.InternalApiToken`) or `-InternalApiToken` |
 | Login and sudo password of a fresh host | Only to prepare a freshly installed machine once (K24): the password of its user | Nowhere: typed (or `-Password`), handed to ssh through a small `SSH_ASKPASS` program that prints an environment variable set only while that one ssh runs, and to `sudo -S` over stdin. Never on a command line, in a log or on disk |
 | Link token | Only for a host with `reach: outbound`: the credential of that one node's agent link | Nowhere: minted with `POST /nodes/<id>/link-token` while the agent is (re)created, sent over stdin into the env file, and never kept. NexusInfra stores only its hash; a new install rotates it |
 
@@ -302,9 +302,23 @@ What it does **not** do yet:
 - The routing keys a node publishes are not limited yet (RabbitMQ topic permissions): a node can still publish a
   heartbeat or report in another node's name. NexusInfra #605 documents the topic rules (`set_topic_permissions` on
   `finvault.events`); they are not verified on a real broker yet, so NexusFleet does not set them (#298).
-- **The `INTERNAL_API_TOKEN` is still shared** by every agent: a node that is taken over can call every other agent with
-  it, and removing one node does not revoke it. NexusInfra #602 (merged 2026-12-17, on NexusInfra `dev`, not released)
-  adds a per-node agent token (`POST /nodes/:id/agent-token`, `AGENT_TOKEN`); NexusFleet does not use it yet (#299).
+
+## A token per node
+
+NexusInfra proves to an agent that it may give orders with a token. With one shared `INTERNAL_API_TOKEN`, whoever takes
+over one node can call every other agent it can reach. So every node gets a token of its own (K50), as soon as NexusInfra
+supports it (NexusInfra #602, on its `dev` branch, not in a release yet):
+
+- **On by default** (`Agent.PerNodeToken`), and detected per run: a NexusInfra that names no `agentToken` in `GET /nodes`
+  (0.4) keeps using the shared token.
+- **NexusInfra makes the token** (`POST /nodes/<id>/agent-token`) and shows it once. NexusFleet sends it over stdin into the
+  agent's env file (mode `600`) and keeps no copy. The shared token is then not on the host at all.
+- **Revoked with the node:** NexusInfra forgets the token when `Remove-NexusNode` deletes the node.
+- **It needs `SECRETS_KEY`** in NexusInfra's `.env` (its installer makes one): the token is stored sealed with it. Without it
+  the installation stops and says so, instead of quietly using the shared token.
+- **A new token:** a token that works is kept, also with `-Force`; one NexusInfra cannot use is replaced by
+  `Install-NexusNode -Force`. Between the new token and the restarted agent (while the image is pulled), NexusInfra cannot
+  give that agent orders for a moment; its servers keep running.
 
 ## The pipeline
 
