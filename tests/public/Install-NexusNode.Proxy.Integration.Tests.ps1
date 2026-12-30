@@ -80,6 +80,10 @@ Describe 'The agent proxy in the node lab (K33)' -Tag 'Integration' {
         Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { $use.Config }
         $null = Connect-NexusInfra -Token $token
 
+        # From the open route to the proxy: the tests before this one left the default, which has the proxy.
+        $use.Config = $plainConfig
+        $null = $plainHost | Install-NexusNode -RabbitMqUrl $rabbitMqUrl -InternalApiToken $internalToken -Confirm:$false
+        $use.Config = $proxyConfig
         $first = $proxiedHost | Install-NexusNode -RabbitMqUrl $rabbitMqUrl -InternalApiToken $internalToken -Confirm:$false
         $second = $proxiedHost | Install-NexusNode -RabbitMqUrl $rabbitMqUrl -InternalApiToken $internalToken -Confirm:$false
         $agentPort = & $askHealth $neighbour '172.29.50.22' 9100
