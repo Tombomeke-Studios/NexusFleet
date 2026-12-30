@@ -83,7 +83,11 @@ waren. Het programma wordt daar ook verwijderd:
 IFS= read -r key || exit 90
 IFS= read -r pw || pw=''
 ...
-if grep -qxF "$key" "$HOME/.ssh/authorized_keys"; then echo "key=present"; else printf '%s\n' "$key" >> "$HOME/.ssh/authorized_keys" && echo "key=added"; fi
+if grep -qxF "$key" "$HOME/.ssh/authorized_keys"; then echo "key=present"
+else
+  if [ -n "$(tail -c 1 "$HOME/.ssh/authorized_keys")" ]; then echo >> "$HOME/.ssh/authorized_keys"; fi
+  printf '%s\n' "$key" >> "$HOME/.ssh/authorized_keys" && echo "key=added"
+fi
 ...
 printf '%s ALL=(ALL) NOPASSWD:ALL\n' "$user" > "$tmp"
 if printf '%s\n' "$pw" | sudo -S -p '' sh -c "visudo -cqf '$tmp' && install -m 440 -o root -g root '$tmp' /etc/sudoers.d/nexusfleet-$user" 2>/dev/null; then
@@ -157,3 +161,4 @@ Tests: `Invoke-Pester ./tests/core/Invoke-NexusHostBootstrap.Tests.ps1, ./tests/
 3. Waarom wordt de sudo-regel eerst met `visudo` gecontroleerd, en waarom in een tijdelijk bestand?
 4. Hoe weet `Get-NexusHostReadiness` het verschil tussen "sleutel ontbreekt" en "host onbereikbaar"?
 5. Waarom mag het klaarzetten niet in `ForEach-Object -Parallel` gebeuren?
+6. Waarom kijkt het script naar het laatste teken van `authorized_keys` voor het een sleutel toevoegt (#323)?

@@ -2,7 +2,7 @@
 
 > Uitleg gegenereerd met Claude Code als studiemateriaal. Niet mijn leerlogboek.
 
-_Stand: `feature/tui` (#312, K47)._
+_Stand: 30 december 2026 (#312, #314, #327, K47)._
 
 ## 1. Wat het doet
 
@@ -39,6 +39,10 @@ switch ($key.Key) {
     'UpArrow' { $index-- }
     'DownArrow' { $index++ }
 ```
+
+**Elke tekst is precies één regel.** `Write-NexusScreen` telt regels om te weten waar de vorige tekening begon. Een
+foutmelding van Docker heeft er vaak meer, en dan schoof alles op. `Format-NexusLine` maakt van regeleinden en tabs één
+spatie, en kort af op de breedte (#327). Het menu en de live balken gebruiken allebei die functie.
 
 Na elke toets wordt `$index` tussen 0 en het laatste item gehouden, zodat geen enkele toets daar zelf op moet letten.
 
@@ -154,3 +158,4 @@ Invoke-Pester -Path ./tests/tui, ./tests/public/Show-NexusFleet.Tests.ps1 -Outpu
 3. Hoe weet je zeker dat het menu niets verandert vóór je "yes" koos?
 4. Hoe testen de tests een menu zonder dat iemand op een toets drukt?
 5. Waarom tekent een machine haar balk niet zelf, en hoe weet de hoofdrunspace dan waar ze is?
+6. Wat gaat er mis op het scherm als een foutmelding uit twee regels bestaat, en waar wordt dat opgelost?

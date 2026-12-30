@@ -343,7 +343,7 @@ toegang van één node meteen ingetrokken is.
    ```
 
    `rmq` draait één `rabbitmqctl`-opdracht; `rmq_import` schrijft één JSON-tekst in een bestand (mode 600) in de
-   container, laat `rabbitmqctl import_definitions` het lezen en verwijdert het meteen. `timeout 60`: een broker die
+   container (`mktemp`: elke host een eigen bestand, want hosts worden parallel geïnstalleerd, #319), laat `rabbitmqctl import_definitions` het lezen en verwijdert het meteen. `timeout 60`: een broker die
    niet antwoordt geeft een fout (exit 124) in plaats van een run die nooit eindigt. PowerShell maakt van exit 255 / 90 / 91 / iets anders een fout met een eigen id en een `Fix:`-zin.
 
 3. **De Test.** Hij vraagt de broker `list_users` en `list_user_permissions` (als JSON, gescheiden door een regel
@@ -438,3 +438,4 @@ Invoke-Pester ./tests/connectors/NexusInfra, ./tests/core/Invoke-NexusHostInstal
    terugzet?
 5. Waarom verwijdert `Remove-NexusNode` de broker-gebruiker vóór de agent, en wat blijft er na het verwijderen nog
    gedeeld tussen de nodes?
+6. Wat ging er mis toe elke host hetzelfde tijdelijke bestand in de broker gebruikte, en waarom vond een test met één node dat niet?

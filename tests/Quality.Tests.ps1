@@ -195,3 +195,17 @@ Describe 'Every action is pinned to a commit' {
         $Comment | Should -Match '^v\d+' -Because 'the comment says which version the SHA is, for people and for Dependabot'
     }
 }
+
+Describe 'The study questions (docs/uitleg/controlevragen.md)' {
+    BeforeDiscovery {
+        $topics = Get-ChildItem -Path (Join-Path -Path $PSScriptRoot -ChildPath '../docs/uitleg') -Filter '*.md' -File |
+            Where-Object Name -NotIn 'README.md', 'controlevragen.md' | ForEach-Object { @{ Name = $_.Name; Path = $_.FullName } }
+    }
+
+    It '<Name> has questions of its own and is in the overview' -ForEach $topics {
+        $overview = Join-Path -Path $PSScriptRoot -ChildPath '../docs/uitleg/controlevragen.md'
+        # The table of section 9: [ ] or [x], then the link.
+        Get-Content -Path $overview -Raw | Should -Match "\[[ x]\] \[[^\]]+\]\($([regex]::Escape($Name))\)"
+        Get-Content -Path $Path -Raw | Should -Match '(?s)Controlevragen\s+1\. .*\?'
+    }
+}

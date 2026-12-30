@@ -4,10 +4,12 @@
 
 Eén bestand per onderwerp. Elk bestand groeit mee wanneer de code van dat onderwerp verandert.
 
+**Wil je weten of je alles snapt? Begin bij [controlevragen.md](controlevragen.md).**
+
 | Onderwerp | Bestand | Over |
 |---|---|---|
 | Module-opbouw | [module-opbouw.md](module-opbouw.md) | De mappenstructuur, de manifest en de loader |
-| Kwaliteitscontrole | [kwaliteitscontrole.md](kwaliteitscontrole.md) | PSScriptAnalyzer-regels, de exporttest, de Pester-valkuil en de CI |
+| Kwaliteitscontrole | [kwaliteitscontrole.md](kwaliteitscontrole.md) | PSScriptAnalyzer-regels, de exporttest, de Pester-valkuil, de shell-tests en de CI |
 | Repository-instellingen | [repository-instellingen.md](repository-instellingen.md) | `.gitignore`, `.gitattributes` en waarom scripts LF nodig hebben |
 | Parallel uitvoering | [parallel-uitvoering.md](parallel-uitvoering.md) | E2 (`-Parallel`, ThreadJob, Start-Job) en E3 (mocks in runspaces) |
 | SSH-transport | [ssh-transport.md](ssh-transport.md) | E1: `ssh`, remoting en Posh-SSH; geheimen via stdin; de lab-doelhost |
