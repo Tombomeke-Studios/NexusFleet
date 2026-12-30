@@ -243,6 +243,8 @@ Design: K33–K35 in `docs/ontwerpkeuzes.md` (proposals of Claude Code, for Tom 
 - [x] Node lab: the orchestrator trusts the CA (`NODE_EXTRA_CA_CERTS`); integration test for TLS on 0.4.0, 0.4.1 and dev (#294)
 - [ ] **[Tom]** Confirm K43 (the CA key: DPAPI on Windows, a mode-600 file on Linux/macOS) and K44 (P-256, CA 10 years, node certificates 365 days renewed at 30) (#300)
 - [ ] When NexusInfra's next release (with PR #584: `certs/` + `NODE_EXTRA_CA_CERTS` in `.env`) is out: put its version number in `docs/security.md` ("the next release after 0.4.1") and add it to `lab/control-planes.json` (#301)
+- [x] Warn about an open agent port or readable traffic, and offer Caddy and TLS in the guided setup; the safe route in `docs/getting-started.md` (K52) (#338)
+- [ ] **[Tom]** Confirm K52 in `docs/ontwerpkeuzes.md`
 - [ ] **[Tom]** Lab test: is the Docker-published port really closed from outside? (#263)
 
 ### `feature/backups`

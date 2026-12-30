@@ -53,6 +53,20 @@ Describe 'Save-NexusUserConfig' {
         (Import-PowerShellDataFile -Path $configPath).Api.BaseUrl | Should -Be 'https://panel.example.com'
     }
 
+    It 'writes a deeper setting and keeps what is next to it' {
+        $null = New-Item -Path $env:NEXUSFLEET_HOME -ItemType Directory
+        Set-Content -Path $configPath -Value "@{ Agent = @{ Port = 9100; Proxy = @{ Port = 9200 } } }"
+
+        $null = Save-NexusUserConfig -Setting @{ 'Agent.Proxy.AllowFrom' = @('10.0.0.2'); 'Agent.Proxy.Tls.Enabled' = $true }
+
+        $read = (Import-PowerShellDataFile -Path $configPath).Agent
+        $read.Port | Should -Be 9100
+        $read.Proxy.Port | Should -Be 9200
+        $read.Proxy.AllowFrom -is [array] | Should -BeTrue
+        $read.Proxy.AllowFrom | Should -Be @('10.0.0.2')
+        $read.Proxy.Tls.Enabled | Should -BeTrue
+    }
+
     It 'keeps the settings that are already there, and replaces the same key' {
         $null = New-Item -Path $env:NEXUSFLEET_HOME -ItemType Directory
         Set-Content -Path $configPath -Value "@{ Api = @{ BaseUrl = 'https://old.example.com'; TimeoutSeconds = 45 }; Broker = @{ Host = '10.0.0.2' } }"

@@ -64,6 +64,15 @@ Describe 'Install-NexusNode' {
         @($fake.Heartbeating.Keys | Sort-Object) | Should -Be @('node-web01', 'node-web02', 'node-web03')
     }
 
+    It 'warns once per run about an open agent port, in a dry run too, and never for a protected node (K52)' {
+        $null = $hosts | Install-NexusNode -ThrottleLimit 1 -WhatIf -WarningVariable planned -WarningAction SilentlyContinue
+        $null = $hosts | Install-NexusNode -ThrottleLimit 1 -WarningVariable again -WarningAction SilentlyContinue
+
+        @($planned -like '*node-web01, node-web02, node-web03*port 9100*Fix: run Start-NexusFleetSetup*') | Should -HaveCount 1
+        @($again -like '*port 9100*') | Should -HaveCount 0 -Because 'the mock gives both calls the same run'
+        Get-Content -Path (Join-Path -Path $runContext.LogDirectory -ChildPath 'run.log') -Raw | Should -Match 'listens on port 9100'
+    }
+
     It 'changes nothing on a second run' {
         $null = $hosts | Install-NexusNode -ThrottleLimit 1
         $fake.Changes.Clear()

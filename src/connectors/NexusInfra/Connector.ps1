@@ -334,6 +334,10 @@ Register-NexusConnector -Name 'NexusInfra' -Description 'NexusInfra: self-hosted
     #   Broker     the agent sends its heartbeats to the broker, so the host must reach it (config Broker)
     #   AgentLink  only for reach outbound: the control plane must support the agent link, and the host must reach
     #              the link's address, because that agent connects to the control plane itself (docs/agent-link.md)
+    GetWarnings        = {
+        param([hashtable]$Context)
+        Get-NexusTrafficWarning -HostInfo $Context.HostInfo -Config $Context.Config -Session $Context.Session
+    }
     GetHostChecks      = {
         param([hashtable]$Context)
         $config = $Context.Config

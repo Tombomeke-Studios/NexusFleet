@@ -8,7 +8,7 @@ function Save-NexusUserConfig {
     (K19). The file has the same structure as config/nexusinfra.psd1 and is read by Get-NexusConfig between the
     defaults and the local override. You may edit it by hand too.
 
-    Each setting is named 'Section.Key', e.g. 'Api.BaseUrl'. The existing file is read, the given settings are put in
+    Each setting is named 'Section.Key', e.g. 'Api.BaseUrl', or deeper: 'Agent.Proxy.Tls.Enabled'. The existing file is read, the given settings are put in
     it (replacing the same key), and the whole file is written again. The caller decides whether to write
     (ShouldProcess); this function just does it. Never put a secret in it: the file is plain text.
 
@@ -32,12 +32,16 @@ function Save-NexusUserConfig {
     }
 
     foreach ($key in $Setting.Keys) {
-        # 'Api.BaseUrl' -> section 'Api', name 'BaseUrl'.
-        $section, $name = $key.Split('.', 2)
-        if ($data[$section] -isnot [hashtable]) {
-            $data[$section] = @{}
+        # Walk down to the section that holds the last name, making the ones that are not there yet.
+        $names = $key.Split('.')
+        $section = $data
+        foreach ($name in $names | Select-Object -SkipLast 1) {
+            if ($section[$name] -isnot [hashtable]) {
+                $section[$name] = @{}
+            }
+            $section = $section[$name]
         }
-        $data[$section][$name] = $Setting[$key]
+        $section[$names[-1]] = $Setting[$key]
     }
 
     $null = New-Item -Path (Split-Path -Path $path -Parent) -ItemType Directory -Force

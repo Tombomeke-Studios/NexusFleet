@@ -57,7 +57,7 @@ Describe 'Read-NexusSetupHost' {
         $entry.reach | Should -Be 'direct'
         $entry.ContainsKey('keyFile') | Should -BeFalse
         Should -Invoke -CommandName Read-NexusAnswer -ParameterFilter { $Prompt -eq 'Node name' -and $Default -eq 'node-20-31-4-5' }
-        Should -Invoke -CommandName Read-NexusAnswer -ParameterFilter { $Prompt -like 'How does the panel*' -and $Default -eq 'direct' -and $Choice -contains 'outbound' }
+        Should -Invoke -CommandName Read-NexusAnswer -ParameterFilter { $Prompt -like 'How does the panel*' -and $Default -eq 'direct' -and $Choice[0] -eq 'outbound' }
     }
 
     It 'offers the previous host''s user, port, key file and location as defaults' {

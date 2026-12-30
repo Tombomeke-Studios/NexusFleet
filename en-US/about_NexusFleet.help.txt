@@ -21,6 +21,7 @@ THE GUIDED WAY
            Start-NexusFleetSetup
 
     It only calls the cmdlets below. For scripts, use those with parameters.
+    It also offers to protect the agent's port and to encrypt its traffic.
 
 THE SHORT WAY
     For one or a few machines, three commands, without writing a file:

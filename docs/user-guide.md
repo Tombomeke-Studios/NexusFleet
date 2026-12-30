@@ -191,6 +191,15 @@ It goes through six steps and only calls the cmdlets below, so the result is exa
    reach the agent (`direct`) or the agent connects out (`outbound`, behind NAT or a cloud firewall). Each answer is
    checked with the rules of an inventory. Then `Test-NexusHost` checks the machine; for every failed check you see
    its `Fix:` sentence, fix it, and choose `retry`, or `skip` the machine.
+   For the first `direct` machine it also asks, with `yes` as the default (K52):
+   - *Let only the NexusInfra server reach the agent?* This turns on [Caddy](security.md#the-agent-proxy). It proposes
+     the server's IP address.
+   - *Encrypt that traffic?* This turns on [TLS](security.md#tls-to-the-agent-proxy). It writes the two files for the
+     NexusInfra server to `for-nexusinfra` in your user folder, and shows the commands to run. With `later` the machine
+     is installed without encryption for now.
+
+   The choice is saved and counts for every direct node. A wrong address, or a server that does not trust the
+   certificate yet, fails at AgentReachable, and the machine is put back as it was.
 5. **The plan:** what `Install-NexusNode -WhatIf` would do per machine. Nothing changes before you answer `yes`.
 6. **Install:** `Install-NexusNode`, then the status (`Get-NexusFleetStatus`). It offers to save the machines in
    `inventory.json` of your [user folder](configuration.md#your-user-folder), so next time
