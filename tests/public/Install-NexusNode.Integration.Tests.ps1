@@ -115,6 +115,8 @@ Describe 'Install-NexusNode against the node lab' -Tag 'Integration' {
 
     It 'gives every agent a token of its own when NexusInfra supports it, and else the shared one (K50)' {
         $supported = $null -ne $nodesAtEnd[0].agentToken
+        # Said per version, so this test cannot pass because the feature silently does nothing: only 0.4 lacks it.
+        $supported | Should -Be ($settings.NEXUSINFRA_VERSION -notlike '0.4.*') -Because "this is NexusInfra $($settings.NEXUSINFRA_VERSION)"
         foreach ($item in $tokens) {
             [bool]$item.Own | Should -Be $supported
             $item.HasShared | Should -Be (-not $supported) -Because 'an agent with its own token must not hold the shared one'
