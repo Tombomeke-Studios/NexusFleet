@@ -142,7 +142,7 @@ function Invoke-NexusHostMaintenance {
             $result.Success = $true
             $result.Outcome = 'Planned'
             $result.Step = $null
-            $result.Servers = @($running | ForEach-Object Id)
+            $result.Servers = @(foreach ($server in $running) { $server.Id })
             $serverPlan = switch ($Servers) {
                 'Stop' { "stop $($running.Count) server(s), " }
                 'Move' { "move $($running.Count) server(s) to another node, " }
@@ -169,7 +169,7 @@ function Invoke-NexusHostMaintenance {
         # 3. Stop its servers, and wait until NexusInfra reports every one of them stopped.
         if ($Servers -eq 'Stop' -and $running.Count -gt 0) {
             $result.Step = 'StopServers'
-            $result.Servers = @($running | ForEach-Object Id)
+            $result.Servers = @(foreach ($server in $running) { $server.Id })
             $stopped = $result.Servers
             Invoke-NexusServerStop -Id $result.Servers -Node $name -Config $Config
             & $log "stopped $($running.Count) server(s): $($result.Servers -join ', ')"

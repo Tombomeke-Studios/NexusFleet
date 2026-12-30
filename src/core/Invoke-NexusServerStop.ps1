@@ -50,5 +50,5 @@ function Invoke-NexusServerStop {
             Start-Sleep -Seconds $Config.Health.PollIntervalSeconds
         }
     }
-    throw "server(s) $(($still | ForEach-Object Id) -join ', ') did not stop within $($Config.Maintenance.StopTimeoutSeconds) s"
+    throw "server(s) $($still.Id -join ', ') did not stop within $($Config.Maintenance.StopTimeoutSeconds) s"
 }

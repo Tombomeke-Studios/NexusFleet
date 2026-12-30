@@ -37,8 +37,10 @@ function Get-NexusMoveTarget {
     )
 
     $servers = @(Get-NexusServer)
-    Invoke-NexusPlatformOperation -Name 'GetNodes' -Config $Config -Context @{ Session = $Session } |
+    $targets = Invoke-NexusPlatformOperation -Name 'GetNodes' -Config $Config -Context @{ Session = $Session } |
         Where-Object { $_.Name -ne $Node -and $_.Health -eq 'healthy' -and -not $_.Maintenance -and -not $_.Problem } |
-        Sort-Object -Property @{ Expression = { $name = $_.Name; @($servers | Where-Object Node -EQ $name).Count } }, Name |
-        ForEach-Object Name
+        Sort-Object -Property @{ Expression = { $name = $_.Name; @($servers | Where-Object Node -EQ $name).Count } }, Name
+    foreach ($target in $targets) {
+        $target.Name
+    }
 }

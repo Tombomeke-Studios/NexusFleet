@@ -387,6 +387,27 @@ Describe 'Invoke-NexusHostMaintenance' {
             Should -Invoke -ModuleName NexusFleet -CommandName Install-NexusNode -Times 0 -Exactly
         }
 
+        It 'lists the servers with -WhatIf too, for <Servers> (#188)' -ForEach @(@{ Servers = 'Stop' }, @{ Servers = 'Move' }) {
+            # -WhatIf is inherited by everything Update-NexusNode calls: the plan must not lose anything to it.
+            $panel.Nodes['node-web02'] = @{ id = 'node-web02'; health = 'healthy'; maintenance = $false }
+            $result = & $module {
+                param($HostInfo, $Config, $Session, $Servers)
+                $WhatIfPreference = $true
+                Invoke-NexusHostMaintenance -HostInfo $HostInfo -Config $Config -Session $Session -Servers $Servers -PlanOnly
+            } $hostInfo $config $session $Servers
+
+            $result.Outcome | Should -Be 'Planned' -Because $result.Error
+            $result.Servers | Should -Be @('srv-1', 'srv-2')
+        }
+
+        It 'plans an empty list for a node without running servers' {
+            $panel.Servers = @()
+
+            $result = & $maintain -Servers Stop -PlanOnly
+
+            @($result.Servers).Count | Should -Be 0
+        }
+
         It 'plans no servers when they are kept' {
             $result = & $maintain -PlanOnly
 

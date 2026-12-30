@@ -145,7 +145,7 @@ Describe 'Update-NexusNode against the node lab' -Tag 'Integration' {
 
     It '-Servers Move takes a running server to another node, where it runs with its data' {
         $server.Node | Should -Be $labHosts[0].Name
-        $movePlan.Outcome | Should -Be 'Planned'
+        $movePlan.Outcome | Should -Be 'Planned' -Because $movePlan.Error
         $movePlan.Servers | Should -Be @($server.Id)
 
         $moved.Outcome | Should -Be 'Upgraded' -Because $moved.Error

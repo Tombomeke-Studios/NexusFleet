@@ -204,7 +204,7 @@ function Start-NexusFleetSetup {
             Write-NexusSetupMessage -Message '  Do what the error says, then run Start-NexusFleetSetup again (or Add-NexusNode for that machine): a second run only does what is still missing, and a failed step was undone.'
         }
 
-        $installed = @($results | Where-Object { $_.Success -and -not $_.PlanOnly } | ForEach-Object Host)
+        $installed = @($results | Where-Object { $_.Success -and -not $_.PlanOnly } | ForEach-Object { $_.Host })
         $status = @(Get-NexusFleetStatus -InputObject $hosts.ToArray())
         if ($installed.Count -gt 0) {
             $inventoryPath = Join-Path -Path (Get-NexusUserFolder) -ChildPath 'inventory.json'

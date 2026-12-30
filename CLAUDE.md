@@ -309,6 +309,8 @@ never committed.
   in a dry run too (logging) uses `-WhatIf:$false` explicitly. An internal function that changes something but has no
   `-WhatIf` (`Invoke-NexusHostBootstrap`, `Save-NexusUserConfig`, `Save-NexusUserInventory`) is not stopped by it: the
   calling cmdlet asks `$PSCmdlet.ShouldProcess` first (#280).
+- **Never `$items | ForEach-Object Name`** (the short form): it supports `-WhatIf`, so in a dry run it returns nothing, and `-WhatIf` is
+  inherited (#188, found in the lab). Use `foreach` or a script block; `tests/Quality.Tests.ps1` checks it. `@($empty.Id)` is not empty.
 - **In a `catch`, save the error first** (`$caught = $_`): inside a `switch` (and `ForEach-Object`, `Where-Object`)
   `$_` is that block's current value, not the error.
 - **`catch` does not run on Ctrl+C, `finally` does.** What must be undone when someone stops a cmdlet (maintenance mode, a job)

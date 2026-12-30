@@ -104,6 +104,13 @@ alles aangekomen is.
 Lukt het op geen enkele node, dan staat de server onveranderd op zijn eigen node. De `catch` haalt de node eerst uit
 onderhoud en start de server dan weer. Na een time-out doet hij dat niet: NexusInfra kan nog aan het kopiëren zijn. Zie K49.
 
+### Een valkuil: `ForEach-Object Name` in een dry run
+
+`$nodes | ForEach-Object Name` lijkt hetzelfde als `$nodes.Name`, maar de korte vorm kent zelf `-WhatIf`. Die erft hij van
+`Update-NexusNode -WhatIf`, en dan drukt hij een regel af en geeft hij **niets** terug. In het lab leek er daardoor geen andere
+node te zijn, en het plan van `-Servers Stop` toonde al langer geen servers. Nu staat er overal een `foreach` of een
+scriptblok, en een test zoekt de korte vorm in de hele module.
+
 ### Als er iets misgaat
 
 Alles staat in één `try`. In de `catch` gebeuren twee dingen:
