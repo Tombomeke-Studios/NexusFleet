@@ -76,7 +76,8 @@ services:
       # Empty unless Start-NodeLab.ps1 -WithRunner: then the New node button installs through the runner below.
       FLEET_RUNNER_URL: ${FLEET_RUNNER_URL:-}
       # TLS to the agent proxy (K34): Node's fetch trusts the NexusFleet CA too, as docs/security.md tells an admin.
-      NODE_EXTRA_CA_CERTS: /etc/nexusfleet/nexusfleet-ca.pem
+      # Only for 0.4: later versions get the CA of each node through the API (K54), so the lab proves that route.
+      NODE_EXTRA_CA_CERTS: ${LAB_EXTRA_CA:-}
     # The database in a volume, so the migrations above and the orchestrator see the same file. The CA certificate,
     # exported by Start-NodeLab.ps1 before the start, read-only.
     volumes:
@@ -159,6 +160,7 @@ services:
       RABBITMQ_USER: ${RABBITMQ_USER}
       RABBITMQ_PASS: ${RABBITMQ_PASS}
       NEXUSFLEET_AGENT_IMAGE: ${LAB_AGENT_IMAGE:-}
+      NEXUSFLEET_ALLOW_FROM: 172.29.50.11
     depends_on: [orchestrator]
     networks: { lab: { ipv4_address: 172.29.50.40 } }
 

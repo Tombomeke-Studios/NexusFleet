@@ -9,6 +9,8 @@ BeforeAll {
     $module = Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../NexusFleet.psd1') -Force -PassThru
     . (Join-Path -Path $PSScriptRoot -ChildPath 'FakeFleet.ps1')
     $config = & $module { Get-NexusConfig }
+    # The direct route without the proxy; the default (K54) is tested in tests/public/ProtectedByDefault.Tests.ps1.
+    $config.Agent.Proxy.Enabled = $false
     $config.Health.VerifyTimeoutSeconds = 6
     $config.Health.PollIntervalSeconds = 2
     $session = Get-FakeSession
@@ -47,8 +49,8 @@ Describe 'Invoke-NexusHostInstall' {
             $result.PSObject.TypeNames | Should -Contain 'NexusFleet.InstallResult'
             $result.Success | Should -BeTrue
             $result.Changed | Should -BeTrue
-            $result.Steps.Step | Should -Be @('Docker', 'RegisterNode', 'AgentToken', 'AgentContainer', 'AgentProxy', 'VerifyHealthy', 'AgentReachable')
-            $result.Steps.Outcome | Should -Be @('Applied', 'Applied', 'AlreadyDone', 'Applied', 'AlreadyDone', 'Applied', 'AlreadyDone')
+            $result.Steps.Step | Should -Be @('Docker', 'RegisterNode', 'AgentToken', 'AgentAuthority', 'AgentContainer', 'AgentProxy', 'VerifyHealthy', 'AgentReachable')
+            $result.Steps.Outcome | Should -Be @('Applied', 'Applied', 'AlreadyDone', 'AlreadyDone', 'Applied', 'AlreadyDone', 'Applied', 'AlreadyDone')
             $fake.Changes | Should -Be @('10.0.0.5 install docker', 'POST /nodes node-web01', '10.0.0.5 start agent')
             $fake.Heartbeating['node-web01'] | Should -BeTrue
             # VerifyHealthy Applied: its Test still saw offline (no heartbeat yet), its Apply polled until healthy.
@@ -80,7 +82,7 @@ Describe 'Invoke-NexusHostInstall' {
             $result = & $installOutbound
 
             $result.Success | Should -BeTrue
-            $result.Steps.Outcome | Should -Be @('Applied', 'Applied', 'AlreadyDone', 'Applied', 'AlreadyDone', 'Applied', 'AlreadyDone')
+            $result.Steps.Outcome | Should -Be @('Applied', 'Applied', 'AlreadyDone', 'AlreadyDone', 'Applied', 'AlreadyDone', 'Applied', 'AlreadyDone')
             $fake.Changes | Should -Be @('10.0.0.7 install docker', 'POST /nodes node-laptop', 'POST /nodes/node-laptop/link-token', '10.0.0.7 start agent')
             $fake.Nodes['node-laptop'].connection | Should -Be 'outbound'
             $fake.Nodes['node-laptop'].linked | Should -BeTrue
@@ -150,7 +152,7 @@ Describe 'Invoke-NexusHostInstall' {
 
             $second.Success | Should -BeTrue
             $second.Changed | Should -BeFalse
-            $second.Steps.Outcome | Should -Be @('AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone')
+            $second.Steps.Outcome | Should -Be @('AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone')
             $fake.Changes | Should -BeNullOrEmpty
         }
 
@@ -162,7 +164,7 @@ Describe 'Invoke-NexusHostInstall' {
 
             $forced.Success | Should -BeTrue
             $forced.Changed | Should -BeTrue
-            $forced.Steps.Outcome | Should -Be @('AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'Applied', 'AlreadyDone', 'Applied', 'AlreadyDone')
+            $forced.Steps.Outcome | Should -Be @('AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'Applied', 'AlreadyDone', 'Applied', 'AlreadyDone')
             # The running agent is kept until the new one is healthy, then removed (#243).
             $fake.Changes | Should -Be @('10.0.0.5 keep previous agent', '10.0.0.5 start agent', '10.0.0.5 remove previous agent')
         }
@@ -228,7 +230,7 @@ Describe 'Invoke-NexusHostInstall' {
 
             $result = & $install
 
-            $result.Steps.Outcome | Should -Be @('AlreadyDone', 'Applied', 'AlreadyDone', 'Applied', 'AlreadyDone', 'Applied', 'AlreadyDone')
+            $result.Steps.Outcome | Should -Be @('AlreadyDone', 'Applied', 'AlreadyDone', 'AlreadyDone', 'Applied', 'AlreadyDone', 'Applied', 'AlreadyDone')
             $fake.Changes | Should -Not -Contain '10.0.0.5 install docker'
         }
     }
@@ -240,7 +242,7 @@ Describe 'Invoke-NexusHostInstall' {
             $result.Success | Should -BeTrue
             $result.PlanOnly | Should -BeTrue
             $result.Changed | Should -BeFalse
-            $result.Steps.Outcome | Should -Be @('WouldApply', 'WouldApply', 'AlreadyDone', 'WouldApply', 'AlreadyDone', 'WouldApply', 'WouldApply')
+            $result.Steps.Outcome | Should -Be @('WouldApply', 'WouldApply', 'AlreadyDone', 'AlreadyDone', 'WouldApply', 'AlreadyDone', 'WouldApply', 'WouldApply')
             $fake.Changes | Should -BeNullOrEmpty
             Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusApi -Times 0 -ParameterFilter { $Method -ne 'GET' }
         }
@@ -249,7 +251,7 @@ Describe 'Invoke-NexusHostInstall' {
             $null = & $install
             $fake.Changes.Clear()
 
-            (& $install -PlanOnly -NoSecrets).Steps.Outcome | Should -Be @('AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone')
+            (& $install -PlanOnly -NoSecrets).Steps.Outcome | Should -Be @('AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone')
         }
     }
 
@@ -262,7 +264,7 @@ Describe 'Invoke-NexusHostInstall' {
             $result.Success | Should -BeFalse
             $result.Step | Should -Be 'Docker'
             $result.Error | Should -Match 'Unable to locate package'
-            $result.Steps.Outcome | Should -Be @('Failed', 'NotRun', 'NotRun', 'NotRun', 'NotRun', 'NotRun', 'NotRun')
+            $result.Steps.Outcome | Should -Be @('Failed', 'NotRun', 'NotRun', 'NotRun', 'NotRun', 'NotRun', 'NotRun', 'NotRun')
             # The failed Apply is rolled back too: it may have half installed the package.
             $fake.Changes | Should -Be @('10.0.0.5 install docker', '10.0.0.5 remove docker')
         }
@@ -273,7 +275,7 @@ Describe 'Invoke-NexusHostInstall' {
             $result = & $install
 
             $result.Step | Should -Be 'RegisterNode'
-            $result.Steps.Rollback | Should -Be @('Done', 'Done', $null, $null, $null, $null, $null)
+            $result.Steps.Rollback | Should -Be @('Done', 'Done', $null, $null, $null, $null, $null, $null)
             $fake.Changes[-1] | Should -Be '10.0.0.5 remove docker'
             $fake.Hosts['10.0.0.5'].Docker | Should -BeFalse
             $fake.Nodes.Count | Should -Be 0
@@ -354,7 +356,7 @@ Describe 'Invoke-NexusHostInstall' {
             $second = & $installWith -Config $proxyConfig -HostInfo $proxiedHost
 
             $first.Success | Should -BeTrue -Because $first.Error
-            $first.Steps.Outcome | Should -Be @('Applied', 'Applied', 'AlreadyDone', 'Applied', 'Applied', 'Applied', 'AlreadyDone')
+            $first.Steps.Outcome | Should -Be @('Applied', 'Applied', 'AlreadyDone', 'AlreadyDone', 'Applied', 'Applied', 'Applied', 'AlreadyDone')
             $fake.Hosts['10.0.0.5'].Publish | Should -Be '127.0.0.1:9100:9100'
             $fake.Hosts['10.0.0.5'].Proxy.Hash | Should -Be (& $module { param($Config) Get-NexusAgentProxyHash -Config $Config } $proxyConfig)
             $fake.Nodes['node-web01'].agentUrl | Should -Be 'http://10.0.0.5:9101'
@@ -370,7 +372,7 @@ Describe 'Invoke-NexusHostInstall' {
 
             $result = & $installWith -Config $changed -HostInfo $proxiedHost
 
-            $result.Steps.Outcome | Should -Be @('AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'Applied', 'AlreadyDone', 'AlreadyDone')
+            $result.Steps.Outcome | Should -Be @('AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'Applied', 'AlreadyDone', 'AlreadyDone')
             $fake.Changes | Should -Be @('10.0.0.5 keep previous proxy', '10.0.0.5 start proxy', '10.0.0.5 remove previous proxy')
         }
 
@@ -380,7 +382,7 @@ Describe 'Invoke-NexusHostInstall' {
             $result = & $install
 
             $result.Success | Should -BeTrue -Because $result.Error
-            $result.Steps.Outcome | Should -Be @('AlreadyDone', 'Applied', 'AlreadyDone', 'Applied', 'Applied', 'Applied', 'AlreadyDone')
+            $result.Steps.Outcome | Should -Be @('AlreadyDone', 'Applied', 'AlreadyDone', 'AlreadyDone', 'Applied', 'Applied', 'Applied', 'AlreadyDone')
             $fake.Hosts['10.0.0.5'].Publish | Should -Be '9100:9100'
             $fake.Hosts['10.0.0.5'].Proxy | Should -BeNullOrEmpty
             $fake.Hosts['10.0.0.5'].ProxyPrevious | Should -BeNullOrEmpty
@@ -390,6 +392,7 @@ Describe 'Invoke-NexusHostInstall' {
             $null = & $installWith -Config $proxyConfig -HostInfo $proxiedHost
             $before = $fake.Hosts['10.0.0.5'].Proxy.Hash
             $changed = & $module { Get-NexusConfig }
+            $changed.Agent.Proxy.Enabled = $false
             $changed.Health.VerifyTimeoutSeconds = 6
             $changed.Health.PollIntervalSeconds = 2
             $changed.Agent.Proxy.Enabled = $true
@@ -418,6 +421,7 @@ Describe 'Invoke-NexusHostInstall' {
     Context 'a broker user per node (K45)' {
         BeforeAll {
             $userConfig = & $module { Get-NexusConfig }
+            $userConfig.Agent.Proxy.Enabled = $false
             $userConfig.Health.VerifyTimeoutSeconds = 6
             $userConfig.Health.PollIntervalSeconds = 2
             $userConfig.Broker.PerNodeUser = $true
@@ -439,7 +443,7 @@ Describe 'Invoke-NexusHostInstall' {
             $second = & $installUser
 
             $first.Success | Should -BeTrue -Because $first.Error
-            $first.Steps.Step | Should -Be @('Docker', 'RegisterNode', 'BrokerUser', 'AgentToken', 'AgentContainer', 'AgentProxy', 'VerifyHealthy', 'AgentReachable')
+            $first.Steps.Step | Should -Be @('Docker', 'RegisterNode', 'BrokerUser', 'AgentToken', 'AgentAuthority', 'AgentContainer', 'AgentProxy', 'VerifyHealthy', 'AgentReachable')
             $user = $fake.BrokerUsers['nexusfleet-node-web01']
             $user.Algorithm | Should -Be 'rabbit_password_hashing_sha256'
             $user.Permission.configure | Should -Be $wanted.Configure
@@ -722,6 +726,7 @@ Describe 'Invoke-NexusHostInstall' {
             $tlsHost = Get-FakeHostInfo -Name 'node-web01' -Address '10.0.0.5'
             $tlsHost.AgentUrl = 'https://10.0.0.5:9101'
             $plainConfig = & $module { Get-NexusConfig }
+            $plainConfig.Agent.Proxy.Enabled = $false
             $plainConfig.Health.VerifyTimeoutSeconds = 6
             $plainConfig.Health.PollIntervalSeconds = 2
             $plainConfig.Agent.Proxy.Enabled = $true
@@ -789,6 +794,7 @@ Describe 'Invoke-NexusHostInstall' {
             $null = & $installWith -Config $tlsConfig -HostInfo $tlsHost
             $before = $fake.Hosts['10.0.0.5'].Proxy.CertificateLabel
             $changed = & $module { Get-NexusConfig }
+            $changed.Agent.Proxy.Enabled = $false
             $changed.Health.VerifyTimeoutSeconds = 6
             $changed.Health.PollIntervalSeconds = 2
             $changed.Agent.Proxy.Enabled = $true
@@ -808,6 +814,7 @@ Describe 'Invoke-NexusHostInstall' {
             $withKey = $hostInfo.PSObject.Copy()
             $withKey.KeyFile = 'C:/keys/fleet'
             $sshConfig = & $module { Get-NexusConfig }
+            $sshConfig.Agent.Proxy.Enabled = $false
             $sshConfig.Ssh.KnownHostsFile = 'C:/keys/known_hosts'
 
             $null = & $module { param($HostInfo, $Config, $Session, $Secrets) Invoke-NexusHostInstall -HostInfo $HostInfo -Config $Config -Session $Session -Secrets $Secrets } $withKey $sshConfig $session (Get-FakeSecretSet)

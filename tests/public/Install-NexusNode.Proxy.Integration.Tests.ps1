@@ -25,6 +25,8 @@ BeforeAll {
 
     $readConfig = { & $module { param($Local) Get-NexusConfig -LocalPath $Local } "$keys/nexusinfra.lab.psd1" }
     $plainConfig = & $readConfig
+    # The route without the proxy, which is on by default (K54).
+    $plainConfig.Agent.Proxy.Enabled = $false
     $proxyConfig = & $readConfig
     $proxyConfig.Agent.Proxy.Enabled = $true
     # The orchestrator of the lab (lab/node-lab/docker-compose.yml): the one address that may reach the agents.

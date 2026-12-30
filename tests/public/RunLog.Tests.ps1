@@ -12,6 +12,8 @@ BeforeAll {
     $savedUserFolder = $env:NEXUSFLEET_HOME
     $env:NEXUSFLEET_HOME = Join-Path -Path $TestDrive -ChildPath 'user-folder'
     $config = & $module { Get-NexusConfig }
+    # The direct route without the proxy; the default (K54) is tested in tests/public/ProtectedByDefault.Tests.ps1.
+    $config.Agent.Proxy.Enabled = $false
     $config.Health.VerifyTimeoutSeconds = 4
     $config.Health.PollIntervalSeconds = 2
     $config.Broker.Host = 'broker'

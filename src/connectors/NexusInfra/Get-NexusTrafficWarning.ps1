@@ -4,9 +4,8 @@ function Get-NexusTrafficWarning {
     Returns the warnings about nodes whose agent port is open or whose traffic can be read on the network.
 
     .DESCRIPTION
-    NexusInfra's operation GetWarnings, which Install-NexusNode shows (K52). The safe settings cannot be the
-    default: the agent proxy needs the address of the NexusInfra server, and TLS needs a file on that server. So
-    NexusFleet says when they are off, and how to turn them on.
+    NexusInfra's operation GetWarnings, which Install-NexusNode shows (K52). The agent proxy is on by default, and TLS
+    too when NexusInfra can take the CA through its API (K54). This says what is still not protected, and how to fix it.
 
     - A direct host without the agent proxy: anyone who reaches the machine reaches the agent, over plain HTTP.
     - A direct host with the proxy but without TLS: only the NexusInfra server gets in, but the token is readable.
@@ -48,14 +47,14 @@ function Get-NexusTrafficWarning {
         [pscustomobject]@{
             Id      = 'AgentPortOpen'
             Message = "The agent of $direct listens on port $($agent.Port) for everyone who can reach the machine, and the token NexusInfra sends it is not encrypted. " +
-            'Fix: run Start-NexusFleetSetup, which offers to protect it, or turn on Agent.Proxy with Tls (docs/security.md#the-agent-proxy). For a NexusInfra on https, reach outbound opens no port at all.'
+            'Fix: turn Agent.Proxy on again in your config (docs/security.md#the-agent-proxy). For a NexusInfra on https, reach outbound opens no port at all.'
         }
     }
     elseif ($direct -and -not $agent.Proxy.Tls.Enabled) {
         [pscustomobject]@{
             Id      = 'AgentNotEncrypted'
             Message = "Only the addresses in Agent.Proxy.AllowFrom reach the agent of $direct, but the token NexusInfra sends it is not encrypted. " +
-            'Fix: turn on Agent.Proxy.Tls (docs/security.md#tls-to-the-agent-proxy).'
+            'Fix: run Start-NexusFleetSetup, which offers it for this NexusInfra; a newer NexusInfra needs nothing for it (docs/security.md#tls-to-the-agent-proxy).'
         }
     }
     if (-not $Config.Broker.Tls) {

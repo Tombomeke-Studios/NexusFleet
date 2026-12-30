@@ -88,7 +88,7 @@ Describe 'Initialize-NexusRunnerFolder' {
         $config.ContainsKey('Agent') | Should -BeFalse
     }
 
-    It 'sets the agent image only when NEXUSFLEET_AGENT_IMAGE is given' {
+    It 'sets the agent image and who may reach the agents only when they are given' {
         Mock ssh-keygen {
             $path = $args[[array]::IndexOf($args, '-f') + 1]
             Set-Content -Path $path -Value 'private'
@@ -97,11 +97,14 @@ Describe 'Initialize-NexusRunnerFolder' {
         }
         $withImage = $environment.Clone()
         $withImage['NEXUSFLEET_AGENT_IMAGE'] = '172.29.50.30:5000/nexusinfra/node-agent:dev'
+        $withImage['NEXUSFLEET_ALLOW_FROM'] = '10.0.0.2, 10.0.0.3'
         $settings = Get-NexusRunnerSetting -Environment $withImage
 
         $folder = Initialize-NexusRunnerFolder -Folder (Join-Path -Path $TestDrive -ChildPath 'with-image') -Setting $settings
 
-        (Import-PowerShellDataFile -Path $folder.ConfigPath).Agent.Image | Should -Be '172.29.50.30:5000/nexusinfra/node-agent:dev'
+        $agent = (Import-PowerShellDataFile -Path $folder.ConfigPath).Agent
+        $agent.Image | Should -Be '172.29.50.30:5000/nexusinfra/node-agent:dev'
+        $agent.Proxy.AllowFrom | Should -Be @('10.0.0.2', '10.0.0.3')
     }
 }
 

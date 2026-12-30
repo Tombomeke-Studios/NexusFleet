@@ -26,7 +26,7 @@ bestaande cmdlets aan.
 | `src/utils/Read-NexusSetupField.ps1` | Eén veld van een host vragen tot het de regels van de inventaris haalt |
 | `src/utils/Read-NexusSetupHost.ps1` | Alle vragen voor één host |
 | `src/utils/ConvertTo-NexusBrokerUrl.ps1` | De broker-URL bouwen (verhuisd uit `Set-NexusAgentSecret`, een `refactor`-commit) |
-| `src/utils/Set-NexusSetupProtection.ps1`, met `Resolve-NexusAddress` en `Get-NexusServerFileCommand` | Caddy en TLS aanbieden |
+| `src/utils/Set-NexusSetupProtection.ps1`, met `Get-NexusServerFileCommand` | TLS aanbieden |
 | `src/utils/Get-NexusNodeName.ps1` | `node-<adres>` (verhuisd uit `Add-NexusNode`, een `refactor`-commit) |
 | `tests/public/Start-NexusFleetSetup.Tests.ps1` en de tests van elke helper in `tests/utils/` | De tests |
 
@@ -86,18 +86,16 @@ gecontroleerd samen met de hosts van daarvoor (dubbele naam of machine). Dan `Te
 voor elke gefaalde controle toont de wizard `Detail`, dat eindigt op de `Fix:`-zin van de preflight, en je kiest
 `retry` (na het herstellen) of `skip`.
 
-**De nodes beschermen (K52, K53).** Voor de controle van een machine roept de wizard `Set-NexusSetupProtection` op. Die stelt
-hoogstens twee vragen, allebei met "yes" als standaard:
+**De nodes beschermen (K52, K53).** Voor de controle van een machine roept de wizard `Set-NexusSetupProtection` op. Caddy
+staat al vanzelf aan (K54); de wizard stelt nog één vraag, met "yes" als standaard:
 
-1. *Alleen de NexusInfra-server bij de agent laten?* (alleen bij `direct`) Dat zet Caddy aan (`Agent.Proxy`). De wizard stelt het IP-adres voor:
-   `Resolve-NexusAddress` zoekt het op bij de naam van de server.
-2. *Het verkeer versleutelen?* Dat zet TLS aan naar de broker, en bij `direct` ook naar de agent. Daarvoor moeten er
+- *Het verkeer versleutelen?* Dat zet TLS aan naar de broker, en bij NexusInfra 0.4 ook naar de agent. Daarvoor moeten er
    bestanden op de NexusInfra-server staan. `Export-NexusFleetCertificate -ServerFolder` schrijft ze, en
    `Get-NexusServerFileCommand` maakt de opdracht om ze te kopiëren. Jij voert die uit: NexusFleet verandert zelf niets op de server.
 
 De keuze komt in `config.psd1` met `Save-NexusUserConfig`, die ook diepere namen kent (`Agent.Proxy.Tls.Enabled`). Daarna
 leest de wizard de config opnieuw, want het adres van de agent hangt ervan af: `https://...:9101` in plaats van
-`http://...:9100`. Is het adres fout, dan faalt de stap AgentReachable en wordt alles teruggedraaid.
+`http://...:9100`. Vertrouwt NexusInfra het certificaat nog niet, dan faalt de stap AgentReachable en wordt alles teruggedraaid.
 
 **Stap 5, het plan.** `Install-NexusNode @install -WhatIf`: per host en per stap "will be done" of "already done".
 Pas bij "yes" gaat het verder.
@@ -192,4 +190,4 @@ Invoke-Pester -Path ./tests/public/Start-NexusFleetSetup.Tests.ps1, ./tests/util
 4. Waarom wordt de config in stap 3 opnieuw gelezen?
 5. Hoe zorgt de wizard ervoor dat er niets geïnstalleerd wordt vóór je het plan zag?
 6. Waarom erft `Install-NexusNode` de `-WhatIf` van de wizard vanzelf, maar `Invoke-NexusHostBootstrap` niet?
-7. Waarom zet NexusFleet Caddy en TLS niet gewoon altijd aan, en wat gebeurt er als je een verkeerd IP-adres geeft?
+7. Waarom vraagt de wizard nog iets over TLS, terwijl Caddy vanzelf aanstaat?

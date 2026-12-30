@@ -74,24 +74,24 @@
         }
         # The agent proxy (K33, docs/security.md): for a host with reach "direct", the agent publishes its port on
         # 127.0.0.1 only, and Caddy in front of it lets only AllowFrom through. Docker-published ports bypass ufw, so a
-        # firewall on the host cannot do this. Off by default. On: the control plane calls the agent on Port instead
-        # of Agent.Port (a host's default agentUrl changes with it), and AllowFrom must name the address(es) the
-        # orchestrator reaches the nodes from (IP addresses or CIDR ranges, no host names).
+        # firewall on the host cannot do this. On by default (K54): the control plane calls the agent on Port instead of
+        # Agent.Port. AllowFrom: the address(es) the orchestrator reaches the nodes from (IP addresses or CIDR ranges, no
+        # host names). Empty: every address of ControlPlane.Host and Broker.Host, which are the NexusInfra server.
         Proxy           = @{
-            Enabled       = $false
+            Enabled       = $true
             Image         = 'caddy:2.10.2-alpine'
             ContainerName = 'nexusfleet-agent-proxy'
             Port          = 9101
             AllowFrom     = @()
             # On the host: the proxy's Caddyfile, written by NexusFleet.
             ConfigFile    = '/etc/nexusinfra/agent-proxy/Caddyfile'
-            # TLS between the orchestrator and the proxy (K34, docs/security.md#tls-to-the-agent-proxy). Off by
-            # default, and only with Enabled. On: every node gets a certificate of the NexusFleet CA (made once in
+            # TLS between the orchestrator and the proxy (K34, docs/security.md#tls-to-the-agent-proxy), only with
+            # Enabled. 'Auto': on when NexusInfra takes the CA of a node through its API (agent-ca, K54). On: every node gets a certificate of the NexusFleet CA (made once in
             # the user folder, K43) with its address as SAN, the proxy speaks only https, and a host's default
-            # agentUrl becomes https://<address>:<Port>. The orchestrator must trust the CA first
-            # (Export-NexusFleetCertificate and a docker-compose.override.yml), or it cannot reach a node.
+            # agentUrl becomes https://<address>:<Port>. NexusInfra 0.4 has no agent-ca: there, give it the CA by hand first
+            # (Export-NexusFleetCertificate -ServerFolder, or the guided setup), then set this to $true.
             Tls           = @{
-                Enabled         = $false
+                Enabled         = 'Auto'
                 # How long a node certificate is valid, and how many days before its end it is renewed.
                 ValidDays       = 365
                 RenewDays       = 30

@@ -69,7 +69,7 @@ inventory.json ─► Import-NexusInventory ─► Test-NexusHost ─► Install
   control plane's own address, which a router may forward to from the internet.
   The broker needs a user of its own (`RABBITMQ_USER`/`RABBITMQ_PASS`; NexusInfra's installer generates them),
   because RabbitMQ refuses `guest` from another machine. Before these NexusInfra changes, publish the port by hand.
-- The **orchestrator** must reach each host's agent on port 9100 (it calls the agent to deploy; `Install-NexusNode`
+- The **orchestrator** must reach each host's agent proxy on port 9101 (it calls the agent to deploy; `Install-NexusNode`
   checks this). For hosts on other networks, see [the demo guide](../lab/demo/README.md#over-the-internet-without-a-vpn).
   A host behind NAT, which the orchestrator can never call, gets `"reach": "outbound"` in the inventory: its agent
   then connects to the control plane itself and needs no open port. That needs a NexusInfra with the agent link
@@ -191,16 +191,15 @@ It goes through six steps and only calls the cmdlets below, so the result is exa
    reach the agent (`direct`) or the agent connects out (`outbound`, behind NAT or a cloud firewall). Each answer is
    checked with the rules of an inventory. Then `Test-NexusHost` checks the machine; for every failed check you see
    its `Fix:` sentence, fix it, and choose `retry`, or `skip` the machine.
-   It also asks, with `yes` as the default (K52):
-   - *Let only the NexusInfra server reach the agent?* Only for a `direct` machine. This turns on [Caddy](security.md#the-agent-proxy). It proposes
-     the server's IP address.
+   The agent of a `direct` machine is always behind [Caddy](security.md#the-agent-proxy), so only the NexusInfra server
+   reaches it. The setup also asks, with `yes` as the default (K52):
    - *Encrypt that traffic?* This turns on [TLS to the broker](security.md#tls-to-the-broker), and for a `direct` machine
-     behind Caddy also [TLS to the agent](security.md#tls-to-the-agent-proxy). It writes the files for the
+     with NexusInfra 0.4 also [TLS to the agent](security.md#tls-to-the-agent-proxy) (a newer one does that by itself). It writes the files for the
      NexusInfra server to `for-nexusinfra` in your user folder, and shows the commands to run. With `later` the machine
      is installed without encryption for now.
 
-   The choice is saved and counts for every node. A wrong address, or a server that does not trust the
-   certificate yet, fails at AgentReachable, and the machine is put back as it was.
+   The choice is saved and counts for every node. A server that does not trust the
+   certificate yet fails at AgentReachable, and the machine is put back as it was.
 5. **The plan:** what `Install-NexusNode -WhatIf` would do per machine. Nothing changes before you answer `yes`.
 6. **Install:** `Install-NexusNode`, then the status (`Get-NexusFleetStatus`). It offers to save the machines in
    `inventory.json` of your [user folder](configuration.md#your-user-folder), so next time
@@ -507,6 +506,7 @@ Per host:
 | Docker | is Docker there and running? | installs `docker.io` and starts it |
 | RegisterNode | is the node in NexusInfra, with the same name, location and agentUrl? | `POST /nodes` |
 | BrokerUser | only with `Broker.PerNodeUser` (K45): does the broker have `nexusfleet-<node>` with exactly the agent's rights, and does the agent use it? | creates the user (random password; the broker gets only its hash) or gives it the right rights, over ssh on the control plane ([security.md](security.md#a-broker-user-per-node)) |
+| AgentAuthority | with TLS, when NexusInfra supports it (K54): does NexusInfra trust the certificates of this NexusFleet for this node? | gives it the public certificate of the CA through its API |
 | AgentToken | when NexusInfra supports it (K50): do NexusInfra and the agent have a token for this node alone? | NexusInfra makes one; `Agent.PerNodeToken` off: back to the shared token ([security.md](security.md#a-token-per-node)) |
 | AgentContainer | does the agent run with every setting, including the restart policy, the port and the backups volume? | writes the env file (secrets over stdin, mode 600) and (re)creates the container |
 | AgentProxy | with `Agent.Proxy.Enabled`: does Caddy run in front of the agent, with the current allowlist? Off: is there no proxy? | starts the proxy (the agent is published on `127.0.0.1` only, [security.md](security.md#the-agent-proxy)); off: removes a proxy that still runs |

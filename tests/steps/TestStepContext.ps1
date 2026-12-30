@@ -13,10 +13,13 @@ function Get-TestStepContext {
         Reach    = if ($Outbound) { 'outbound' } else { 'direct' }
         AgentUrl = if ($Outbound) { $null } else { 'http://10.0.0.5:9100' }
     }
+    # The proxy off, so a step test turns on what it is about (the default is on, K54).
+    $config = & $Module { Get-NexusConfig }
+    $config.Agent.Proxy.Enabled = $false
     @{
         HostInfo   = $hostInfo
         LinkUrl    = if ($Outbound) { 'wss://nexus.example.com/agent-link' } else { $null }
-        Config     = & $Module { Get-NexusConfig }
+        Config     = $config
         Ssh        = @{ HostName = '10.0.0.5'; Port = 22; UserName = 'fleet'; ConnectTimeoutSeconds = 5 }
         Api        = @{
             BaseUrl = 'http://localhost:9400'; Token = (ConvertTo-SecureString -String 'nxi_fake' -AsPlainText -Force)

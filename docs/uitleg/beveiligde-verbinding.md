@@ -101,8 +101,8 @@ Elke andere verbinding wordt meteen dichtgedaan.
 
 7. **TLS naar de broker (K35).** Met `Broker.Tls = $true` bouwt `ConvertTo-NexusBrokerUrl` de URL met `amqps://`
    in plaats van `amqp://` (de schakelaar `-Tls`). De `.env`-lezer gebruikt dan `Broker.Port` uit de config en niet
-   `BROKER_PORT` uit de `.env`, want dat is de gewone poort. De broker van de NexusInfra-bundel heeft geen TLS, dus dit
-   staat standaard uit.
+   `BROKER_PORT` uit de `.env`, want dat is de gewone poort. De broker van de NexusInfra-bundel heeft geen TLS; deel 4
+   legt uit hoe hij die krijgt.
 
 ## Waarom zo
 
@@ -522,3 +522,45 @@ gezond en de installatie draait zichzelf terug.
 1. Wat controleert de agent precies aan het certificaat van de broker, en wat gebeurt er als het adres niet klopt?
 2. Waarom mag het CA-certificaat leesbaar in een script staan, en de sleutel van de broker niet?
 3. Waarom blijft poort 5672 eerst nog open, en wanneer sluit je die?
+
+# Deel 5: beschermd zonder iets in te stellen (K54)
+
+## Wat het doet
+
+Een `direct` node krijgt Caddy vanzelf, en TLS ook als NexusInfra dat kan. Je hoeft niets aan te zetten.
+
+## Waar het staat
+
+| Wat | Bestand |
+|---|---|
+| Wie mag door Caddy, en welk adres heeft de agent? | `src/connectors/NexusInfra/Resolve-NexusAgentRoute.ps1` |
+| NexusInfra vertrouwt het certificaat | `src/connectors/NexusInfra/AgentAuthority.ps1` (stap 28) |
+| TLS op `'Auto'` | `src/utils/Get-NexusConfig.ps1` |
+| Welk adres werd geweigerd? | `src/connectors/NexusInfra/AgentReachable.ps1` |
+| Tests | `tests/public/ProtectedByDefault.Tests.ps1` |
+
+## Hoe het werkt
+
+1. **Wie mag erdoor?** NexusFleet kent de NexusInfra-server al van twee kanten: het adres voor ssh (`ControlPlane.Host`) en
+   het adres van de broker (`Broker.Host`). Van beide zoekt `Resolve-NexusAddress` de IP-adressen op. Die mogen door Caddy.
+2. **Een oude inventaris** noemt nog `http://...:9100`. Daar luistert de agent niet meer voor de buitenwereld, dus wordt het
+   `https://...:9101`. Een adres op een andere poort is van jou en blijft staan.
+3. **TLS op `'Auto'`.** Zegt NexusInfra in `GET /config` dat het `agent-ca` kent, dan staat TLS aan.
+4. **Het certificaat vertrouwen.** De stap AgentAuthority stuurt het publieke CA-certificaat met `PUT /nodes/<naam>/agent-ca`.
+   NexusInfra gelooft die CA daarna alleen voor deze ene node.
+5. **Controleren.** AgentReachable laat NexusInfra de agent echt aanroepen. Lukt dat niet, dan leest de stap in het logboek van
+   Caddy welk adres geweigerd werd, zet dat in de foutmelding, en alles wordt teruggedraaid.
+
+## Waarom zo
+
+- **Gokken mag, als je het daarna bewijst.** Het adres is een goede gok; AgentReachable is het bewijs. Een foute gok laat niets
+  kapot achter.
+- **Het geweigerde adres niet zelf toelaten.** Het kan ook een aanvaller zijn. Een mens moet zeggen: ja, dat is mijn server.
+- **De CA per node, niet voor alles.** Met `NODE_EXTRA_CA_CERTS` gelooft NexusInfra de CA voor elk adres dat het aanroept.
+- **Geen tokens in het logboek.** Caddy logt normaal ook de headers, en daar zit het token van de agent in. Die worden gewist.
+
+## Controlevragen
+
+1. Hoe weet NexusFleet welk adres door Caddy mag, en hoe merk je dat het fout zat?
+2. Waarom laat NexusFleet een geweigerd adres niet zelf toe?
+3. Wat is er veiliger aan een CA per node dan aan `NODE_EXTRA_CA_CERTS`?

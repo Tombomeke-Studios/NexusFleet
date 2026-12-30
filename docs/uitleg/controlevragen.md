@@ -67,7 +67,7 @@ Er staan met opzet geen antwoorden bij.
 - [ ] Wat is een connector, en wat moest erbij voor Portainer? → [connectoren](connectoren.md)
 - [ ] Wie verwijdert oude backups, en waarom niet NexusFleet? → [backups](backups.md)
 - [ ] Waarom helpt `ufw` niet tegen een open Docker-poort, en wat doet Caddy eraan? → [beveiligde-verbinding](beveiligde-verbinding.md)
-- [ ] Waarom staan Caddy en TLS niet vanzelf aan, en wat doet NexusFleet in de plaats? → [begeleide-setup](begeleide-setup.md)
+- [ ] Hoe kan Caddy vanzelf aanstaan terwijl NexusFleet het adres van de server maar afleidt? → [beveiligde-verbinding](beveiligde-verbinding.md)
 - [ ] Hoe weet een agent dat hij met de echte broker praat? → [beveiligde-verbinding](beveiligde-verbinding.md)
 - [ ] Waarom kan het menu niets wat de cmdlets niet kunnen? → [tui](tui.md)
 

@@ -70,6 +70,18 @@ function ConvertTo-NexusCaddyfile {
         '    auto_https off'
         '}'
         $site
+        # A refused address is logged, so AgentReachable can name it. Never the headers: they hold the agent's token.
+        '    log {'
+        '        output stdout'
+        '        format filter {'
+        '            wrap json'
+        '            fields {'
+        '                request>headers delete'
+        '            }'
+        '        }'
+        '    }'
+        "    @allowed remote_ip $($AllowFrom -join ' ')"
+        '    log_skip @allowed'
         "    @denied not remote_ip $($AllowFrom -join ' ')"
         '    abort @denied'
         "    reverse_proxy 127.0.0.1:$TargetPort"

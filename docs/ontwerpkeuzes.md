@@ -1522,3 +1522,24 @@ vertrouwt alleen publieke certificaten. Hoe krijgen we die verbinding echt versl
 
 **Gevolg.** De sleutel van de broker staat leesbaar (`644`) in een map die alleen de beheerder kan openen (`700`), omdat de
 broker in de container een andere gebruiker is. Na vijf jaar, of bij een nieuw adres, moeten de bestanden opnieuw gemaakt worden.
+
+### K54 — Elke node is beschermd zonder instelling (#342, beslist door Tom op 2026-12-30: "Security is een must"; de details zijn een voorstel van Claude Code, door Tom te bevestigen)
+
+**Vraag.** K52 waarschuwde en bood het aan. Tom wil meer: een token mag niet onversleuteld rondgaan, en Caddy moet gewoon juist
+ingesteld worden. Hoe kan dat vanzelf?
+
+**Keuze.**
+- Caddy staat standaard aan. NexusFleet leidt het adres af van wat het al weet (`ControlPlane.Host`, `Broker.Host`), en de stap
+  AgentReachable bewijst dat het klopt. Zo niet, dan draait alles terug en noemt de fout het adres dat geweigerd werd.
+- TLS staat op `'Auto'`: aan zodra NexusInfra het CA-certificaat van een node via zijn API aanneemt (NexusInfra #608, op `dev`).
+- NexusInfra vertrouwt die CA alleen voor die ene node.
+- Een inventaris met poort 9100 blijft werken; bestaande nodes verhuizen bij de volgende installatie of `Sync-NexusFleet`.
+
+**Verworpen.**
+- *Een installatie weigeren als TLS niet kan.* Dan werkt NexusFleet niet meer met de versies van NexusInfra die al uit zijn.
+  Daar blijft het een waarschuwing, en biedt de setup de stap op de server aan.
+- *Het geweigerde adres zelf toelaten.* Dat kan een aanvaller zijn.
+- *Een lijst van vertrouwde CA's voor heel NexusInfra.* Per node is strenger, en twee computers met NexusFleet zitten elkaar niet in de weg.
+
+**Gevolg.** Een firewall moet poort 9101 doorlaten in plaats van 9100. Met NexusInfra 0.4 is het verkeer naar de agent pas
+versleuteld na de stap op de server. De broker heeft altijd die stap nodig (K53).

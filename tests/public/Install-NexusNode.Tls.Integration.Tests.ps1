@@ -28,6 +28,8 @@ BeforeAll {
 
     $readConfig = { & $module { param($Local) Get-NexusConfig -LocalPath $Local } "$keys/nexusinfra.lab.psd1" }
     $plainConfig = & $readConfig
+    # The route without the proxy, which is on by default (K54).
+    $plainConfig.Agent.Proxy.Enabled = $false
     $proxyConfig = & $readConfig
     $proxyConfig.Agent.Proxy.Enabled = $true
     $proxyConfig.Agent.Proxy.AllowFrom = @('172.29.50.11')
@@ -114,8 +116,16 @@ Describe 'TLS between the orchestrator and the agent proxy in the node lab (K34)
         $node.agentUrl | Should -Be 'https://172.29.50.22:9101'
     }
 
-    It 'the orchestrator''s Node trusts the node''s certificate through NODE_EXTRA_CA_CERTS' {
-        $overHttps | Should -Be '200'
+    It 'NexusInfra trusts the certificate: 0.4 through NODE_EXTRA_CA_CERTS, later through its API, for this node only' {
+        # Said per version, so this cannot pass because the new route silently does nothing.
+        if ($settings.NEXUSINFRA_VERSION -like '0.4.*') {
+            $overHttps | Should -Be '200'
+        }
+        else {
+            ($first.Steps | Where-Object Step -EQ 'AgentAuthority').Outcome | Should -Be 'Applied'
+            $node.agentCa | Should -Match '^[0-9a-f]{64}$'
+            $overHttps | Should -Match '^failed' -Because 'only calls to this node trust the CA, not every call this server makes'
+        }
     }
 
     It 'plain http to the proxy port gets no agent' {

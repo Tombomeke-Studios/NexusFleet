@@ -128,7 +128,7 @@ function Get-NexusConfig {
         # Every entry goes into the Caddyfile on the hosts: one IP address or CIDR range each (Test-NexusAddressRange).
         @{ Key = 'Agent.Proxy.AllowFrom'; Expect = "a list of IP addresses or CIDR ranges, e.g. @('10.0.0.2')"; Test = { param($v) @($v | Where-Object { $_ -isnot [string] -or -not (Test-NexusAddressRange -Value $_) }).Count -eq 0 } }
         @{ Key = 'Agent.Proxy.ConfigFile'; Expect = 'an absolute Linux path to a file'; Test = { param($v) $v -is [string] -and $v -match '^(/[A-Za-z0-9._-]+)+$' } }
-        @{ Key = 'Agent.Proxy.Tls.Enabled'; Expect = '$true or $false'; Test = { param($v) $v -is [bool] } }
+        @{ Key = 'Agent.Proxy.Tls.Enabled'; Expect = "`$true, `$false or 'Auto'"; Test = { param($v) $v -is [bool] -or $v -eq 'Auto' } }
         @{ Key = 'Agent.Proxy.Tls.ValidDays'; Expect = 'a number of days 1-3650'; Test = { param($v) $v -is [int] -and $v -ge 1 -and $v -le 3650 } }
         @{ Key = 'Agent.Proxy.Tls.RenewDays'; Expect = 'a number of days 0-3650'; Test = { param($v) $v -is [int] -and $v -ge 0 -and $v -le 3650 } }
         @{ Key = 'Agent.Proxy.Tls.CertificateFile'; Expect = 'an absolute Linux path to a file'; Test = { param($v) $v -is [string] -and $v -match '^(/[A-Za-z0-9._-]+)+$' } }
@@ -215,11 +215,8 @@ function Get-NexusConfig {
 
     # The agent proxy needs to know whom to let through, and cannot listen on the port the agent is published on.
     $proxy = $config.Agent.Proxy
-    if ($proxy.Enabled -eq $true -and @($proxy.AllowFrom).Count -eq 0) {
-        $problems.Add("Agent.Proxy.AllowFrom must name at least one address when Agent.Proxy.Enabled is `$true: the orchestrator's, as the nodes see it (K33)")
-    }
     # TLS is something the proxy does (K34): without the proxy there is nothing to serve the certificate.
-    if ($proxy.Tls.Enabled -eq $true -and $proxy.Enabled -ne $true) {
+    if ($proxy.Tls.Enabled -is [bool] -and $proxy.Tls.Enabled -and $proxy.Enabled -ne $true) {
         $problems.Add('Agent.Proxy.Tls.Enabled needs Agent.Proxy.Enabled: the agent proxy serves the TLS certificate (K34)')
     }
     if ($proxy.Tls.ValidDays -is [int] -and $proxy.Tls.RenewDays -is [int] -and $proxy.Tls.RenewDays -ge $proxy.Tls.ValidDays) {
@@ -238,12 +235,17 @@ function Get-NexusConfig {
         throw "NexusFleet config is not valid (read from: $($filesRead -join ', ')):`n- " + ($problems -join "`n- ")
     }
 
+    # 'Auto' (the default): TLS to the agents when the connected NexusInfra takes the CA of a node through its API (K54).
+    $session = Get-Variable -Name 'NexusSession' -Scope Script -ValueOnly -ErrorAction SilentlyContinue
+    if ($proxy.Tls.Enabled -is [string]) {
+        $proxy.Tls.Enabled = $proxy.Enabled -and $null -ne $session -and 'agent-ca' -in $session.Features
+    }
+
     # An empty Broker.Host means: the broker runs on the control plane, so the nodes reach it on the panel's host (F2).
     # Connected, that is the session's PublicUrl: the panel's public address when NexusFleet talks to it on localhost
     # (Connect-NexusFleet, K25). [uri] puts an IPv6 host in brackets; the broker check and the URL want it without.
     if ($config.Broker.Host -eq '') {
         $source = $config.Api.BaseUrl
-        $session = Get-Variable -Name 'NexusSession' -Scope Script -ValueOnly -ErrorAction SilentlyContinue
         if ($session -and $session.PSObject.Properties['PublicUrl'] -and $session.PublicUrl) {
             $source = $session.PublicUrl
         }

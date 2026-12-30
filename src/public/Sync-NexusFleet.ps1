@@ -129,6 +129,9 @@ function Sync-NexusFleet {
         if (-not $PSBoundParameters.ContainsKey('ThrottleLimit')) {
             $ThrottleLimit = $config.Install.ThrottleLimit
         }
+        if ((Get-NexusConnector -Name $config.Platform).Operation.ResolveHosts -and $hosts.Count -gt 0) {
+            $hosts = @(Invoke-NexusPlatformOperation -Name 'ResolveHosts' -Config $config -Context @{ HostInfo = $hosts.ToArray() })
+        }
         $run = Initialize-NexusRunContext -LogRoot $config.Log.Directory -KeepRuns $config.Log.KeepRuns -Secret ([System.Net.NetworkCredential]::new('', $session.Token).Password)
         Write-NexusLog -Context $run -Message "Sync: compare $($hosts.Count) host(s) with the inventory, $ThrottleLimit at a time"
         # One run for the whole command (#245): Install-NexusNode, called below, logs into this run too.

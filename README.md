@@ -73,8 +73,9 @@ flowchart LR
 | **RegisterNode** | is the node in NexusInfra, with the same name, location and agent URL? | `POST /nodes` |
 | **BrokerUser** | only with `Broker.PerNodeUser`: does the node have its own broker user with only the agent's rights? | creates it with `rabbitmqctl` on the control plane ([security](docs/security.md#a-broker-user-per-node)) |
 | **AgentToken** | when NexusInfra supports it: does this node's agent have a token of its own? | NexusInfra makes one, so a node that is taken over opens no other agent ([security](docs/security.md#a-token-per-node)) |
+| **AgentAuthority** | with TLS, when NexusInfra supports it: does NexusInfra trust this node's certificate? | gives it the NexusFleet CA through its API, for this node only |
 | **AgentContainer** | does the agent run with every setting, including the three that fail silently? | writes `/etc/nexusinfra/agent.env` (mode 600) and starts the agent; for `reach: outbound` with the agent link and no open port |
-| **AgentProxy** | with `Agent.Proxy` on: does Caddy run in front of the agent with the current allowlist? | starts it (the agent then listens on `127.0.0.1` only); with `Agent.Proxy.Tls` also a valid certificate of the NexusFleet CA, served over https; off: removes a proxy that still runs ([security](docs/security.md#the-agent-proxy), [TLS](docs/security.md#tls-to-the-agent-proxy)) |
+| **AgentProxy** | on by default: does Caddy run in front of the agent with the current allowlist? | starts it (the agent then listens on `127.0.0.1` only); with `Agent.Proxy.Tls` also a valid certificate of the NexusFleet CA, served over https; off: removes a proxy that still runs ([security](docs/security.md#the-agent-proxy), [TLS](docs/security.md#tls-to-the-agent-proxy)) |
 | **VerifyHealthy** | does NexusInfra report the node healthy? | waits until it does, or rolls back |
 | **AgentReachable** | can NexusInfra call the agent, not only hear its heartbeats? | fails with what to check, and rolls back |
 

@@ -12,7 +12,7 @@ A node needs three connections. Each has its own direction, and only the first o
 |---|---|---|---|
 | 1 | NexusFleet → the machine | SSH, to install and to check the machine | 22 (or the machine's SSH port) |
 | 2 | The machine → the control plane | The agent's heartbeats to the broker; with `reach: outbound` also the agent link | 5672 (broker), 443 or 9400 (link) |
-| 3 | The control plane → the machine | The orchestrator calls the agent, **only with `reach: direct`** | 9100 |
+| 3 | The control plane → the machine | The orchestrator calls the agent, **only with `reach: direct`** | 9101 (the agent proxy; 9100 stays closed) |
 
 - Connection 1 goes either straight to the machine, or **through a jump host** when the machine only has a private
   address (below).

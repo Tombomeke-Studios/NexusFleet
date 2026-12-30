@@ -12,8 +12,11 @@ function Install-NexusNode {
       3. RegisterNode  registers the node in NexusInfra (POST /nodes) with its name, location and agentUrl
       3b. BrokerUser  only with Broker.PerNodeUser (K45): gives the node its own broker user nexusfleet-<name> with
                      only the rights its agent needs, made with rabbitmqctl over ssh on the control plane
+      3c. AgentToken, AgentAuthority  when NexusInfra supports it: a token for this agent alone (K50), and NexusInfra
+                     trusts the certificate of this node (K54)
       4. AgentContainer  starts the NexusInfra node agent with every option it needs, including the three that
                      fail silently when forgotten: the restart policy, the published port and the backups volume
+      4b. AgentProxy  puts Caddy in front of a direct agent, so only the NexusInfra server reaches it (K33, K54)
       5. VerifyHealthy  waits until NexusInfra reports the node healthy (at most Health.VerifyTimeoutSeconds)
       6. AgentReachable checks that NexusInfra can call the agent (GET /nodes/<id>/disk), not only hear it
 
@@ -166,6 +169,11 @@ function Install-NexusNode {
             $ThrottleLimit = $config.Install.ThrottleLimit
         }
 
+        # The platform may still have to work out something about these hosts, e.g. who may reach their agents (K54).
+        if ((Get-NexusConnector -Name $config.Platform).Operation.ResolveHosts -and $hosts.Count -gt 0) {
+            $hosts = @(Invoke-NexusPlatformOperation -Name 'ResolveHosts' -Config $config -Context @{ HostInfo = $hosts.ToArray() })
+        }
+
         # ShouldProcess does not work inside -Parallel, so -WhatIf / -Confirm are decided here, per host.
         $stepNames = @(Get-NexusStep -Connector $config.Platform -Config $config).Name -join ', '
         $work = foreach ($hostInfo in $hosts) {
@@ -239,7 +247,7 @@ function Install-NexusNode {
 
         # An open port or readable traffic is said, not changed (K52), in a dry run too. The platform knows which.
         if ((Get-NexusConnector -Name $config.Platform).Operation.GetWarnings) {
-            foreach ($warning in Invoke-NexusPlatformOperation -Name 'GetWarnings' -Config $config -Context @{ HostInfo = $hosts.ToArray(); Session = $session }) {
+            foreach ($warning in Invoke-NexusPlatformOperation -Name 'GetWarnings' -Config $config -Context @{ HostInfo = @($hosts); Session = $session }) {
                 if ($run.Warned -notcontains $warning.Id) {
                     if ($null -ne $run.Warned) { $run.Warned.Add($warning.Id) }
                     Write-Warning $warning.Message
