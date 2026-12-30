@@ -1,10 +1,11 @@
 # Leerlogboek
 
-> **Tijdelijk concept, geschreven door Claude Code op vraag van Tom (punten 1-9 op 2 november 2026, punten 10-23 op
+> **Tijdelijk concept, geschreven door Claude Code op vraag van Tom (punten 1-9 op 2 november 2026, punten 10-26 op
 > 30 december 2026).**
 > Hieronder staan alleen de **feiten** van de bevindingen tot nu toe, als ruwe notities. Tom kiest het format,
 > verwoordt alles zelf en verwijdert deze melding daarna. Wat Tom verwachtte, probeerde en leerde, vult hij
-> zelf in: die kopjes staan bij elke bevinding klaar.
+> zelf in: die kopjes staan bij elke bevinding klaar. Bij punten 24-26 staan ook letterlijke uitspraken van Tom
+> uit de chats, als geheugensteun.
 
 ---
 
@@ -532,6 +533,91 @@ _In te vullen door Tom._
   `finally` nog uit.
 - **Hoe het getest is:** een tweede PowerShell starten en die halverwege stoppen met `.Stop()`, want dat doet Ctrl+C ook.
 - **Waar het vastligt:** #328, `docs/uitleg/rolling-onderhoud.md`.
+
+### Verwachting
+_In te vullen door Tom._
+
+### Wat ik probeerde
+_In te vullen door Tom._
+
+### Wat ik leerde
+_In te vullen door Tom._
+
+---
+
+## 24. Het was moeilijker dan verwacht (oktober tot december 2026)
+
+### Wat Tom zei
+
+- Bij het maken van de lab-VM's: "ik dacht als ik template maak ik er gwn snel 4 a 10 kan maken".
+- Na de eerste demo op echte VM's (4 december): "Er zijn te veel kleine stappen. Ik had dit makkelijker verwacht."
+- Op 30 december: "het feit dat het moeilijker is dan ik dacht".
+
+### Feiten
+
+- **Het plan:** een MVP van vijf cmdlets, met een dry run en logging.
+- **Klonen van een template** gaf meer werk dan gedacht: elke kloon heeft een eigen machine-id, SSH-hostkeys en hostname
+  nodig, anders krijgen ze bijvoorbeeld hetzelfde IP-adres.
+- **De installatie zelf** werkte bij de eerste demo. Het moeizame zat eromheen: configbestanden, geheimen en
+  onduidelijke fouten (punt 12).
+- **Wat pas later bleek:** wat er moet gebeuren als iets halverwege misgaat, vroeg meerdere rondes (punten 13, 22 en 23).
+
+### Verwachting
+_In te vullen door Tom._
+
+### Wat ik probeerde
+_In te vullen door Tom._
+
+### Wat ik leerde
+_In te vullen door Tom._
+
+---
+
+## 25. Security vroeg veel meer aandacht dan verwacht (oktober tot december 2026)
+
+### Wat Tom zei
+
+- Op 14 december: "beveiliging is belangrijk en zou heel mooi zijn", toen hij besliste om TLS te bouwen.
+- Op 30 december: "dat security veel meer aandacht nodig heeft dan ik dacht".
+
+### Feiten
+
+- **In het voorstel** was de beveiligde verbinding een extra bovenop de MVP, omdat de MVP eerst moest werken.
+- **Bij de analyse van NexusInfra:** de agent spreekt gewone HTTP, alle agents delen één token, en de broker had
+  standaard `guest/guest`.
+- **Wat er kwam:** Caddy met een lijst van toegelaten adressen (K33), TLS met een eigen CA (K34), en een
+  broker-gebruiker per node (K45). Ook kleinere regels: geheimen alleen via stdin, nooit in een log, en geen token over
+  `http://` naar een andere machine zonder dat je het toelaat (K5).
+- **Eén maatregel bracht telkens nieuwe vragen mee:** met TLS moet er ook een CA-sleutel bewaard worden, moeten
+  certificaten vernieuwd worden, en moet NexusInfra de CA vertrouwen.
+- **Wat nog open staat:** de agents delen nog altijd één token (#299), en een node kan op de broker nog te veel (#298).
+
+### Verwachting
+_In te vullen door Tom._
+
+### Wat ik probeerde
+_In te vullen door Tom._
+
+### Wat ik leerde
+_In te vullen door Tom._
+
+---
+
+## 26. Een connector: het idee was er vroeg, het bewijs kwam met een tweede platform (oktober tot december 2026)
+
+### Wat Tom zei
+
+- Over het voorstel van de docent, eind oktober: "ik vondt dat wel een goed idee and had het sws al in gedachten".
+
+### Feiten
+
+- **Het idee:** alles wat eigen is aan NexusInfra zit achter een vast contract, zodat een ander platform een nieuwe
+  connector is en geen herschreven module.
+- **De tweede connector is Portainer.** Die paste niet zomaar: de gedeelde code moest eerst een ander soort
+  aanmelding, een andere agent-sectie in de config en andere geheimen aankunnen (#180).
+- **Verschil tussen platformen:** Portainer kent geen onderhoudsmodus en geen backups per server. Zulke onderdelen zijn
+  daarom optioneel in het contract.
+- **Waar het vastligt:** K15, `docs/connectors.md`, `docs/uitleg/connectoren.md`.
 
 ### Verwachting
 _In te vullen door Tom._
