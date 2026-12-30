@@ -40,11 +40,13 @@ BeforeAll {
     # The same plain URL every time: with Broker.Tls, NexusFleet itself turns it into amqps:// on port 5671.
     $install = { $labHost | Install-NexusNode -RabbitMqUrl $rabbitMqUrl -InternalApiToken $internalToken -Confirm:$false }
 
-    # What the broker says about the connections of node-lab1: 'true' (TLS) or 'false', one per connection.
+    # Every connection the broker has, as text for a failed test, and which of node-lab1's are encrypted. The name starts
+    # with the address the connection comes from: '172.29.50.21:41234 -> 172.29.50.10:5671'.
+    $seen = [System.Collections.Generic.List[string]]::new()
     $encrypted = {
-        $json = docker exec nexusfleet-node-lab-rabbitmq rabbitmqctl -q list_connections peer_host ssl --formatter json
-        # The address is a list of numbers: [172,29,50,21].
-        @($json | ConvertFrom-Json | Where-Object { ($_.peer_host -join '.') -eq '172.29.50.21' }).ssl
+        $json = "$(docker exec nexusfleet-node-lab-rabbitmq rabbitmqctl -q list_connections name ssl --formatter json 2>&1)"
+        $seen.Add($json)
+        @($json | ConvertFrom-Json | Where-Object name -Match '^(::ffff:)?172\.29\.50\.21:').ssl
     }
 }
 
@@ -86,13 +88,13 @@ Describe 'TLS between the agent and the broker in the node lab (K53)' -Tag 'Inte
 
     It 'starts from a plain connection' {
         $plain.Success | Should -BeTrue -Because $plain.Error
-        $plainConnections | Should -Contain $false
+        $plainConnections | Should -Contain $false -Because $seen[0]
     }
 
     It 'moves the agent to TLS: every connection of the node is encrypted, and the node is healthy' {
         $first.Success | Should -BeTrue -Because $first.Error
         ($first.Steps | Where-Object Step -EQ 'AgentContainer').Outcome | Should -Be 'Applied'
-        $tlsConnections | Should -Not -BeNullOrEmpty
+        $tlsConnections | Should -Not -BeNullOrEmpty -Because $seen[1]
         $tlsConnections | Should -Not -Contain $false
     }
 
@@ -107,7 +109,7 @@ Describe 'TLS between the agent and the broker in the node lab (K53)' -Tag 'Inte
 
     It 'goes back to the plain connection when Broker.Tls is off again' {
         $restored.Success | Should -BeTrue -Because $restored.Error
-        $restoredConnections | Should -Contain $false
+        $restoredConnections | Should -Contain $false -Because $seen[2]
         $restoredConnections | Should -Not -Contain $true
     }
 }
