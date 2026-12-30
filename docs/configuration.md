@@ -112,6 +112,7 @@ With `Platform = 'Portainer'` these keys describe the Portainer server: `BaseUrl
 | `EnvNames.InternalApiToken` | `INTERNAL_API_TOKEN` | variable name | |
 | `EnvNames.AgentUrl` | `AGENT_URL` | variable name | |
 | `EnvNames.AgentToken` | `AGENT_TOKEN` | variable name | The node's own token (`PerNodeToken`). |
+| `EnvNames.ReportKeys` | `REPORT_KEYS` | variable name | Set to `node` when the agent must report under its own name (`Broker.PerNodeUser` with a NexusInfra that has `node-routing`, K51). |
 | `EnvNames.LinkUrl` | `AGENT_LINK_URL` | variable name | For a host with `reach: outbound` only (see [agent-link.md](agent-link.md)). |
 | `EnvNames.LinkToken` | `AGENT_LINK_TOKEN` | variable name | |
 | `EnvNames.LinkInsecure` | `AGENT_LINK_ALLOW_INSECURE` | variable name | Set to `true` only when the link URL is `ws://` (a lab). |

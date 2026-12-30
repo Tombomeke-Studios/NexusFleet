@@ -112,6 +112,8 @@ function Invoke-NexusHostInstall {
             Secrets    = $Secrets
             RunContext = $RunContext
             Force      = [bool]$Force
+            # What the control plane supports (GET /config), e.g. node-routing for the broker rights (K51).
+            Features   = @($Session.Features)
             # Steps remember things here between their Test and their Rollback (e.g. "the node existed already").
             # InstallId: the label of every container this installation starts, so a Rollback removes no other (#322).
             State      = @{ InstallId = [guid]::NewGuid().ToString('N') }

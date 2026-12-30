@@ -45,10 +45,11 @@ restart={{.HostConfig.RestartPolicy.Name}}
 {{end}}{{range .HostConfig.ExtraHosts}}host={{.}}
 {{end}}' "$c"
 sudo -n docker port "$c" | sed 's/^/published=/'
-sudo -n docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$c" | grep -E '^({NodeIdName}|{AgentUrlName}|{LinkUrlName})=' | sed 's/^/env=/'
+sudo -n docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$c" | grep -E '^({NodeIdName}|{AgentUrlName}|{LinkUrlName}|{ReportName})=' | sed 's/^/env=/'
 '@
     $script = $script.Replace('{Name}', $name).Replace('{NodeIdName}', $agent.EnvNames.NodeId).
-    Replace('{AgentUrlName}', $agent.EnvNames.AgentUrl).Replace('{LinkUrlName}', $agent.EnvNames.LinkUrl)
+    Replace('{AgentUrlName}', $agent.EnvNames.AgentUrl).Replace('{LinkUrlName}', $agent.EnvNames.LinkUrl).
+    Replace('{ReportName}', $agent.EnvNames.ReportKeys)
     $answer = Invoke-NexusStepCommand -Context $Context -Purpose 'inspect the agent container' -Command $script -AllowFailure
 
     # Every key can appear more than once (ports, mounts, ...), so every key holds a list.
@@ -69,6 +70,14 @@ sudo -n docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$c"
         'the Docker socket is mounted'                = $facts.mount -contains "$($agent.DockerSocket):$($agent.DockerSocket)"
         "host mapping $($agent.HostGateway)"          = $facts.host -contains $agent.HostGateway
         "$($agent.EnvNames.NodeId)=$($hostInfo.Name)" = $facts.env -contains "$($agent.EnvNames.NodeId)=$($hostInfo.Name)"
+    }
+    # Rights on its own keys only (step BrokerUser, K51): then the agent must report under those keys, and else not.
+    $reportEnv = "$($agent.EnvNames.ReportKeys)=node"
+    if ($Context.State.NodeRouting) {
+        $wanted[$reportEnv] = $facts.env -contains $reportEnv
+    }
+    else {
+        $wanted["no $reportEnv"] = $facts.env -notcontains $reportEnv
     }
     if ($outbound) {
         # Nothing may be open on an outbound host: the agent connects to the control plane itself.
@@ -194,6 +203,10 @@ fi
             # The agent proxy (K33) is the only way in: the port is published on this host's loopback address only.
             $publish = "-p 127.0.0.1:$($agent.Port):$($agent.Port)"
         }
+    }
+
+    if ($Context.State.NodeRouting) {
+        $reachEnv += " $(& $q $agent.EnvNames.ReportKeys) 'node'"
     }
 
     $script = @"

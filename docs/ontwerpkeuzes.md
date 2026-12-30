@@ -1459,3 +1459,23 @@ Hoe gebruikt NexusFleet dat, en wat met een NexusInfra die het nog niet kan?
 
 **Gevolg.** Tussen het nieuwe token en de herstarte agent kan NexusInfra die ene node heel even niet aansturen. De servers erop
 draaien door. In elk installatieresultaat staat één stap meer.
+
+### K51 — Een node mag op de broker alleen zijn eigen queue en adressen gebruiken (#298, bouwen gevraagd door Tom op 2026-12-30; de details zijn een voorstel van Claude Code, door Tom te bevestigen)
+
+**Vraag.** Met K45 kreeg elke node een eigen broker-gebruiker, maar met te brede rechten: hij zag alle opdrachten, kon in
+naam van een andere node sturen, en kon de gedeelde exchange verwijderen. Hoe maken we dat dicht?
+
+**Keuze.**
+- NexusInfra zet de naam van de node in elke routing key (#603, #604, op `dev`). NexusFleet geeft daarna per node alleen
+  rechten op zijn eigen queue en op keys die op zijn naam eindigen (topic permissions).
+- NexusFleet vraagt aan `GET /config` of NexusInfra het kan (`node-routing`). Zo niet, dan blijven de rechten van K45.
+- Bij een mislukte installatie krijgt een bestaande gebruiker zijn oude rechten terug, anders kan de vorige agent niet meer verbinden.
+- De oude queue verdwijnt pas als de hele installatie gelukt is.
+
+**Verworpen.**
+- *Een aparte virtual host per node.* Dan moet NexusInfra met elke vhost apart verbinden: veel meer werk aan zijn kant.
+- *Naar het versienummer kijken.* Een eigen build of een tussenversie heeft een ander nummer, maar zegt wel wat hij kan.
+- *Een schakelaar ervoor.* Wie `Broker.PerNodeUser` aanzet, wil net dat een node zo weinig mogelijk mag.
+
+**Gevolg.** Na een upgrade van NexusInfra moet `Install-NexusNode` één keer opnieuw lopen; de agent herstart dan. De servers
+draaien door. Met NexusInfra 0.4 blijven de drie gaten open.

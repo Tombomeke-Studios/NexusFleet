@@ -48,11 +48,41 @@ Describe 'Get-NexusBrokerPermission' {
     }
 }
 
+Describe 'Get-NexusBrokerPermission -NodeRouting (K51)' {
+    BeforeAll {
+        $narrow = & $module { Get-NexusBrokerPermission -NodeName 'node1' -NodeRouting }
+    }
+
+    It 'lets the agent declare only its own queue, so it cannot delete what the fleet shares' {
+        'nexusinfra.node-commands.node1' | Should -Match $narrow.Configure
+        foreach ($name in 'finvault.events', 'finvault.events.dlx', 'finvault.events.dlq', 'nexusinfra.node-commands.node10', 'nexusinfra.node-agent.node1') {
+            $name | Should -Not -Match $narrow.Configure
+        }
+    }
+
+    It 'lets it publish only in its own name' {
+        foreach ($key in 'monitoring.heartbeat.node.node1', 'monitoring.stats.node.node1', 'infra.server.started.node1', 'infra.node.inventory.node1') {
+            $key | Should -Match $narrow.TopicWrite
+        }
+        foreach ($key in 'monitoring.heartbeat.node.node2', 'infra.server.started', 'infra.server.started.node10', 'infra.server.start.node1', 'payment.request') {
+            $key | Should -Not -Match $narrow.TopicWrite
+        }
+    }
+
+    It 'lets it listen only for its own commands' {
+        'infra.server.start.node1' | Should -Match $narrow.TopicRead
+        foreach ($key in 'infra.server.start', 'infra.server.start.node2', 'infra.server.start.*', 'infra.server.start.#', '#') {
+            $key | Should -Not -Match $narrow.TopicRead
+        }
+    }
+}
+
 Describe 'Get-NexusBrokerUser' {
     It 'finds a user and its rights on /' {
         Mock -ModuleName NexusFleet -CommandName Invoke-NexusBrokerCommand -MockWith {
             Get-TestCommandResult -StdOut '[', '{"user":"fleet","tags":["administrator"]}', ',{"user":"nexusfleet-node1","tags":[]}', ']', '--nexusfleet--',
-            '[', '{"vhost":"/","configure":"^(a\\.b)$","write":"w","read":"r"}', ',{"vhost":"other","configure":"","write":"","read":""}', ']'
+            '[', '{"vhost":"/","configure":"^(a\\.b)$","write":"w","read":"r"}', ',{"vhost":"other","configure":"","write":"","read":""}', ']', '--nexusfleet--',
+            '[', '{"vhost":"/","exchange":"finvault.events","write":"tw","read":"tr"}', ']'
         }
 
         $user = & $module { param($Config) Get-NexusBrokerUser -Config $Config -Name 'nexusfleet-node1' } $config
@@ -60,6 +90,8 @@ Describe 'Get-NexusBrokerUser' {
         $user.Exists | Should -BeTrue
         $user.Permission.configure | Should -Be '^(a\.b)$'
         $user.Permission.read | Should -Be 'r'
+        $user.Permission.TopicWrite | Should -Be 'tw'
+        $user.Permission.TopicRead | Should -Be 'tr'
         Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusBrokerCommand -ParameterFilter {
             $Script -match "list_user_permissions --formatter json 'nexusfleet-node1'"
         }
@@ -67,7 +99,7 @@ Describe 'Get-NexusBrokerUser' {
 
     It 'says a user that is not there does not exist, without rights' {
         Mock -ModuleName NexusFleet -CommandName Invoke-NexusBrokerCommand -MockWith {
-            Get-TestCommandResult -StdOut '[{"user":"fleet","tags":["administrator"]}]', '--nexusfleet--', '[]'
+            Get-TestCommandResult -StdOut '[{"user":"fleet","tags":["administrator"]}]', '--nexusfleet--', '[]', '--nexusfleet--', '[]'
         }
 
         $user = & $module { param($Config) Get-NexusBrokerUser -Config $Config -Name 'nexusfleet-node1' } $config

@@ -48,6 +48,8 @@
             AgentUrl         = 'AGENT_URL'
             # The node's own token (PerNodeToken).
             AgentToken       = 'AGENT_TOKEN'
+            # Set to node when the agent reports under its own name (Broker.PerNodeUser with a NexusInfra that can, K51).
+            ReportKeys       = 'REPORT_KEYS'
             # Only for a host with reach "outbound" (docs/agent-link.md).
             LinkUrl          = 'AGENT_LINK_URL'
             LinkToken        = 'AGENT_LINK_TOKEN'

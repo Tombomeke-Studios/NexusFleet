@@ -147,6 +147,11 @@ Register-NexusConnector -Name 'NexusInfra' -Description 'NexusInfra: self-hosted
         }
         $quoted = ConvertTo-NexusShellArgument -Value $userName
         $null = Invoke-NexusBrokerCommand -Config $config -Purpose "delete the broker user $userName" -Script "rmq delete_user $quoted"
+        # Its queues too: they would keep receiving messages nobody reads. There may be none.
+        foreach ($queue in "nexusinfra.node-commands.$($Context.Name)", "nexusinfra.node-agent.$($Context.Name)") {
+            $null = Invoke-NexusBrokerCommand -Config $config -Purpose "delete the queue $queue" `
+                -Script "rmq delete_queue $(ConvertTo-NexusShellArgument -Value $queue) >/dev/null 2>&1 || true"
+        }
         'Removed'
     }
 

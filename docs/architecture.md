@@ -258,7 +258,7 @@ for what the run itself changed, and it restores what was there before (#243, #2
 | `Docker` | — | removes the package only when this run installed it (a Docker that was there but stopped is only started, and stays, #249) | — |
 | `RegisterNode` | the record as it was (`State.PreviousRecord`) | deletes a record this run created; gives a record it changed its old name, location, connection and agentUrl back | — |
 | `AgentContainer` | the running agent, stopped, as `<name>-previous`, and its env file as `.previous`; first pulls the image on its own, so a failed pull changes nothing (#279) | nothing when Apply stopped before the agent was touched (`State.AgentChanged` not set); else removes the new container, renames the old one back, puts its env file back and starts it; without one, removes the new env file | removes `<name>-previous` and `.previous` |
-| `BrokerUser` (K45) | — | deletes the broker user only when this run created it (`State.BrokerUserCreated`); a user that existed keeps its new password (the agent before the run did not use it) | — |
+| `BrokerUser` (K45) | — | deletes the broker user only when this run created it (`State.BrokerUserCreated`); a user that existed keeps its new password (the agent before the run did not use it) and gets its old rights back (`State.PreviousPermission`, K51) | with `node-routing`: deletes the queue the agent used before |
 | `AgentProxy` (K33) | the running proxy, stopped, as `<name>-previous`, and its Caddyfile as `.previous` | removes the new proxy; puts the old Caddyfile back (or removes the new one) and renames and starts the old proxy | removes `<name>-previous` and `.previous` |
 | `VerifyHealthy`, `AgentReachable` | — | nothing (they change nothing) | — |
 

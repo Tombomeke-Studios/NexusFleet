@@ -34,9 +34,16 @@ Register-NexusStep -Connector 'NexusInfra' -Name 'BrokerUser' -Order 26 -Switch 
         $Context.State.BrokerUrl = [System.Net.NetworkCredential]::new('', $current).SecurePassword
     }
 
-    $wanted = Get-NexusBrokerPermission -NodeName $Context.HostInfo.Name
+    # With node-routing (K51) the rights go down to this node's own queue and keys.
+    $Context.State.NodeRouting = 'node-routing' -in $Context.Features
+    $wanted = Get-NexusBrokerPermission -NodeName $Context.HostInfo.Name -NodeRouting:$Context.State.NodeRouting
     $have = $user.Permission
-    $rightsOk = $have -and $have.configure -eq $wanted.Configure -and $have.write -eq $wanted.Write -and $have.read -eq $wanted.Read
+    # For the Rollback: the rights the agent that runs now works with.
+    $Context.State.PreviousPermission = $have
+    $rightsOk = [bool]$have
+    foreach ($right in $wanted.Keys) {
+        if ($have -and $have[$right] -cne $wanted[$right]) { $rightsOk = $false }
+    }
 
     $problems = @()
     if (-not $user.Exists) {
@@ -58,7 +65,6 @@ Register-NexusStep -Connector 'NexusInfra' -Name 'BrokerUser' -Order 26 -Switch 
     param($Context)
     $config = $Context.Config
     $userName = Get-NexusBrokerUserName -NodeName $Context.HostInfo.Name
-    $quoted = ConvertTo-NexusShellArgument -Value $userName
 
     # A new password only when the agent does not have one for this user yet. Random, 48 hex characters: nothing in it
     # needs escaping in a URL or a shell.
@@ -102,19 +108,29 @@ Register-NexusStep -Connector 'NexusInfra' -Name 'BrokerUser' -Order 26 -Switch 
     }
 
     # Always set, so a user with other rights gets exactly these. Each regex is a single-quoted shell argument.
-    $wanted = Get-NexusBrokerPermission -NodeName $Context.HostInfo.Name
-    $arguments = @($wanted.Configure, $wanted.Write, $wanted.Read | ForEach-Object { ConvertTo-NexusShellArgument -Value $_ }) -join ' '
-    $null = Invoke-NexusBrokerCommand -Config $config -Purpose "set the rights of the broker user $userName" `
-        -Script "rmq set_permissions -p / $quoted $arguments"
+    $wanted = Get-NexusBrokerPermission -NodeName $Context.HostInfo.Name -NodeRouting:$Context.State.NodeRouting
+    Set-NexusBrokerPermission -Config $config -Name $userName -Permission $wanted
 } -Rollback {
     param($Context)
+    $userName = Get-NexusBrokerUserName -NodeName $Context.HostInfo.Name
     # Only a user this run made is removed. A user that existed keeps its new password: the agent before this run did
-    # not use it (else there would have been no new password), so nothing that worked stops working.
+    # not use it (else there would have been no new password), so nothing that worked stops working. Its rights go back
+    # to what they were: an older agent cannot connect with the narrower ones.
     if (-not $Context.State.BrokerUserCreated) {
+        if ($Context.State.PreviousPermission) {
+            Set-NexusBrokerPermission -Config $Context.Config -Name $userName -Permission $Context.State.PreviousPermission
+        }
         return
     }
-    $userName = Get-NexusBrokerUserName -NodeName $Context.HostInfo.Name
     $quoted = ConvertTo-NexusShellArgument -Value $userName
     $null = Invoke-NexusBrokerCommand -Config $Context.Config -Purpose "delete the broker user $userName" `
         -Script "rmq delete_user $quoted"
+} -Complete {
+    param($Context)
+    # An agent from before node-routing left its old queue, which keeps receiving messages nobody reads.
+    if ($Context.State.NodeRouting) {
+        $queue = ConvertTo-NexusShellArgument -Value "nexusinfra.node-agent.$($Context.HostInfo.Name)"
+        $null = Invoke-NexusBrokerCommand -Config $Context.Config -Purpose 'delete the queue the agent used before' `
+            -Script "rmq delete_queue $queue >/dev/null 2>&1 || true"
+    }
 }

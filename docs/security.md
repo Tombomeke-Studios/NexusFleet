@@ -282,10 +282,14 @@ With `Broker.PerNodeUser = $true` (K45), every node gets a RabbitMQ user of its 
   broker is the source of truth,
   and a second run asks the broker (`list_users`, `list_user_permissions`) and reads which user the agent's env file
   names.
-- **Only the rights an agent needs** on `/`: configure and write on its own queue `nexusinfra.node-agent.<node>` and
-  on the shared `finvault.events`, `finvault.events.dlx` and `finvault.events.dlq`; read on its own queue and the two
-  exchanges. A node cannot read or delete another node's queue. These are the same rules NexusInfra documents in its
-  `docs/security.md` ("What an agent needs from the broker", NexusInfra #605).
+- **Only the rights an agent needs** (K51), with a NexusInfra that names `node-routing` in `GET /config` (its `dev`
+  branch, #603 and #604; not in a release yet). There every queue and routing key carries the node's name, so a node can
+  - declare only its own queue `nexusinfra.node-commands.<node>`: it cannot delete anything the fleet shares;
+  - publish only heartbeats, statistics and reports that end in its own name (RabbitMQ topic permissions);
+  - listen only for commands that end in its own name.
+
+  NexusFleet then also sets `REPORT_KEYS=node` on the agent, and deletes the queue the agent used before. The same rules
+  are in NexusInfra's `docs/security.md`, where its CI runs an agent with exactly these rights.
 - **Revoked at once.** `Remove-NexusNode` deletes the user after deregistering the node and before removing the agent
   (also with `-IgnoreUnreachableHost`, for a machine that is gone). RabbitMQ closes the user's connections, and the old
   password is refused from then on.
@@ -293,15 +297,10 @@ With `Broker.PerNodeUser = $true` (K45), every node gets a RabbitMQ user of its 
   a password. That is more than reading the `.env` (K23): such a user is root on the control plane in practice.
   `Test-NexusHost` checks it (`BrokerUsers`, with a `Fix:`).
 
-What it does **not** do yet:
-- The agent still declares the shared exchanges, so it keeps configure rights on them: a node that is taken over could
-  delete `finvault.events` (NexusInfra #603). What it gains: its access can be revoked alone.
-- **Commands are broadcast.** Every agent's queue is bound to `infra.server.*`, and an agent drops the commands for other
-  nodes by their `nodeId` (NexusInfra #604). So a node still *sees* every command in its own queue; it cannot act on
-  another node, but it learns what is sent.
-- The routing keys a node publishes are not limited yet (RabbitMQ topic permissions): a node can still publish a
-  heartbeat or report in another node's name. NexusInfra #605 documents the topic rules (`set_topic_permissions` on
-  `finvault.events`); they are not verified on a real broker yet, so NexusFleet does not set them (#298).
+**With NexusInfra 0.4** (no `node-routing`) the rights are wider, because the agent declares the shared exchanges itself
+and every command goes to every node: a node that is taken over can delete `finvault.events`, sees the commands for other
+nodes, and can publish in their name. What a broker user per node gives you there is that its access can be revoked alone.
+After an upgrade of NexusInfra, run `Install-NexusNode` again: it narrows the rights and restarts the agent.
 
 ## A token per node
 
