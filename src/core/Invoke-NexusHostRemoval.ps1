@@ -105,7 +105,8 @@ function Invoke-NexusHostRemoval {
 
         # 1. What is on the host? Printed as key=value lines; nothing is changed.
         $result.Step = 'Host'
-        $look = "if sudo -n docker inspect $container >/dev/null 2>&1; then echo exists=yes; else echo exists=no; fi; " +
+        $look = "if sudo -n true 2>/dev/null; then echo sudo=yes; else echo sudo=no; fi; " +
+        "if sudo -n docker inspect $container >/dev/null 2>&1; then echo exists=yes; else echo exists=no; fi; " +
         "if sudo -n test -e $envFile; then echo envfile=yes; else echo envfile=no; fi; " +
         "if sudo -n docker inspect $previous >/dev/null 2>&1 || sudo -n test -e $envPrevious; then echo previous=yes; else echo previous=no; fi; " +
         "if sudo -n docker inspect $proxy >/dev/null 2>&1 || sudo -n docker inspect $proxyPrevious >/dev/null 2>&1 || sudo -n test -e $caddyfile; then echo proxy=yes; else echo proxy=no; fi"
@@ -115,6 +116,12 @@ function Invoke-NexusHostRemoval {
             throw "cannot reach $($HostInfo.Address):$($HostInfo.Port) over ssh, nothing was changed: $($answer.StdErr)"
         }
         $facts = ConvertFrom-NexusFactLine -Text $answer.StdOut
+        # Without sudo every look below says "no": the agent would seem absent, keep running, and its next heartbeat would
+        # make the node again (#324).
+        if ($facts.sudo -eq 'no') {
+            throw "$($HostInfo.User) may not use sudo without a password on $name, so NexusFleet cannot see or remove the agent; nothing was changed. " +
+            "Fix: Add-NexusNode -Address $($HostInfo.Address) -User $($HostInfo.User) sets it up, or allow it on the host."
+        }
         $containerThere = $facts.exists -eq 'yes'
         $agentThere = $containerThere -or $facts.envfile -eq 'yes' -or $facts.previous -eq 'yes' -or $facts.proxy -eq 'yes'
         if ($reachable) {
