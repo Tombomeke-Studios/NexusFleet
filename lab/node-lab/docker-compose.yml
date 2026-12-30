@@ -60,6 +60,8 @@ services:
       DATABASE_URL: file:/data/orchestrator.db
       JWT_SECRET: ${JWT_SECRET}
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN}
+      # NexusInfra seals the token of each node with this key (K50); a version without it ignores the variable.
+      SECRETS_KEY: ${SECRETS_KEY}
       ADMIN_EMAIL: admin@lab.local
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       CONTROL_ROOM_URL: http://172.29.50.13:9000

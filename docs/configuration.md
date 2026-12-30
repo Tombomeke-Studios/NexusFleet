@@ -106,10 +106,12 @@ With `Platform = 'Portainer'` these keys describe the Portainer server: `BaseUrl
 | `DockerSocket` | `/var/run/docker.sock` | absolute path | The host's Docker socket, mounted so the agent can run servers. |
 | `HostGateway` | `host.docker.internal:host-gateway` | `<name>:host-gateway` | Lets the agent reach a server's published port on the host. |
 | `EnvFile` | `/etc/nexusinfra/agent.env` | absolute file path | On the host: the agent's environment, secrets included. NexusFleet writes it with mode 600, owned by root. |
+| `PerNodeToken` | `$true` | `$true`/`$false` | Give every agent a token of its own instead of the shared `INTERNAL_API_TOKEN`, when NexusInfra supports it ([security.md](security.md#a-token-per-node), K50). An older NexusInfra keeps the shared token. Off: the next install goes back to the shared token. |
 | `EnvNames.NodeId` | `NODE_ID` | variable name | The environment variable names the agent reads. Change them only when NexusInfra does. |
 | `EnvNames.RabbitMqUrl` | `RABBITMQ_URL` | variable name | |
 | `EnvNames.InternalApiToken` | `INTERNAL_API_TOKEN` | variable name | |
 | `EnvNames.AgentUrl` | `AGENT_URL` | variable name | |
+| `EnvNames.AgentToken` | `AGENT_TOKEN` | variable name | The node's own token (`PerNodeToken`). |
 | `EnvNames.LinkUrl` | `AGENT_LINK_URL` | variable name | For a host with `reach: outbound` only (see [agent-link.md](agent-link.md)). |
 | `EnvNames.LinkToken` | `AGENT_LINK_TOKEN` | variable name | |
 | `EnvNames.LinkInsecure` | `AGENT_LINK_ALLOW_INSECURE` | variable name | Set to `true` only when the link URL is `ws://` (a lab). |

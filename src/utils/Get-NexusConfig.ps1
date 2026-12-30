@@ -108,6 +108,8 @@ function Get-NexusConfig {
         @{ Key = 'Agent.EnvNames.RabbitMqUrl'; Expect = 'an environment variable name'; Test = { param($v) $v -is [string] -and $v -match '^[A-Z_][A-Z0-9_]*$' } }
         @{ Key = 'Agent.EnvNames.InternalApiToken'; Expect = 'an environment variable name'; Test = { param($v) $v -is [string] -and $v -match '^[A-Z_][A-Z0-9_]*$' } }
         @{ Key = 'Agent.EnvNames.AgentUrl'; Expect = 'an environment variable name'; Test = { param($v) $v -is [string] -and $v -match '^[A-Z_][A-Z0-9_]*$' } }
+        @{ Key = 'Agent.EnvNames.AgentToken'; Expect = 'an environment variable name'; Test = { param($v) $v -is [string] -and $v -match '^[A-Z_][A-Z0-9_]*$' } }
+        @{ Key = 'Agent.PerNodeToken'; Expect = '$true or $false'; Test = { param($v) $v -is [bool] } }
         @{ Key = 'Agent.EnvNames.LinkUrl'; Expect = 'an environment variable name'; Test = { param($v) $v -is [string] -and $v -match '^[A-Z_][A-Z0-9_]*$' } }
         @{ Key = 'Agent.EnvNames.LinkToken'; Expect = 'an environment variable name'; Test = { param($v) $v -is [string] -and $v -match '^[A-Z_][A-Z0-9_]*$' } }
         @{ Key = 'Agent.EnvNames.LinkInsecure'; Expect = 'an environment variable name'; Test = { param($v) $v -is [string] -and $v -match '^[A-Z_][A-Z0-9_]*$' } }

@@ -23,6 +23,8 @@ function Get-FakeFleet {
         Changes      = [System.Collections.Generic.List[string]]::new()
         # The broker's users by name (K45): Password, and Permission (configure/write/read on '/') or $null.
         BrokerUsers  = @{}
+        # A NexusInfra with a token per node (K50): GET /nodes names agentToken, and calls to an agent need the right token.
+        AgentTokens  = $false
     }
 }
 
@@ -138,6 +140,11 @@ function Invoke-FakeHostCommand {
             $url = if ($state.Agent) { $state.BrokerUrl } else { $null }
             return Get-FakeCommandResult -HostName $HostName -StdOut @($url | Where-Object { $_ })
         }
+        # The step AgentToken (K50) reads the agent's own token from its env file.
+        "sed -n 's/\^AGENT_TOKEN=" {
+            $token = if ($state.Agent) { $state.OwnToken } else { $null }
+            return Get-FakeCommandResult -HostName $HostName -StdOut @($token | Where-Object { $_ })
+        }
         'visudo' {
             $Fake.Changes.Add("$HostName prepare")
             $state.Readiness = ''
@@ -170,7 +177,7 @@ function Invoke-FakeHostCommand {
             # An agent that runs now is stopped and kept as <name>-previous before the new one starts (#243).
             if ($state.Agent) {
                 $Fake.Changes.Add("$HostName keep previous agent")
-                $state.Previous = @{ NodeId = $state.NodeId; LinkUrl = $state.LinkUrl }
+                $state.Previous = @{ NodeId = $state.NodeId; LinkUrl = $state.LinkUrl; InternalToken = $state.InternalToken; OwnToken = $state.OwnToken }
                 $state.Agent = $false
                 if ($state.NodeId) { $Fake.Heartbeating.Remove($state.NodeId) }
             }
@@ -178,6 +185,9 @@ function Invoke-FakeHostCommand {
             if (& $fail 'AgentContainer') { return Get-FakeCommandResult -HostName $HostName -ExitCode 125 -StdErr 'docker: port is already allocated.' }
             $state.Agent = $true
             if ($Secret) { $state.BrokerUrl = [System.Net.NetworkCredential]::new('', $Secret[0]).Password }
+            # The token this agent accepts (the second stdin line), and whether it is the node's own.
+            $state.InternalToken = if ($Secret) { [System.Net.NetworkCredential]::new('', $Secret[1]).Password } else { $null }
+            $state.OwnToken = if ($Command -match "'AGENT_TOKEN' ") { $state.InternalToken } else { $null }
             $state.NodeId = [regex]::Match($Command, "'NODE_ID' '([^']+)'").Groups[1].Value
             $state.LinkUrl = [regex]::Match($Command, "'AGENT_LINK_URL' '([^']+)'").Groups[1].Value
             $state.AgentUrl = [regex]::Match($Command, "'AGENT_URL' '([^']+)'").Groups[1].Value
@@ -203,6 +213,8 @@ function Invoke-FakeHostCommand {
             $state.Agent = $true
             $state.NodeId = $state.Previous.NodeId
             $state.LinkUrl = $state.Previous.LinkUrl
+            $state.InternalToken = $state.Previous.InternalToken
+            $state.OwnToken = $state.Previous.OwnToken
             $state.Previous = $null
             if (-not $Fake.NeverHealthy) { $Fake.Heartbeating[$state.NodeId] = 'soon' }
             return Get-FakeCommandResult -HostName $HostName -StdOut 'restored=yes'
@@ -309,12 +321,20 @@ function Invoke-FakeApi {
                 if (-not $Fake.Heartbeating[$id] -or $Fake.Unreachable -contains $id -or $outboundWithoutLink) {
                     throw [System.InvalidOperationException]::new('NexusInfra API GET /nodes/x/disk failed 502. NexusInfra says: fetch failed')
                 }
+                # With AgentTokens: the agent refuses every token but its own.
+                $running = $Fake.Hosts.Values | Where-Object { $_.Agent -and $_.NodeId -eq $id } | Select-Object -First 1
+                $sent = if ($Fake.Nodes[$id].agentTokenValue) { $Fake.Nodes[$id].agentTokenValue } else { 'internal-T0ken' }
+                if ($Fake.AgentTokens -and $running.InternalToken -cne $sent) {
+                    throw [System.InvalidOperationException]::new('NexusInfra API GET /nodes/x/disk failed 502. NexusInfra says: the agent answered 401')
+                }
                 return [pscustomobject]@{ measuredAt = '2026-11-04T10:00:00Z'; deployments = @() }
             }
             return @($Fake.Nodes.Values | ForEach-Object {
                     $node = $_.Clone()
                     # The API never shows a link token, only whether the link is up.
                     $node.Remove('linkToken')
+                    if ($Fake.AgentTokens) { $node.agentToken = [bool]$node.agentTokenValue }
+                    $node.Remove('agentTokenValue')
                     $beat = $Fake.Heartbeating[$node.id]
                     $node.health = if ($beat -eq $true) { 'healthy' } else { 'offline' }
                     if ($beat -eq 'soon') { $Fake.Heartbeating[$node.id] = $true }
@@ -330,15 +350,29 @@ function Invoke-FakeApi {
                 $Fake.Nodes[$id].linked = $false
                 return [pscustomobject]@{ token = $Fake.Nodes[$id].linkToken }
             }
+            # POST /nodes/<id>/agent-token (K50): the node's own token; NexusInfra uses only that one from now on.
+            if ($Path -match '^/nodes/([^/]+)/agent-token$') {
+                $id = $Matches[1]
+                $Fake.Changes.Add("POST /nodes/$id/agent-token")
+                if ($Fake.FailAt -eq 'AgentToken') { throw [System.InvalidOperationException]::new('NexusInfra says: SECRETS_KEY is not set.') }
+                $Fake.Nodes[$id].agentTokenValue = "nxa_$id-$($Fake.Changes.Count)"
+                return [pscustomobject]@{ token = $Fake.Nodes[$id].agentTokenValue }
+            }
             $Fake.Changes.Add("POST /nodes $($Body.id)")
             if ($Fake.FailAt -eq 'RegisterNode' -or $Fake.FailAt -eq "RegisterNode@$($Body.id)") {
                 throw [System.InvalidOperationException]::new('NexusInfra answered 403 Forbidden.')
             }
             $connection = if ($Body.connection) { $Body.connection } else { 'direct' }
-            $Fake.Nodes[$Body.id] = @{ id = $Body.id; name = $Body.name; location = $Body.location; agentUrl = $Body.agentUrl; connection = $connection; linked = $false }
+            $kept = $Fake.Nodes[$Body.id].agentTokenValue
+            $Fake.Nodes[$Body.id] = @{ id = $Body.id; name = $Body.name; location = $Body.location; agentUrl = $Body.agentUrl; connection = $connection; linked = $false; agentTokenValue = $kept }
             return [pscustomobject]$Fake.Nodes[$Body.id]
         }
         'DELETE' {
+            if ($Path -match '^/nodes/([^/]+)/agent-token$') {
+                $Fake.Changes.Add("DELETE /nodes/$($Matches[1])/agent-token")
+                $Fake.Nodes[$Matches[1]].agentTokenValue = $null
+                return
+            }
             $id = $Path -replace '^/nodes/', ''
             $Fake.Changes.Add("DELETE /nodes/$id")
             if ($Fake.Busy -contains $id) {

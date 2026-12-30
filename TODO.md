@@ -233,7 +233,8 @@ Design: K33–K35 in `docs/ontwerpkeuzes.md` (proposals of Claude Code, for Tom 
 - [x] Node lab: a control-plane container, and an integration test for the broker user per node (K46) (#296)
 - [ ] **[Tom]** Confirm K46 (a step with a config switch; the control-plane container in the lab) (#297)
 - [ ] Limit the routing keys a node may publish (topic permissions), once NexusInfra fixes the per-node names (#298)
-- [ ] Use NexusInfra's per-node agent token when it lands, and revoke it in `Remove-NexusNode` (#299)
+- [x] Every agent its own token when NexusInfra supports it (step AgentToken, `Agent.PerNodeToken`), revoked with the node (#299)
+- [ ] **[Tom]** Confirm K50 (a token per node) in `docs/ontwerpkeuzes.md`
 - [x] TLS between the orchestrator and the agent proxy (K34, built after Tom's decision of 2026-12-14): `Agent.Proxy.Tls`, the orchestrator trusts the CA through a `docker-compose.override.yml` (#262)
 - [x] One NexusFleet CA in the user folder (.NET `CertificateRequest`), its key protected per K43, and a certificate per node with the agentUrl's address as SAN (K44) (#291)
 - [x] The step AgentProxy serves https with the node certificate: sent over stdin into mode-600 files, checked on every run, renewed 30 days before its end, rolled back like the Caddyfile (#292)

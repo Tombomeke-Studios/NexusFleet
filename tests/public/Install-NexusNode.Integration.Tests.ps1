@@ -71,6 +71,16 @@ Describe 'Install-NexusNode against the node lab' -Tag 'Integration' {
         $first = @($allHosts | Install-NexusNode -ThrottleLimit 3 -RabbitMqUrl $rabbitMqUrl -InternalApiToken $internalToken)
         $second = @($labHosts | Install-NexusNode -ThrottleLimit 3 -RabbitMqUrl $rabbitMqUrl -InternalApiToken $internalToken)
         $nodesAtEnd = & $getNodes
+        # Per host: which tokens its agent's env file holds (K50). Only yes or no comes out of this block, never a token.
+        $tokens = foreach ($hostInfo in $labHosts) {
+            $ssh = @{ HostName = $hostInfo.Address; Port = $hostInfo.Port; UserName = $hostInfo.User; KeyFile = $hostInfo.KeyFile; KnownHostsFile = $config.Ssh.KnownHostsFile }
+            $envText = (& $module { param($Ssh) Invoke-NexusHostCommand @Ssh -Command 'sudo -n cat /etc/nexusinfra/agent.env' } $ssh).StdOut
+            [pscustomobject]@{
+                Host      = $hostInfo.Name
+                HasShared = $envText.Contains($settings.INTERNAL_API_TOKEN)
+                Own       = [regex]::Match($envText, '(?m)^AGENT_TOKEN=(\S+)').Groups[1].Value
+            }
+        }
     }
 
     BeforeEach {
@@ -81,7 +91,7 @@ Describe 'Install-NexusNode against the node lab' -Tag 'Integration' {
 
     It '-WhatIf plans every step on the fresh hosts and changes nothing' {
         foreach ($name in $labHosts.Name) {
-            ($plan | Where-Object Host -EQ $name).Steps.Outcome | Should -Be @('WouldApply', 'WouldApply', 'WouldApply', 'AlreadyDone', 'WouldApply', 'WouldApply')
+            (($plan | Where-Object Host -EQ $name).Steps | Where-Object Step -NE 'AgentToken').Outcome | Should -Be @('WouldApply', 'WouldApply', 'WouldApply', 'AlreadyDone', 'WouldApply', 'WouldApply')
         }
         $nodesAfterPlan.id | Should -Not -Contain $labHosts[0].Name
     }
@@ -90,7 +100,7 @@ Describe 'Install-NexusNode against the node lab' -Tag 'Integration' {
         foreach ($name in $labHosts.Name) {
             $result = $first | Where-Object Host -EQ $name
             $result.Success | Should -BeTrue -Because "$name should succeed: $($result.Error)"
-            $result.Steps.Outcome | Should -Be @('Applied', 'Applied', 'Applied', 'AlreadyDone', 'Applied', 'AlreadyDone')
+            ($result.Steps | Where-Object Step -NE 'AgentToken').Outcome | Should -Be @('Applied', 'Applied', 'Applied', 'AlreadyDone', 'Applied', 'AlreadyDone')
             ($nodesAtEnd | Where-Object id -EQ $name).health | Should -Be 'healthy'
         }
     }
@@ -99,7 +109,19 @@ Describe 'Install-NexusNode against the node lab' -Tag 'Integration' {
         $second.Changed | Should -Not -Contain $true
         $second.Success | Should -Not -Contain $false
         foreach ($result in $second) {
-            $result.Steps.Outcome | Should -Be @('AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone')
+            ($result.Steps | Where-Object Step -NE 'AgentToken').Outcome | Should -Be @('AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone', 'AlreadyDone')
+        }
+    }
+
+    It 'gives every agent a token of its own when NexusInfra supports it, and else the shared one (K50)' {
+        $supported = $null -ne $nodesAtEnd[0].agentToken
+        foreach ($item in $tokens) {
+            [bool]$item.Own | Should -Be $supported
+            $item.HasShared | Should -Be (-not $supported) -Because 'an agent with its own token must not hold the shared one'
+        }
+        if ($supported) {
+            ($nodesAtEnd | Where-Object id -In $labHosts.Name).agentToken | Should -Not -Contain $false
+            ($tokens[0].Own -ceq $tokens[1].Own) | Should -BeFalse -Because 'every node has another token'
         }
     }
 

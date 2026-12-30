@@ -1438,3 +1438,24 @@ en kopieert op de achtergrond. In welke volgorde doe je dat, naar welke node, en
 
 **Gevolg.** Bij een run over de hele vloot kan een server meer dan één keer verhuizen. "Zonder downtime" klopt niet helemaal:
 er is een korte onderbreking per server. Met `Keep` (de standaard) is er geen.
+
+### K50 — Een eigen token per node (#299, bouwen gevraagd door Tom op 2026-12-30; de details zijn een voorstel van Claude Code, door Tom te bevestigen)
+
+**Vraag.** Alle agents aanvaardden hetzelfde `INTERNAL_API_TOKEN`. NexusInfra kan op `dev` een token per node maken (#602).
+Hoe gebruikt NexusFleet dat, en wat met een NexusInfra die het nog niet kan?
+
+**Keuze.**
+- Een eigen stap `AgentToken` (27), vlak vóór `AgentContainer`. `GET /nodes` zegt of NexusInfra het kent; zo niet, dan is de
+  stap "al in orde" en blijft alles zoals het was.
+- Standaard aan (`Agent.PerNodeToken`), want het kost de gebruiker niets.
+- Het eigen token komt op de plaats van het gedeelde, onder beide namen. Het gedeelde token komt dus niet meer op de node, en
+  een ouder agent-image werkt ook.
+- Een token dat werkt blijft, ook met `-Force`. Een token waarmee NexusInfra de agent niet kan aanroepen, wordt met `-Force` vervangen.
+
+**Verworpen.**
+- *Zonder `SECRETS_KEY` stil terugvallen op het gedeelde token.* Dan denkt de gebruiker dat hij veiliger is dan hij is.
+- *Het gedeelde token ernaast laten staan.* De agent gebruikt het niet meer, maar wie de node overneemt, kan het lezen.
+- *Een schakelaar op de stap (`-Switch`), zoals K46.* Uitzetten moet ook iets doen: het token bij NexusInfra laten vergeten.
+
+**Gevolg.** Tussen het nieuwe token en de herstarte agent kan NexusInfra die ene node heel even niet aansturen. De servers erop
+draaien door. In elk installatieresultaat staat één stap meer.
