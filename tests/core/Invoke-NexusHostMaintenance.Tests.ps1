@@ -280,3 +280,46 @@ Describe 'Invoke-NexusHostMaintenance' {
         }
     }
 }
+
+Describe 'Invoke-NexusHostMaintenance stopped with Ctrl+C (#328)' {
+    It 'takes the node out of maintenance again, and names the servers that are still stopped' {
+        # Stop() on another PowerShell is what Ctrl+C does. Mocks do not reach it, so the calls are replaced in its module.
+        $calls = [System.Collections.Concurrent.ConcurrentQueue[string]]::new()
+        $shell = [powershell]::Create()
+        $null = $shell.AddScript({
+                param($Manifest, $Calls, $HostInfo, $Session)
+                $module = Import-Module -Name $Manifest -PassThru
+                & $module {
+                    param($Calls, $HostInfo, $Session)
+                    $script:calls = $Calls
+                    function script:Invoke-NexusPlatformOperation {
+                        param($Name, $Config, $Context)
+                        $null = $Config
+                        if ($Name -eq 'GetNodes') { return [pscustomobject]@{ Id = 'node-web01'; Name = 'node-web01'; Maintenance = $false } }
+                        $script:calls.Enqueue("$Name $($Context.Maintenance)")
+                    }
+                    function script:Get-NexusServer { if (@($script:calls) -notcontains 'stop') { [pscustomobject]@{ Id = 'srv-1'; Status = 'running' } } }
+                    function script:Invoke-NexusFleetAction {
+                        param($Action)
+                        $script:calls.Enqueue($Action)
+                        [pscustomobject]@{ Id = 'srv-1'; Success = $true }
+                    }
+                    function script:Install-NexusNode { $script:calls.Enqueue('install'); Start-Sleep -Seconds 60 }
+                    Invoke-NexusHostMaintenance -HostInfo $HostInfo -Config (Get-NexusConfig) -Session $Session -Servers Stop
+                } $Calls $HostInfo $Session
+            }).AddArgument((Resolve-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../../NexusFleet.psd1')).ProviderPath).
+        AddArgument($calls).AddArgument((Get-FakeHostInfo -Name 'node-web01' -Address '10.0.0.5')).AddArgument((Get-FakeSession))
+        try {
+            $null = $shell.BeginInvoke()
+            for ($i = 0; $i -lt 300 -and @($calls) -notcontains 'install'; $i++) { Start-Sleep -Milliseconds 100 }
+            @($calls) -contains 'install' | Should -BeTrue -Because 'the upgrade must have started'
+            $shell.Stop()
+
+            @($calls)[-1] | Should -Be 'SetMaintenance False'
+            "$($shell.Streams.Warning)" | Should -Match 'node-web01.*srv-1'
+        }
+        finally {
+            $shell.Dispose()
+        }
+    }
+}
