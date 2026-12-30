@@ -77,7 +77,12 @@ IFS= read -r key || exit 90
 IFS= read -r pw || pw=''
 umask 077
 mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh" && touch "$HOME/.ssh/authorized_keys" && chmod 600 "$HOME/.ssh/authorized_keys" || { echo "cannot write $HOME/.ssh/authorized_keys" >&2; exit 91; }
-if grep -qxF "$key" "$HOME/.ssh/authorized_keys"; then echo "key=present"; else printf '%s\n' "$key" >> "$HOME/.ssh/authorized_keys" && echo "key=added"; fi
+if grep -qxF "$key" "$HOME/.ssh/authorized_keys"; then echo "key=present"
+else
+  # A last line without a line break would become one line with the new key, and both keys would stop working (#323).
+  if [ -n "$(tail -c 1 "$HOME/.ssh/authorized_keys")" ]; then echo >> "$HOME/.ssh/authorized_keys"; fi
+  printf '%s\n' "$key" >> "$HOME/.ssh/authorized_keys" && echo "key=added"
+fi
 if [ "$(id -u)" = 0 ]; then
   if command -v sudo >/dev/null 2>&1; then echo "sudo=present"; exit 0; fi
   export DEBIAN_FRONTEND=noninteractive
