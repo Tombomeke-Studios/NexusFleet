@@ -3,8 +3,12 @@
 param()
 
 BeforeAll {
-    . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Get-NexusUserFolder.ps1')
-    . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Save-NexusUserInventory.ps1')
+    $module = Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../NexusFleet.psd1') -Force -PassThru
+    function Save-NexusUserInventory {
+        # The internal function, in the module.
+        param([object[]]$HostInfo)
+        & $module { param($HostInfo) Save-NexusUserInventory -HostInfo $HostInfo } $HostInfo
+    }
     $savedUserFolder = $env:NEXUSFLEET_HOME
 
     function Get-TestHost {
@@ -18,6 +22,7 @@ BeforeAll {
 
 AfterAll {
     $env:NEXUSFLEET_HOME = $savedUserFolder
+    Remove-Module -Name NexusFleet -Force -ErrorAction SilentlyContinue
 }
 
 Describe 'Save-NexusUserInventory' {
@@ -36,6 +41,56 @@ Describe 'Save-NexusUserInventory' {
         $saved[0].jumpKeyFile | Should -Be '/keys/jump'
         $saved[1].PSObject.Properties.Name | Should -Not -Contain 'jumpHost'
         $saved[1].PSObject.Properties.Name | Should -Not -Contain 'jumpKeyFile'
+    }
+
+    It 'gives back exactly the same hosts when they are imported again (#320)' {
+        $file = Join-Path -Path $TestDrive -ChildPath 'all-fields.json'
+        @{ defaults = @{ user = 'fleet' }; hosts = @(
+                @{ name = 'node-plain'; address = '10.0.0.1' }
+                @{ name = 'node-forward'; address = 'home.example.com'; port = 2222; agentUrl = 'http://192.168.0.7:9100'; role = 'web' }
+                @{ name = 'node-out'; address = '10.0.0.3'; reach = 'outbound'; location = 'school' }
+                @{ name = 'node-jump'; address = '10.0.0.4'; keyFile = '/keys/a'; jumpHost = 'ops@jump.example.com:2200'; jumpKeyFile = '/keys/jump' }
+            )
+        } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $file
+        $hosts = @(Import-NexusInventory -Path $file)
+        $null = Save-NexusUserInventory -HostInfo $hosts
+
+        $again = @(Import-NexusInventory)
+
+        $again | Should -HaveCount 4
+        for ($i = 0; $i -lt 4; $i++) {
+            foreach ($property in $hosts[$i].PSObject.Properties.Name) {
+                $again[$i].$property | Should -Be $hosts[$i].$property -Because "$property of $($hosts[$i].Name) must survive saving"
+            }
+        }
+    }
+
+    It 'does not record the default agentUrl, so a later change of Agent.Port or TLS still counts (#320)' {
+        $default = Get-TestHost -Name 'node-a' -Address '10.0.0.5'
+        $default.AgentUrl = 'http://10.0.0.5:9100'
+        $path = Save-NexusUserInventory -HostInfo $default
+
+        Get-Content -LiteralPath $path -Raw | Should -Not -Match 'agentUrl'
+    }
+
+    It 'keeps a host direct and without a jump host when the file has other defaults' {
+        $null = New-Item -Path $env:NEXUSFLEET_HOME -ItemType Directory
+        Set-Content -LiteralPath (Join-Path -Path $env:NEXUSFLEET_HOME -ChildPath 'inventory.json') `
+            -Value '{ "defaults": { "reach": "outbound", "jumpHost": "ops@jump.example.com", "keyFile": "/keys/other" }, "hosts": [] }'
+        $null = Save-NexusUserInventory -HostInfo (Get-TestHost -Name 'node-a' -Address '10.0.0.5')
+
+        $saved = Import-NexusInventory
+        $saved.Reach | Should -Be 'direct'
+        $saved.JumpHost | Should -BeNullOrEmpty
+        $saved.KeyFile | Should -BeNullOrEmpty
+    }
+
+    It 'replaces an entry you wrote by hand with other upper and lower case (#321)' {
+        $null = New-Item -Path $env:NEXUSFLEET_HOME -ItemType Directory
+        Set-Content -LiteralPath (Join-Path -Path $env:NEXUSFLEET_HOME -ChildPath 'inventory.json') -Value '{ "Hosts": [ { "Name": "node-a", "Address": "10.0.0.9", "User": "tom" } ] }'
+        $null = Save-NexusUserInventory -HostInfo (Get-TestHost -Name 'node-a' -Address '10.0.0.5')
+
+        (Import-NexusInventory).Address | Should -Be '10.0.0.5'
     }
 
     It 'keeps the same private address behind another jump host, and replaces it behind the same one' {

@@ -4,6 +4,8 @@ BeforeAll {
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Get-NexusNodeName.ps1')
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/ConvertTo-NexusHostList.ps1')
     . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/ConvertFrom-NexusJumpHost.ps1')
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Copy-NexusHashtable.ps1')
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../../src/utils/Get-NexusDefaultAgentUrl.ps1')
 }
 
 Describe 'ConvertTo-NexusHostList' {
@@ -30,6 +32,31 @@ Describe 'ConvertTo-NexusHostList' {
 
         $list.Hosts[0].AgentUrl | Should -Be 'https://10.0.0.5:9101'
         $list.Hosts[1].AgentUrl | Should -Be 'https://node-b.example.com:9101'
+    }
+
+    It 'reads a field in any case: a JSON file keeps "keyfile" and "keyFile" apart (#321)' {
+        $entry = '{ "Name": "node-a", "ADDRESS": "10.0.0.5", "keyfile": "/keys/a", "agenturl": "http://example.com:19100" }' | ConvertFrom-Json -AsHashtable
+        $defaults = '{ "User": "fleet" }' | ConvertFrom-Json -AsHashtable
+        $list = ConvertTo-NexusHostList -AgentPort 9100 -Entry @($entry) -Defaults $defaults
+
+        $list.Problems | Should -BeNullOrEmpty
+        $list.Hosts[0].Name | Should -Be 'node-a'
+        $list.Hosts[0].User | Should -Be 'fleet'
+        $list.Hosts[0].KeyFile | Should -Be '/keys/a'
+        $list.Hosts[0].AgentUrl | Should -Be 'http://example.com:19100'
+    }
+
+    It 'puts an IPv6 address in brackets in the default agentUrl (#331)' {
+        $list = ConvertTo-NexusHostList -AgentPort 9100 -Entry @(@{ name = 'node-a'; address = '2001:db8::5'; user = 'fleet' })
+
+        $list.Hosts[0].AgentUrl | Should -Be 'http://[2001:db8::5]:9100'
+        ([uri]$list.Hosts[0].AgentUrl).Port | Should -Be 9100
+    }
+
+    It 'refuses upper case in a name: node ids are case-sensitive (#326)' {
+        $list = ConvertTo-NexusHostList -AgentPort 9100 -Entry @(@{ name = 'Web1'; address = '10.0.0.5'; user = 'fleet' })
+
+        $list.Problems | Should -BeLike "*name 'Web1' must be lowercase letters*"
     }
 
     It 'collects every problem with the host it belongs to, duplicates included' {

@@ -48,11 +48,12 @@ function ConvertTo-NexusHostList {
     )
 
     $knownFields = 'name', 'address', 'port', 'user', 'location', 'role', 'keyFile', 'reach', 'agentUrl', 'jumpHost', 'jumpKeyFile'
+    $Defaults = Copy-NexusHashtable -Table $Defaults
     $problems = [System.Collections.Generic.List[string]]::new()
     $hosts = [System.Collections.Generic.List[object]]::new()
 
     for ($i = 0; $i -lt $Entry.Count; $i++) {
-        $item = $Entry[$i]
+        $item = Copy-NexusHashtable -Table $Entry[$i]
         # The host's name if it has a usable one, else its position (1-based).
         $label = if ($item.name -is [string] -and $item.name) { "host $($i + 1) ($($item.name))" } else { "host $($i + 1)" }
 
@@ -79,7 +80,8 @@ function ConvertTo-NexusHostList {
                 $problems.Add("${label}: $required is missing")
             }
         }
-        if ($value.name -and $value.name -notmatch '^[a-z][a-z0-9-]{0,62}$') {
+        # -cnotmatch: -notmatch would let upper case through. Node ids are case-sensitive in NexusInfra (#326).
+        if ($value.name -and $value.name -cnotmatch '^[a-z][a-z0-9-]{0,62}$') {
             $problems.Add("${label}: name '$($value.name)' must be lowercase letters, digits and dashes, starting with a letter (max 63)")
         }
         # Same rule as Invoke-NexusHostCommand: not starting with a dash, so it can never become an ssh option.
@@ -125,7 +127,7 @@ function ConvertTo-NexusHostList {
         # An outbound agent is never called on an address of its own, so it has no agent URL.
         $agentUrl = if ($value.reach -eq 'outbound') { $null }
         elseif ($value.agentUrl) { $value.agentUrl }
-        else { "${AgentScheme}://$($value.address):$AgentPort" }
+        else { Get-NexusDefaultAgentUrl -Address $value.address -Scheme $AgentScheme -Port $AgentPort }
         $hosts.Add([pscustomobject]@{
                 PSTypeName  = 'NexusFleet.Host'
                 Name        = $value.name

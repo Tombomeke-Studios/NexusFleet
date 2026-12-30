@@ -100,7 +100,7 @@ function Import-NexusInventory {
         $run = Initialize-NexusRunContext -LogRoot $config.Log.Directory -KeepRuns $config.Log.KeepRuns
 
         try {
-            $inventory = Get-Content -Path $Path -Raw | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+            $inventory = Copy-NexusHashtable -Table (Get-Content -Path $Path -Raw | ConvertFrom-Json -AsHashtable -ErrorAction Stop)
         }
         catch {
             $message = "Inventory '$Path' is not valid JSON: $($_.Exception.Message)"
