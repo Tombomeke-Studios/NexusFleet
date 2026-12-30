@@ -102,6 +102,7 @@ Found by reading `src/` again, and by running the host scripts for real in bash 
 - [x] Ctrl+C left a node in maintenance (#328)
 - [x] `Update-NexusNode -AgentSecret` for Portainer (#329)
 - [x] `docs/uitleg/controlevragen.md`, two more about topics, leerlogboek points 10-23 (#330)
+- [x] Leerlogboek points 24-26: what Tom said and expected, next to the facts (#333)
 - [ ] **[Tom]** Confirm K48 (a label says whose container it is) in `docs/ontwerpkeuzes.md`
 - [ ] **[Tom]** Put the points of `docs/leerlogboek.md` in your own words
 
