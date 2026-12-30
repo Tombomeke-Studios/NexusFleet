@@ -59,7 +59,7 @@ Describe 'Install-NexusNode against the node lab' -Tag 'Integration' {
         foreach ($hostInfo in $labHosts) {
             $ssh = @{ HostName = $hostInfo.Address; Port = $hostInfo.Port; UserName = $hostInfo.User; KeyFile = $hostInfo.KeyFile; KnownHostsFile = $config.Ssh.KnownHostsFile }
             $null = & $module { param($Ssh) Invoke-NexusHostCommand @Ssh -Command (
-                    'sudo -n docker rm -f nexusinfra-node-agent >/dev/null 2>&1; sudo -n rm -f /etc/nexusinfra/agent.env; ' +
+                    'sudo -n docker rm -f nexusinfra-node-agent nexusfleet-agent-proxy >/dev/null 2>&1; sudo -n rm -f /etc/nexusinfra/agent.env; ' +
                     'sudo -n env DEBIAN_FRONTEND=noninteractive apt-get remove -y -q docker.io >/dev/null 2>&1; true') } $ssh
             if ((& $getNodes).id -contains $hostInfo.Name) {
                 $null = & $module { param($Api, $Id) Invoke-NexusApi @Api -Method DELETE -Path "/nodes/$Id" } $api $hostInfo.Name
