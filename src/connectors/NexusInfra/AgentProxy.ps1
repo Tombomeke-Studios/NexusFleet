@@ -67,9 +67,15 @@ echo "file=`$(sudo -n sha256sum $file 2>/dev/null | cut -d ' ' -f 1)"
         $pem = ''
         $thumbprint = ''
         if ($facts.certfile) {
-            $pem = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($facts.certfile))
-            $read = [System.Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem($pem)
-            $thumbprint = $read.GetCertHashString([System.Security.Cryptography.HashAlgorithmName]::SHA256).ToLowerInvariant()
+            try {
+                $pem = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($facts.certfile))
+                $read = [System.Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem($pem)
+                $thumbprint = $read.GetCertHashString([System.Security.Cryptography.HashAlgorithmName]::SHA256).ToLowerInvariant()
+            }
+            catch {
+                # Damaged, e.g. by a full disk: no fingerprint, so not in order, and Apply writes a new one (#325).
+                Write-Verbose "The certificate on $($Context.HostInfo.Name) cannot be read: $($_.Exception.Message)"
+            }
         }
         try {
             $authority = Get-NexusCertificateAuthority

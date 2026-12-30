@@ -222,6 +222,8 @@ Describe 'Step AgentProxy (K33)' {
 
         It 'is not in order when <Why>' -ForEach @(
             @{ Why = 'there is no certificate on the host'; Replace = @{ certfile = 'certfile=' }; Detail = 'no readable certificate' }
+            @{ Why = 'the certificate on the host is damaged (#325)'; Replace = @{ certfile = 'certfile=LS0tLS1CRUdJTg==' }; Detail = 'no readable certificate' }
+            @{ Why = 'the certificate on the host is not even base64 (#325)'; Replace = @{ certfile = 'certfile=%%%' }; Detail = 'no readable certificate' }
             @{ Why = 'its key is missing'; Replace = @{ keyfile = 'keyfile=no' }; Detail = 'the key of the certificate is on the host' }
             @{ Why = 'the proxy serves another certificate'; Replace = @{ certificate = 'certificate=abc' }; Detail = 'it serves the certificate on the host' }
             @{ Why = 'the proxy was started without TLS'; Replace = @{ label = 'label=abc' }; Detail = 'current allowlist' }
