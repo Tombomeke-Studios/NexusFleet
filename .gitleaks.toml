@@ -13,4 +13,6 @@ regexes = [
     '''Br0ker-pass''',
     '''internal-T0ken''',
     '''p%40ss%3Aword''',
+    # The password hash of RabbitMQ's own documentation (the password is test12, rabbitmq.com/docs/passwords).
+    '''kI3GCqW5JLMJa4iX1lo7X4D6XbYqlLgxIs30\+P6tENUV2POR''',
 ]
