@@ -106,6 +106,13 @@ Describe 'A broker user per node in the node lab (K45)' -Tag 'Integration' {
         $acceptedBefore = & $authenticates -Password $password
         $nodes = @(& $module { param($Api) Invoke-NexusApi @Api -Method GET -Path '/nodes' } @{ BaseUrl = $config.Api.BaseUrl; Token = $token })
 
+        # A real server on the node: its start command and its reports pass with the rights this user has (K51).
+        & $phase 'a server on the node'
+        $newServer = Join-Path -Path $PSScriptRoot -ChildPath '../../lab/node-lab/New-NexusLabServer.ps1'
+        $server = & $newServer -Node 'node-lab1' -Name 'broker-it' -Token $token
+        $queues = (& $broker -Script 'rmq list_queues name --formatter json').StdOut | ConvertFrom-Json
+        & $newServer -Node 'node-lab1' -Name 'broker-it' -Token $token -Remove
+
         & $phase 'second install'
         $second = @($labHost | Install-NexusNode -RabbitMqUrl $rabbitMqUrl -InternalApiToken $internalToken)
 
@@ -153,10 +160,20 @@ Describe 'A broker user per node in the node lab (K45)' -Tag 'Integration' {
         $first[0].Success | Should -BeTrue -Because $first[0].Error
         ($first[0].Steps | Where-Object Step -EQ 'BrokerUser').Outcome | Should -Be 'Applied'
         $userAfterInstall.Exists | Should -BeTrue
-        $wanted = & $module { Get-NexusBrokerPermission -NodeName 'node-lab1' }
-        $userAfterInstall.Permission.configure | Should -Be $wanted.Configure
-        $userAfterInstall.Permission.write | Should -Be $wanted.Write
-        $userAfterInstall.Permission.read | Should -Be $wanted.Read
+        # Said per version, so this cannot pass because the narrow rights silently do nothing: only 0.4 lacks them.
+        $nodeRouting = $settings.NEXUSINFRA_VERSION -notlike '0.4.*'
+        $wanted = & $module { param($NodeRouting) Get-NexusBrokerPermission -NodeName 'node-lab1' -NodeRouting:$NodeRouting } $nodeRouting
+        foreach ($right in $wanted.Keys) {
+            $userAfterInstall.Permission[$right] | Should -BeExactly $wanted[$right] -Because $right
+        }
+    }
+
+    It 'the node receives commands and reports back with those rights: a server runs on it' {
+        $server.Status | Should -Be 'running'
+        if ($settings.NEXUSINFRA_VERSION -notlike '0.4.*') {
+            $queues.name | Should -Contain 'nexusinfra.node-commands.node-lab1'
+            $queues.name | Should -Not -Contain 'nexusinfra.node-agent.node-lab1' -Because 'the queue every command went to is gone'
+        }
     }
 
     It 'the agent is connected as that user, and the node is healthy' {

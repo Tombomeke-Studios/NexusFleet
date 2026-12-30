@@ -232,7 +232,8 @@ Design: K33–K35 in `docs/ontwerpkeuzes.md` (proposals of Claude Code, for Tom 
 - [x] Own revocable broker user per node: option A chosen by Tom (2026-12-14), built behind `Broker.PerNodeUser` — `rabbitmqctl` over ssh on the control plane, step BrokerUser (26), `Remove-NexusNode` deletes the user (K45, K46) (#261)
 - [x] Node lab: a control-plane container, and an integration test for the broker user per node (K46) (#296)
 - [ ] **[Tom]** Confirm K46 (a step with a config switch; the control-plane container in the lab) (#297)
-- [ ] Limit the routing keys a node may publish (topic permissions), once NexusInfra fixes the per-node names (#298)
+- [x] Limit a node to its own queue and routing keys (topic permissions) with a NexusInfra that has `node-routing` (NexusInfra #603, #604; K51) (#298)
+- [ ] **[Tom]** Confirm K51 (the narrow broker rights) in `docs/ontwerpkeuzes.md`
 - [x] Every agent its own token when NexusInfra supports it (step AgentToken, `Agent.PerNodeToken`), revoked with the node (#299)
 - [ ] **[Tom]** Confirm K50 (a token per node) in `docs/ontwerpkeuzes.md`
 - [x] TLS between the orchestrator and the agent proxy (K34, built after Tom's decision of 2026-12-14): `Agent.Proxy.Tls`, the orchestrator trusts the CA through a `docker-compose.override.yml` (#262)

@@ -190,6 +190,7 @@ function Invoke-FakeHostCommand {
             $state.OwnToken = if ($Command -match "'AGENT_TOKEN' ") { $state.InternalToken } else { $null }
             $state.NodeId = [regex]::Match($Command, "'NODE_ID' '([^']+)'").Groups[1].Value
             $state.LinkUrl = [regex]::Match($Command, "'AGENT_LINK_URL' '([^']+)'").Groups[1].Value
+            $state.ReportKeys = $Command -match "'REPORT_KEYS' 'node'"
             $state.AgentUrl = [regex]::Match($Command, "'AGENT_URL' '([^']+)'").Groups[1].Value
             # -p 9100:9100 (every address) or -p 127.0.0.1:9100:9100 (only this host, behind the agent proxy).
             $state.Publish = [regex]::Match($Command, '-p ([0-9]\S*)').Groups[1].Value
@@ -235,7 +236,7 @@ function Invoke-FakeHostCommand {
             return Get-FakeCommandResult -HostName $HostName -StdOut (@(
                     'exists=yes', 'image=ghcr.io/tombomeke-studios/nexusinfra/node-agent:community', 'running=true', 'restart=unless-stopped',
                     'mount=/var/run/docker.sock:/var/run/docker.sock', 'mount=nexusinfra-backups:/var/lib/nexusinfra/backups',
-                    'host=host.docker.internal:host-gateway', "env=NODE_ID=$($state.NodeId)", $proxyThere) + $reach)
+                    'host=host.docker.internal:host-gateway', "env=NODE_ID=$($state.NodeId)", $proxyThere) + $reach + @(if ($state.ReportKeys) { 'env=REPORT_KEYS=node' }))
         }
         'docker rm -f' {
             $Fake.Changes.Add("$HostName remove agent")
@@ -266,7 +267,7 @@ function Invoke-FakeBrokerCommand {
                 'Could not reach the broker: cannot reach the control plane cp.example.com over ssh (Connection timed out). Fix: check that this computer reaches cp.example.com over ssh as admin (ControlPlane.Host, User, Port, KeyFile).'),
             'NexusFleet.ControlPlaneUnreachable', 'ConnectionError', 'cp.example.com')
     }
-    $name = [regex]::Match($Script, "(delete_user |set_permissions -p / |list_user_permissions --formatter json )'([^']+)'").Groups[2].Value
+    $name = [regex]::Match($Script, "(delete_user |set_permissions -p / |list_user_permissions --formatter json |delete_queue )'([^']+)'").Groups[2].Value
     switch -Regex ($Script) {
         # A user with its password hash (K45): made, or given the new hash when it exists. PasswordHash as RabbitMQ keeps it.
         '^rmq_import ' {
@@ -285,12 +286,21 @@ function Invoke-FakeBrokerCommand {
             return & $ok
         }
         'set_permissions' {
+            # 'name' 'configure' 'write' 'read' && then either the topic rights ('name' 'write' 'read') or their removal.
             $rights = [regex]::Matches($Script, "'([^']+)'") | ForEach-Object { $_.Groups[1].Value }
-            $permission = [pscustomobject]@{ vhost = '/'; configure = $rights[1]; write = $rights[2]; read = $rights[3] }
+            $permission = [pscustomobject]@{ vhost = '/'; configure = $rights[1]; write = $rights[2]; read = $rights[3]; topicWrite = $null; topicRead = $null }
+            if ($Script -match 'set_topic_permissions') {
+                $permission.topicWrite = $rights[5]
+                $permission.topicRead = $rights[6]
+            }
             if (($Fake.BrokerUsers[$name].Permission | ConvertTo-Json -Compress) -ne ($permission | ConvertTo-Json -Compress)) {
                 $Fake.Changes.Add("broker set rights $name")
             }
             $Fake.BrokerUsers[$name].Permission = $permission
+            return & $ok
+        }
+        'delete_queue' {
+            $Fake.Changes.Add("broker delete queue $name")
             return & $ok
         }
         'delete_user' {
@@ -301,7 +311,9 @@ function Invoke-FakeBrokerCommand {
         'list_users --formatter json' {
             $users = @($Fake.BrokerUsers.Keys | ForEach-Object { @{ user = $_; tags = @() } }) + @(@{ user = 'fleet'; tags = @('administrator') })
             $permissions = @($Fake.BrokerUsers[$name].Permission | Where-Object { $_ })
-            return & $ok @((ConvertTo-Json -InputObject $users -Depth 3), '--nexusfleet--', (ConvertTo-Json -InputObject $permissions -Depth 3))
+            $topic = @($permissions | Where-Object topicWrite | ForEach-Object { @{ vhost = '/'; exchange = 'finvault.events'; write = $_.topicWrite; read = $_.topicRead } })
+            return & $ok @((ConvertTo-Json -InputObject $users -Depth 3), '--nexusfleet--', (ConvertTo-Json -InputObject $permissions -Depth 3),
+                '--nexusfleet--', (ConvertTo-Json -InputObject $topic -Depth 3))
         }
         'list_users' {
             return & $ok

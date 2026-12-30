@@ -314,7 +314,7 @@ toegang van één node meteen ingetrokken is.
 | De controle: aan zonder control plane wordt geweigerd | `src/utils/Get-NexusConfig.ps1` |
 | `rabbitmqctl` over ssh, met een `Fix:` per fout | `src/connectors/NexusInfra/Invoke-NexusBrokerCommand.ps1` |
 | Bestaat de gebruiker, en met welke rechten? | `src/connectors/NexusInfra/Get-NexusBrokerUser.ps1` (`Get-NexusBrokerUser`, `Get-NexusBrokerUserName`) |
-| De rechten van een agent | `src/connectors/NexusInfra/Get-NexusBrokerPermission.ps1` |
+| De rechten van een agent, en ze zetten | `src/connectors/NexusInfra/Get-NexusBrokerPermission.ps1`, `Set-NexusBrokerPermission.ps1` |
 | De hash van het wachtwoord | `src/connectors/NexusInfra/ConvertTo-NexusBrokerPasswordHash.ps1` |
 | De stap (Order 26) | `src/connectors/NexusInfra/BrokerUser.ps1` |
 | De agent krijgt de nieuwe URL | `src/connectors/NexusInfra/AgentContainer.ps1` (`State.BrokerUrl`, `State.BrokerUrlChanging`) |
@@ -346,7 +346,7 @@ toegang van één node meteen ingetrokken is.
    container (`mktemp`: elke host een eigen bestand, want hosts worden parallel geïnstalleerd, #319), laat `rabbitmqctl import_definitions` het lezen en verwijdert het meteen. `timeout 60`: een broker die
    niet antwoordt geeft een fout (exit 124) in plaats van een run die nooit eindigt. PowerShell maakt van exit 255 / 90 / 91 / iets anders een fout met een eigen id en een `Fix:`-zin.
 
-3. **De Test.** Hij vraagt de broker `list_users` en `list_user_permissions` (als JSON, gescheiden door een regel
+3. **De Test.** Hij vraagt de broker `list_users`, `list_user_permissions` en `list_user_topic_permissions` (als JSON, gescheiden door een regel
    `--nexusfleet--`) en leest op de host met `sudo -n sed` welke broker-URL in het env-bestand van de agent staat. In
    orde als de gebruiker bestaat, precies de juiste rechten heeft, en de agent hem gebruikt. Gebruikt de agent hem al,
    dan bewaart de Test die URL in `State.BrokerUrl`, zodat AgentContainer hem later hergebruikt.
@@ -360,17 +360,35 @@ toegang van één node meteen ingetrokken is.
    Dat wachtwoord gaat **niet** naar de broker. `ConvertTo-NexusBrokerPasswordHash` maakt de hash die RabbitMQ zelf
    bewaart (4 willekeurige bytes "zout", dan SHA-256 van zout + wachtwoord, samen in Base64), en `rmq_import` geeft de
    broker een gebruiker met alleen die hash (`password_hash`, `rabbit_password_hashing_sha256`). Bestaat de gebruiker al,
-   dan krijgt hij zo de nieuwe hash. Het wachtwoord zelf komt alleen in de URL van de agent. Daarna altijd `set_permissions` met de drie reguliere expressies van `Get-NexusBrokerPermission`. De nieuwe URL (dezelfde
+   dan krijgt hij zo de nieuwe hash. Het wachtwoord zelf komt alleen in de URL van de agent. Daarna altijd de rechten van `Get-NexusBrokerPermission` (zie 8). De nieuwe URL (dezelfde
    broker als de gedeelde URL, een andere gebruiker) komt in `State.BrokerUrl`, en `State.BrokerUrlChanging` zegt
    AgentContainer dat de agent opnieuw moet starten.
 
 5. **AgentContainer** schrijft `State.BrokerUrl` (als die er is) in plaats van de gedeelde URL in het env-bestand,
    over stdin, zoals altijd.
 
-6. **Rollback** verwijdert de gebruiker alleen als deze run hem maakte (`State.BrokerUserCreated`).
+6. **Rollback** verwijdert de gebruiker alleen als deze run hem maakte (`State.BrokerUserCreated`). Bestond hij al, dan
+   krijgt hij zijn oude rechten terug: de vorige agent kan met de nieuwe, smallere rechten niet werken.
 
 7. **Intrekken.** `Invoke-NexusHostRemoval` roept na het afmelden van de node de platform-operatie `RemoveNodeAccess`
-   aan, vóór de agent weg gaat. NexusInfra's versie doet `rmq delete_user`. Het resultaat zegt `BrokerUser Removed`.
+   aan, vóór de agent weg gaat. NexusInfra's versie doet `rmq delete_user` en verwijdert de queues van de node. Het
+   resultaat zegt `BrokerUser Removed`.
+
+8. **De rechten (K51).** RabbitMQ kent twee soorten. *Gewone* rechten zeggen welke queues en exchanges je mag maken
+   (configure), waar je naartoe mag schrijven (write) en waaruit je mag lezen (read). *Topic*-rechten zeggen daarbovenop
+   welke routing keys je mag gebruiken: het adres op een bericht, zoals `infra.server.start.node1`.
+
+   Zegt NexusInfra in `GET /config` dat het `node-routing` kan, dan eindigt elk adres op de naam van de node. Dan mag node1:
+
+   | Recht | Alleen |
+   |---|---|
+   | queue maken | `nexusinfra.node-commands.node1` |
+   | sturen | heartbeats, statistieken en meldingen die eindigen op `.node1` |
+   | luisteren | opdrachten die eindigen op `.node1` |
+
+   De agent moet dan ook zo sturen: AgentContainer zet `REPORT_KEYS=node` in zijn omgeving. Lukt alles, dan verwijdert
+   `Complete` de oude queue `nexusinfra.node-agent.node1`; anders blijft die berichten verzamelen die niemand leest.
+   Bij NexusInfra 0.4 bestaan die adressen niet, en blijven de rechten breder.
 
 ## Waarom zo
 
@@ -381,9 +399,11 @@ toegang van één node meteen ingetrokken is.
 - **Een eigen stap, niet in AgentContainer.** Een eigen Test, een eigen regel in het plan en een eigen rollback.
 - **Een schakelaar op de stap (`-Switch`), niet "in orde als uit".** Anders zou elk resultaat een stap `BrokerUser`
   tonen die niets doet, en veranderden alle bestaande tests en de demo.
-- **De rechten zo smal als de agent toelaat.** De agent declareert de gedeelde exchanges zelf, dus heeft hij daarop
-  configure nodig; maar andermans queue matcht geen enkele regex, dus hij kan die niet lezen of verwijderen.
-- **Eerlijk:** opdrachten gaan naar elke node (NexusInfra #604), dus een node ziet ze nog in zijn eigen queue; het
+- **De rechten zo smal als NexusInfra toelaat.** Met `node-routing` alleen de eigen queue en de eigen adressen. Zonder
+  (0.4) declareert de agent de gedeelde exchanges zelf en heeft hij daarop configure nodig.
+- **NexusFleet vraagt wat NexusInfra kan** (`GET /config`), en kijkt niet naar het versienummer: een eigen build heeft
+  misschien een ander nummer, maar zegt wel wat hij kan.
+- **Eerlijk:** bij NexusInfra 0.4 ziet een node nog alle opdrachten en kan hij in naam van een andere node sturen. Het
   gedeelde `INTERNAL_API_TOKEN` is intussen vervangen door een token per node ([agent-token.md](agent-token.md), K50).
 
 ## PowerShell-concepten
@@ -392,7 +412,7 @@ toegang van één node meteen ingetrokken is.
   <https://learn.microsoft.com/dotnet/api/system.security.cryptography.randomnumbergenerator.getbytes>
 - **`ConvertFrom-Json`** op een JSON-lijst geeft elk element apart door de pipeline; met `@(...)` blijft het een lijst.
   <https://learn.microsoft.com/powershell/module/microsoft.powershell.utility/convertfrom-json>
-- **`-split` met een maximum** (`-split '--nexusfleet--', 2`): in precies twee delen knippen.
+- **`-split` met een maximum** (`-split '--nexusfleet--', 3`): in hoogstens drie delen knippen.
   <https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_split>
 - **`$PSCmdlet.ThrowTerminatingError` met een `ErrorRecord`**: een fout met een eigen id (`NexusFleet.ControlPlaneUnreachable`)
   die een test met `Should -Throw -ErrorId` kan nakijken.
@@ -431,11 +451,12 @@ Invoke-Pester ./tests/connectors/NexusInfra, ./tests/core/Invoke-NexusHostInstal
 
 1. Waarom krijgt de broker alleen een hash van het wachtwoord, en waarom is die hash geen geheim dat op de control plane
    verborgen moet blijven?
-2. Waarom kan een node met deze rechten de queue van een andere node niet lezen, waarom ziet hij toch elke opdracht,
-   en waarom heeft hij configure-rechten op `finvault.events`?
+2. Wat is het verschil tussen gewone rechten en topic-rechten in RabbitMQ, en wat kon een overgenomen node bij NexusInfra
+   0.4 nog doen dat met `node-routing` niet meer kan?
 3. Hoe weet de stap AgentContainer dat hij de agent opnieuw moet starten, terwijl zijn eigen Test de geheimen nooit ziet?
 4. Waarom verwijdert de Rollback van BrokerUser alleen een gebruiker die deze run maakte, en geen nieuw wachtwoord
    terugzet?
 5. Waarom verwijdert `Remove-NexusNode` de broker-gebruiker vóór de agent, en wat blijft er na het verwijderen nog
    gedeeld tussen de nodes?
 6. Wat ging er mis toe elke host hetzelfde tijdelijke bestand in de broker gebruikte, en waarom vond een test met één node dat niet?
+7. Waarom moet de rollback de oude rechten teruggeven, en waarom wordt de oude queue pas in `Complete` verwijderd?

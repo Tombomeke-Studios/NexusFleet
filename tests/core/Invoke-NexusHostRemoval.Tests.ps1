@@ -255,7 +255,9 @@ Describe 'Invoke-NexusHostRemoval' {
 
             $result.Success | Should -BeTrue -Because $result.Error
             $result.BrokerUser | Should -Be 'Removed'
-            $fake.Changes | Should -Be @('DELETE /nodes/node-web01', 'broker delete user nexusfleet-node-web01', '10.0.0.5 remove agent', 'DELETE /nodes/node-web01')
+            $fake.Changes | Should -Be @('DELETE /nodes/node-web01', 'broker delete user nexusfleet-node-web01',
+                'broker delete queue nexusinfra.node-commands.node-web01', 'broker delete queue nexusinfra.node-agent.node-web01',
+                '10.0.0.5 remove agent', 'DELETE /nodes/node-web01')
             $fake.BrokerUsers.Keys | Should -Not -Contain 'nexusfleet-node-web01'
         }
 

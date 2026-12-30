@@ -511,6 +511,70 @@ Describe 'Invoke-NexusHostInstall' {
             $fake.BrokerUsers.Count | Should -Be 0
         }
 
+        Context 'with a NexusInfra that routes per node (node-routing, K51)' {
+            BeforeEach {
+                $session.Features = @('agent-link', 'node-routing')
+                $narrow = & $module { Get-NexusBrokerPermission -NodeName 'node-web01' -NodeRouting }
+                $agentHost = $fake.Hosts['10.0.0.5']
+            }
+
+            AfterEach {
+                $session.Features = @('agent-link')
+            }
+
+            It 'gives the user only its own queue and keys, and lets the agent report under its own name' {
+                $first = & $installUser
+                $fake.Changes | Should -Contain 'broker delete queue nexusinfra.node-agent.node-web01'
+                $fake.Changes.Clear()
+                $second = & $installUser
+
+                $first.Success | Should -BeTrue -Because $first.Error
+                $rights = $fake.BrokerUsers['nexusfleet-node-web01'].Permission
+                $rights.configure | Should -Be $narrow.Configure
+                $rights.topicWrite | Should -Be $narrow.TopicWrite
+                $rights.topicRead | Should -Be $narrow.TopicRead
+                $agentHost.ReportKeys | Should -BeTrue
+                $second.Changed | Should -BeFalse -Because (($second.Steps | Where-Object Outcome -NE 'AlreadyDone').Detail -join '; ')
+                $fake.Changes | Should -BeNullOrEmpty
+            }
+
+            It 'narrows a user from before, and starts its agent again' {
+                $session.Features = @('agent-link')
+                $null = & $installUser
+                $agentHost.ReportKeys | Should -BeFalse
+                $session.Features = @('agent-link', 'node-routing')
+
+                $result = & $installUser
+
+                $result.Success | Should -BeTrue -Because $result.Error
+                ($result.Steps | Where-Object Step -EQ 'AgentContainer').Outcome | Should -Be 'Applied'
+                $fake.BrokerUsers['nexusfleet-node-web01'].Permission.topicRead | Should -Be $narrow.TopicRead
+                $agentHost.ReportKeys | Should -BeTrue
+            }
+
+            It 'gives the old rights back when the new agent does not start, so the old one can connect' {
+                $session.Features = @('agent-link')
+                $null = & $installUser
+                $session.Features = @('agent-link', 'node-routing')
+                $fake.FailAt = 'AgentContainer'
+
+                $result = & $installUser
+
+                $result.Success | Should -BeFalse
+                $rights = $fake.BrokerUsers['nexusfleet-node-web01'].Permission
+                $rights.configure | Should -Be $wanted.Configure
+                $rights.topicWrite | Should -BeNullOrEmpty
+                $agentHost.Agent | Should -BeTrue
+                $fake.Changes | Should -Not -Contain 'broker delete queue nexusinfra.node-agent.node-web01'
+            }
+
+            It 'leaves the agent''s keys alone without a broker user of its own' {
+                $null = & $install
+
+                $agentHost.ReportKeys | Should -BeFalse
+            }
+        }
+
         It 'fails the step with the Fix when the control plane cannot be reached, and touches nothing after it' {
             $fake.BrokerUnreachable = $true
 

@@ -60,7 +60,7 @@ komt het gedeelde token niet meer op de node. Dat gebeurt vanzelf als NexusInfra
 - **Een eigen stap vóór AgentContainer.** Zo heeft het token een eigen Test, een eigen regel in het plan en een eigen rollback.
 - **Zonder `SECRETS_KEY` stopt de installatie.** NexusInfra kan het token dan niet versleuteld bewaren. Verworpen: stil
   terugvallen op het gedeelde token, want dan denk je dat je veiliger bent dan je bent.
-- **Wat het niet oplost:** de broker. Een node ziet daar nog altijd opdrachten voor andere nodes (NexusInfra #604).
+- **Wat het niet oplost:** de broker. Daarvoor is er een broker-gebruiker per node ([beveiligde-verbinding.md](beveiligde-verbinding.md), K45 en K51).
 
 ## 5. PowerShell-concepten
 
