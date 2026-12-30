@@ -282,6 +282,31 @@ Describe 'about_NexusFleet' {
         $text | Should -Match 'turns Linux hosts into NexusInfra nodes'
     }
 
+    It 'is found by Get-Help: <Topic>' -ForEach @(@{ Topic = 'about_NexusFleet_Inventory' }, @{ Topic = 'about_NexusFleet_Troubleshooting' }) {
+        Get-Help -Name $Topic | Out-String | Should -Match 'SHORT DESCRIPTION'
+    }
+
+    It 'about_NexusFleet_Inventory names every field of an inventory' {
+        $root = Split-Path -Path $script:manifestPath -Parent
+        $text = Get-Content -Path (Join-Path -Path $root -ChildPath 'en-US/about_NexusFleet_Inventory.help.txt') -Raw
+        # The list in the code itself: $knownFields = 'name', 'address', ...
+        $code = Select-String -Path (Join-Path -Path $root -ChildPath 'src/utils/ConvertTo-NexusHostList.ps1') -Pattern '\$knownFields = (.*)$'
+        $fields = [regex]::Matches($code.Matches[0].Groups[1].Value, "'(\w+)'") | ForEach-Object { $_.Groups[1].Value }
+
+        $fields.Count | Should -BeGreaterThan 8
+        foreach ($field in $fields) { $text | Should -MatchExactly "(?m)^    $field\s" }
+    }
+
+    It 'about_NexusFleet_Troubleshooting names only error ids that exist' {
+        $root = Split-Path -Path $script:manifestPath -Parent
+        $text = Get-Content -Path (Join-Path -Path $root -ChildPath 'en-US/about_NexusFleet_Troubleshooting.help.txt') -Raw
+        $source = Get-ChildItem -Path (Join-Path -Path $root -ChildPath 'src') -Filter '*.ps1' -Recurse | Get-Content -Raw
+        $ids = [regex]::Matches($text, '(NexusFleet|NexusApi)\.[A-Z]\w+') | ForEach-Object Value | Sort-Object -Unique
+
+        $ids.Count | Should -BeGreaterThan 4
+        foreach ($id in $ids) { "$source" | Should -Match ([regex]::Escape("'$id'")) }
+    }
+
     It 'mentions every exported cmdlet' {
         $text = Get-Content -Path (Join-Path -Path (Split-Path -Path $script:manifestPath -Parent) -ChildPath 'en-US/about_NexusFleet.help.txt') -Raw -ErrorAction Stop
         foreach ($name in $exportedFunctions) {

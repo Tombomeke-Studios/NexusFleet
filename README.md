@@ -172,7 +172,7 @@ With `Platform = 'Portainer'` in the config, the same cmdlets turn hosts into ag
 | [`Export-NexusFleetCertificate`](docs/user-guide.md#export-nexusfleetcertificate) | Writes the NexusFleet CA's certificate, for the orchestrator to trust when the agent proxy does TLS (`Agent.Proxy.Tls`) |
 | [`Set-NexusAgentSecret`](docs/user-guide.md#set-nexusagentsecret) | Asks the broker user, password and `INTERNAL_API_TOKEN`, builds the broker URL and stores the agent's secrets; for Portainer `-AgentSecret` stores its `AGENT_SECRET` |
 
-In the shell: `Get-Help about_NexusFleet`, and `Get-Help <cmdlet> -Full` for every cmdlet.
+In the shell: `Get-Help about_NexusFleet` (also `about_NexusFleet_Inventory` and `about_NexusFleet_Troubleshooting`), and `Get-Help <cmdlet> -Full` for every cmdlet.
 
 ## Proven
 
@@ -240,7 +240,7 @@ NexusFleet/
 │   ├── utils/                config, logging, secrets, the shared per-host loop
 │   └── public/               the exported cmdlets
 ├── config/                   every NexusInfra-specific value, and an example inventory
-├── en-US/                    about_NexusFleet
+├── en-US/                    the about topics
 ├── tests/                    Pester 5, mirroring src/, plus tests about the tests
 ├── tools/                    lint, tests, report, build, tooling: the same locally and in CI
 ├── lab/                      the experiments, the node lab and the demo (not part of the module)

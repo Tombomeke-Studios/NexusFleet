@@ -1,0 +1,66 @@
+TOPIC
+    about_NexusFleet_Inventory
+
+SHORT DESCRIPTION
+    The inventory is the JSON file that lists the machines NexusFleet manages.
+
+LONG DESCRIPTION
+    Import-NexusInventory reads the file, checks it and returns one object per
+    machine. Those objects go through the pipeline to every other cmdlet:
+
+        Import-NexusInventory -Path ./inventory.json | Test-NexusHost
+
+    You do not need a file to start: Add-NexusNode and the guided setup record
+    the machines they install in inventory.json of your NexusFleet user
+    folder, and Import-NexusInventory without -Path reads that file.
+
+THE SMALLEST FILE
+    Only address and user are needed per machine. What is the same for all of
+    them goes in "defaults"; a value on a machine wins.
+
+        {
+          "defaults": { "user": "fleet", "keyFile": "~/.ssh/fleet" },
+          "hosts": [
+            { "address": "192.168.0.50" },
+            { "name": "node-web01", "address": "20.31.4.5", "user": "azureuser" }
+          ]
+        }
+
+THE FIELDS
+    name         The node's name: lowercase letters, digits and dashes.
+                 Default: node- and the address, e.g. node-192-168-0-50.
+    address      The address for ssh: a name, IPv4 or IPv6 address.
+    port         The ssh port. Default: 22.
+    user         The ssh user. It must be able to use sudo without a password.
+    keyFile      The ssh private key. Default: ssh's own keys.
+    location     Free text, shown in the panel. Default: default.
+    role         Free text for your own grouping.
+    reach        direct: the platform calls the agent on this machine.
+                 outbound: the agent connects to the platform, for a machine
+                 behind NAT. Default: direct.
+    agentUrl     The address the platform uses for the agent, when it is not
+                 http://<address>:9100. Not with reach outbound.
+    jumpHost     [user@]host[:port] of a jump host, for a machine that only
+                 has a private address. "" turns a default off.
+    jumpKeyFile  The ssh key for the jump host. Default: keyFile.
+
+    Field names may be written in any upper and lower case. An unknown field
+    gives a warning, because it is usually a typing mistake.
+
+WHEN THE FILE IS NOT RIGHT
+    Every problem is reported at once, with the machine it belongs to, and
+    nothing is touched:
+
+        Inventory './inventory.json' is not valid:
+        - host 2 (node-home02): user is missing
+        - host 3 (node-vps01): port '70000' must be a whole number 1-65535
+
+SEE ALSO
+    about_NexusFleet
+    about_NexusFleet_Troubleshooting
+    Import-NexusInventory
+    Add-NexusNode
+    https://github.com/Tombomeke-Studios/NexusFleet/blob/dev/docs/inventory.md
+
+KEYWORDS
+    inventory, JSON, hosts, jump host, outbound

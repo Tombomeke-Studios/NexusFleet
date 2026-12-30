@@ -31,7 +31,7 @@ Pester 5 cannot load.
 | `src/utils/` | Config, logging, run context, session, secrets, shell quoting |
 | `src/public/` | The exported cmdlets |
 | `config/` | The default config and an example inventory |
-| `en-US/` | `about_NexusFleet` |
+| `en-US/` | The about topics |
 | `tests/` | Pester tests, mirroring `src/` |
 | `tools/` | Lint, tests, report, build, tooling: the same scripts locally and in CI |
 | `lab/` | The labs and the experiments of phase 1 (not part of the module) |

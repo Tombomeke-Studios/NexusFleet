@@ -12,6 +12,8 @@
 | [security.md](security.md) | The secrets and where they go, the API token over HTTP, SSH host keys, the network |
 | [troubleshooting.md](troubleshooting.md) | Every error and failed check, with its cause and fix |
 | `Get-Help about_NexusFleet` | The overview, in the shell |
+| `Get-Help about_NexusFleet_Inventory` | The fields of an inventory file, in the shell |
+| `Get-Help about_NexusFleet_Troubleshooting` | Finding out what went wrong, in the shell |
 | `Get-Help <cmdlet> -Full` | The reference of each cmdlet |
 
 ## For developers (English)
