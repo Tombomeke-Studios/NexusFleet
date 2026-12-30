@@ -132,9 +132,10 @@ Describe 'A broker user per node in the node lab (K45)' -Tag 'Integration' {
         $manifest = (Resolve-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../../NexusFleet.psd1')).ProviderPath
         try {
             $names | ForEach-Object -ThrottleLimit 5 -Parallel {
-                $definitions = @{ users = @(@{ name = $_; password_hash = 'kI3GCqW5JLMJa4iX1lo7X4D6XbYqlLgxIs30+P6tENUV2POR'; hashing_algorithm = 'rabbit_password_hashing_sha256'; tags = @() }) } |
-                    ConvertTo-Json -Depth 4 -Compress
-                & (Import-Module -Name $using:manifest -PassThru) {
+                $user = @{ name = $_; password_hash = 'kI3GCqW5JLMJa4iX1lo7X4D6XbYqlLgxIs30+P6tENUV2POR'; hashing_algorithm = 'rabbit_password_hashing_sha256'; tags = @() }
+                $definitions = @{ users = @($user) } | ConvertTo-Json -Depth 4 -Compress
+                $module = Import-Module -Name $using:manifest -PassThru
+                & $module {
                     param($Config, $Definitions)
                     $null = Invoke-NexusBrokerCommand -Config $Config -Purpose 'import a user' -Script "rmq_import $(ConvertTo-NexusShellArgument -Value $Definitions)"
                 } $using:config $definitions
