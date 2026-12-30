@@ -113,6 +113,17 @@ computer trusts (Portainer's `--sslcert`/`--sslkey`, or a proxy with a public ce
 
 ## The network
 
+`Install-NexusNode` warns when a node's agent port is open to everyone or its traffic is not encrypted (K52). Why it is not
+simply on by default: the proxy needs your NexusInfra server's address, and TLS needs a file on that server. NexusFleet
+cannot know the first for sure, and does not change the second by itself.
+
+| Route | Who reaches the agent | Encrypted |
+|---|---|---|
+| `outbound`, panel on `https://` | nobody: no port is open | yes |
+| `direct` with `Agent.Proxy` and `Tls` | only the addresses in `AllowFrom` | yes |
+| `direct` with `Agent.Proxy` | only the addresses in `AllowFrom` | no |
+| `direct` | everyone who can reach the machine | no |
+
 - The agent speaks **plain HTTP** on port 9100. Its `/health` route is open; everything else needs the
   `INTERNAL_API_TOKEN`. Allow port 9100 only from the orchestrator's address.
 - A host with **`reach: outbound`** publishes no port at all: its agent connects to the gateway itself, over
@@ -178,6 +189,9 @@ the proxy (`Agent.Proxy.Enabled`) and is off by default.
   So a second run changes nothing, and **`Sync-NexusFleet` renews certificates**: it reports one that is about to expire
   as drift and repairs it. Running `Sync-NexusFleet` once a month (a scheduled task) is enough.
 - Turning TLS off again gives the proxy plain `http` back and removes the certificate and key from the host.
+
+**The easy way:** `Start-NexusFleetSetup` offers this for a direct machine, writes the two files of steps 1 and 3 and
+shows the commands. By hand:
 
 **The orchestrator must trust the CA first.** NexusInfra's orchestrator calls the agents with Node's `fetch` (checked
 in NexusInfra's `services/orchestrator/src/api.ts`: `agentFetch` uses the global `fetch` with Node's default trust; no

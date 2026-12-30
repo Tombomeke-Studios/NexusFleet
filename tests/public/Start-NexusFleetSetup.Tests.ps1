@@ -87,6 +87,8 @@ Describe 'Start-NexusFleetSetup' {
             [pscustomobject]@{ Name = 'ssh client'; Passed = $true; Detail = 'ssh found'; Fix = 'Fix: install ssh' }
         }
         Mock -ModuleName NexusFleet -CommandName Test-NexusSecretStorage -MockWith { $true }
+        # Its own questions are tested in tests/utils/Set-NexusSetupProtection.Tests.ps1.
+        Mock -ModuleName NexusFleet -CommandName Set-NexusSetupProtection -MockWith { $Config }
         Mock -ModuleName NexusFleet -CommandName Connect-NexusFleet -MockWith {
             [pscustomobject]@{ PSTypeName = 'NexusFleet.Connection'; BaseUrl = $BaseUrl; User = 'admin@example.com' }
         }
@@ -144,6 +146,62 @@ Describe 'Start-NexusFleetSetup' {
         Should -Invoke -ModuleName NexusFleet -CommandName Save-NexusUserInventory -Times 1 -Exactly -ParameterFilter { $HostInfo[0].Name -eq 'node-20-31-4-5' }
         $messages | Should -Contain '    Docker: will be done'
         $messages | Should -Contain '  node-20-31-4-5: a healthy node.'
+    }
+
+    Context 'the safe route (K52)' {
+        AfterEach {
+            & $module { $script:NexusSession = $null }
+        }
+
+        It 'offers to protect the agent once, before the first direct machine is checked, and goes on with the new config' {
+            Mock -ModuleName NexusFleet -CommandName Set-NexusSetupProtection -MockWith {
+                @{
+                    Api = $config.Api; Broker = $config.Broker
+                    Agent = @{ Port = 9100; Proxy = @{ Enabled = $true; Port = 9101; Tls = @{ Enabled = $true } } }
+                }
+            }
+            $answers = Get-HappyAnswer
+            foreach ($question in 'Address of the machine', 'SSH user', 'SSH port', 'SSH private key', 'Node name', 'Location', 'How does the panel') {
+                $answers[$question] = @($answers[$question]) * 2
+            }
+            $answers['Address of the machine'] = @('20.31.4.5', '20.31.4.6')
+            $answers['Node name'] = @('node-a', 'node-b')
+            $answers['Add another machine'] = @('yes', 'no')
+            Initialize-Answer -Answer $answers
+
+            $null = Start-NexusFleetSetup
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Set-NexusSetupProtection -Times 1 -Exactly
+            Should -Invoke -ModuleName NexusFleet -CommandName Test-NexusHost -Times 1 -Exactly -ParameterFilter { $InputObject[0].AgentUrl -eq 'https://20.31.4.5:9101' }
+            Should -Invoke -ModuleName NexusFleet -CommandName Test-NexusHost -Times 1 -Exactly -ParameterFilter { $InputObject[0].AgentUrl -eq 'https://20.31.4.6:9101' }
+        }
+
+        It 'does not ask it for an outbound machine' {
+            $answers = Get-HappyAnswer
+            $answers['How does the panel'] = @('outbound')
+            Initialize-Answer -Answer $answers
+
+            $null = Start-NexusFleetSetup
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Set-NexusSetupProtection -Times 0 -Exactly
+        }
+
+        It 'proposes <Expected> with a panel on <BaseUrl> that has <Features>' -ForEach @(
+            @{ BaseUrl = 'https://panel.test'; Features = @('agent-link'); Expected = 'outbound' }
+            @{ BaseUrl = 'http://panel.test:9400'; Features = @('agent-link'); Expected = 'direct' }
+            @{ BaseUrl = 'https://panel.test'; Features = @(); Expected = 'direct' }
+        ) {
+            $config.Agent.Link = @{ Url = ''; Path = '/agent-link' }
+            $session = [pscustomobject]@{ BaseUrl = $BaseUrl; PublicUrl = $BaseUrl; User = 'admin'; Features = $Features }
+            & $module { param($Session) $script:NexusSession = $Session } $session
+            $answers = Get-HappyAnswer
+            $answers['Use the connection'] = @('yes')
+            Initialize-Answer -Answer $answers
+
+            $null = Start-NexusFleetSetup
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Read-NexusAnswer -Times 1 -Exactly -ParameterFilter { $Prompt -like 'How does the panel*' -and $Default -eq $Expected }
+        }
     }
 
     It 'shows the Fix: sentence of a failed check, and checks again after "retry"' {

@@ -21,6 +21,9 @@ function Read-NexusSetupHost {
     .PARAMETER AgentPort
     The agent's port (config Agent.Port).
 
+    .PARAMETER DefaultReach
+    The answer offered for how the panel reaches the agent: outbound when the link is encrypted, else direct.
+
     .EXAMPLE
     $entry = Read-NexusSetupHost -Existing @() -AgentPort 9100
     #>
@@ -32,7 +35,10 @@ function Read-NexusSetupHost {
         [hashtable]$Previous = @{},
 
         [Parameter(Mandatory)]
-        [int]$AgentPort
+        [int]$AgentPort,
+
+        [ValidateSet('direct', 'outbound')]
+        [string]$DefaultReach = 'direct'
     )
 
     $address = Read-NexusSetupField -Field 'address' -Prompt 'Address of the machine (IP address or DNS name)' -AgentPort $AgentPort
@@ -59,9 +65,9 @@ function Read-NexusSetupHost {
     $defaultLocation = if ($Previous.location) { $Previous.location } else { 'default' }
     $location = Read-NexusSetupField -Field 'location' -Prompt 'Location (free text, e.g. azure-westeurope)' -Default $defaultLocation -AgentPort $AgentPort
 
-    Write-NexusSetupMessage -Message ("  The panel talks to the agent on port $AgentPort of the machine (direct). When that port cannot be " +
-        'opened (NAT, a cloud firewall), the agent connects to the panel itself (outbound).')
-    $reach = Read-NexusAnswer -Prompt 'How does the panel reach the agent' -Choice 'direct', 'outbound' -Default 'direct'
+    Write-NexusSetupMessage -Message ("  outbound: the agent connects to the panel itself, and no port of the machine is open. " +
+        "direct: the panel connects to port $AgentPort of the machine.")
+    $reach = Read-NexusAnswer -Prompt 'How does the panel reach the agent' -Choice 'outbound', 'direct' -Default $DefaultReach
 
     $entry = @{ name = $name; address = $address; user = $user; port = $port; location = $location; reach = $reach }
     if ($keyFile) {

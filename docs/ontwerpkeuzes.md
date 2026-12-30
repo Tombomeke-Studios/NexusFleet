@@ -1479,3 +1479,24 @@ naam van een andere node sturen, en kon de gedeelde exchange verwijderen. Hoe ma
 
 **Gevolg.** Na een upgrade van NexusInfra moet `Install-NexusNode` één keer opnieuw lopen; de agent herstart dan. De servers
 draaien door. Met NexusInfra 0.4 blijven de drie gaten open.
+
+### K52 — Waarschuwen en aanbieden in plaats van stil laten (#338, goedgekeurd door Tom op 2026-12-30; de details zijn een voorstel van Claude Code, door Tom te bevestigen)
+
+**Vraag.** Caddy en TLS stonden uit, en alleen wie `docs/security.md` las, wist dat. Waarom niet gewoon altijd aan?
+
+**Waarom het niet vanzelf kan.** Caddy moet weten vanaf welk adres NexusInfra komt; met een fout adres is de node
+onbereikbaar. Voor TLS moet er een bestand op de NexusInfra-server staan en moet de orchestrator herstarten.
+
+**Keuze.**
+- `Install-NexusNode` waarschuwt als de poort open staat of het verkeer leesbaar is, één keer per run, met een `Fix:`.
+- De begeleide setup biedt Caddy en TLS aan met "yes" als standaard. Ze stelt het adres voor, schrijft de bestanden en
+  toont de opdrachten. De stap AgentReachable bewijst daarna of het klopt.
+- De setup stelt `outbound` voor als het panel op `https` staat: geen open poort, en al versleuteld.
+
+**Verworpen.**
+- *De installatie weigeren zonder bescherming.* Dan werkt een lab of een eerste test niet meer zonder extra werk.
+- *Zelf de bestanden op de server zetten en de orchestrator herstarten.* NexusFleet zou dan een draaiend panel veranderen
+  zonder dat de beheerder het ziet. Dat past niet bij "vraag het eerst".
+- *De waarschuwing bij elke host apart.* Bij 100 machines lees je ze dan niet meer.
+
+**Gevolg.** Een keuze in de setup geldt voor alle directe nodes. Bestaande nodes volgen met `Sync-NexusFleet`.

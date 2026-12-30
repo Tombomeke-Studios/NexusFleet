@@ -37,6 +37,9 @@ function Install-NexusNode {
     stdin of ssh and are written there to /etc/nexusinfra/agent.env (mode 600, root only); they never appear on a
     command line, and every log of the run has them redacted.
 
+    A warning says when the agent's port of a node is open to everyone, or when its traffic is not encrypted, and how
+    to fix that (docs/security.md); once per run, in a dry run too. It does not stop the installation.
+
     With Platform = 'Portainer' in the config (docs/connectors.md) the steps are those of Portainer: Docker, the
     Portainer agent container (port 9001), the environment registered through Portainer's API, and a check that
     Portainer reports it up. Its one secret is the AGENT_SECRET it shares with the Portainer server: -AgentSecret, or
@@ -231,6 +234,17 @@ function Install-NexusNode {
         $planCount = @($work | Where-Object PlanOnly).Count
         Write-NexusLog -Context $run -Message ("Install on $($hosts.Count) host(s), $ThrottleLimit at a time" +
             $(if ($planCount) { "; $planCount host(s) plan only" } else { '' }))
+
+        # An open port or readable traffic is said, not changed (K52), in a dry run too. The platform knows which.
+        if ((Get-NexusConnector -Name $config.Platform).Operation.GetWarnings) {
+            foreach ($warning in Invoke-NexusPlatformOperation -Name 'GetWarnings' -Config $config -Context @{ HostInfo = $hosts.ToArray(); Session = $session }) {
+                if ($run.Warned -notcontains $warning.Id) {
+                    if ($null -ne $run.Warned) { $run.Warned.Add($warning.Id) }
+                    Write-Warning $warning.Message
+                    Write-NexusLog -Context $run -Level Warning -Message $warning.Message
+                }
+            }
+        }
 
         # Every host on its own, $ThrottleLimit at a time (see Invoke-NexusHostLoop); one result per host, always.
         # Importing the module in a runspace also registers the steps there.
