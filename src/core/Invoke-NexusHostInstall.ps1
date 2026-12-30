@@ -113,7 +113,8 @@ function Invoke-NexusHostInstall {
             RunContext = $RunContext
             Force      = [bool]$Force
             # Steps remember things here between their Test and their Rollback (e.g. "the node existed already").
-            State      = @{}
+            # InstallId: the label of every container this installation starts, so a Rollback removes no other (#322).
+            State      = @{ InstallId = [guid]::NewGuid().ToString('N') }
         }
 
         $sequence = @{ HostName = $HostInfo.Name; Step = @(Get-NexusStep -Connector $Config.Platform -Config $Config); Context = $context; PlanOnly = $PlanOnly }

@@ -29,7 +29,7 @@ function Get-TestStepContext {
             }
         }
         RunContext = $null
-        State      = @{}
+        State      = @{ InstallId = 'abc123' }
     }
 }
 
