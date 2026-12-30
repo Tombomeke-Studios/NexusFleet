@@ -67,6 +67,13 @@ Describe 'Update-NexusNode' {
         Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostMaintenance -Times 0 -Exactly
     }
 
+    It 'refuses to move servers on a platform that cannot (Portainer, #188)' {
+        $config.Platform = 'Portainer'
+
+        { $hosts | Update-NexusNode -Servers Move -Confirm:$false } | Should -Throw -ErrorId 'NexusFleet.MaintenanceUnsupported*' -ExpectedMessage "*'Portainer' cannot move servers*"
+        Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostMaintenance -Times 0 -Exactly
+    }
+
     It 'upgrades Portainer agents one after the other too (K39)' {
         $config.Platform = 'Portainer'
 

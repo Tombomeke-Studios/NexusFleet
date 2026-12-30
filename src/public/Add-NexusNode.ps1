@@ -376,7 +376,7 @@ function Add-NexusNode {
             $results = @($list.Hosts | Install-NexusNode @install)
 
             # Record the hosts that are now nodes, so status, drift and removal know them later (K21).
-            $installed = @($results | Where-Object { $_.Success -and -not $_.PlanOnly } | ForEach-Object Host)
+            $installed = @($results | Where-Object { $_.Success -and -not $_.PlanOnly } | ForEach-Object { $_.Host })
             if ($installed.Count -gt 0 -and $PSCmdlet.ShouldProcess('your NexusFleet inventory (inventory.json in the user folder)', "Record $($installed -join ', ')")) {
                 $inventoryPath = Save-NexusUserInventory -HostInfo @($list.Hosts | Where-Object Name -In $installed)
                 Write-NexusLog -Context $run -Message "Recorded $($installed -join ', ') in $inventoryPath"

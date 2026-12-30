@@ -208,7 +208,8 @@ The two thresholds mirror NexusInfra (v0.4.0) and must match the panel you use.
 
 | Key | Default | Rule | Meaning |
 |---|---|---|---|
-| `Servers` | `'Keep'` | `'Keep'` or `'Stop'` | What happens to the servers on a node while its agent is upgraded, when `-Servers` is not given. `Keep`: they keep running (recreating the agent does not stop them). `Stop`: stopped before the upgrade and started again after it. |
+| `Servers` | `'Keep'` | `'Keep'`, `'Stop'` or `'Move'` | What happens to the servers on a node while its agent is upgraded, when `-Servers` is not given. `Keep`: they keep running (recreating the agent does not stop them). `Stop`: stopped before the upgrade and started again after it. `Move`: moved to another node first, where they stay. |
+| `MoveTimeoutSeconds` | `1800` | 1-86400 | How long `Update-NexusNode -Servers Move` waits for one server, whose data NexusInfra copies to the other node. After that the run stops; the copy may still be going on. |
 | `StopTimeoutSeconds` | `120` | 1-3600 | How long `Update-NexusNode -Servers Stop` waits until NexusInfra reports the stopped servers stopped. It checks every `Health.PollIntervalSeconds`. |
 
 ### `Log`: the run logs

@@ -477,7 +477,7 @@ Format per keuze:
   uit elkaar kunnen groeien; nu maakt de upgrade de agent met precies de instellingen die `Install-NexusNode` en
   `Sync-NexusFleet` controleren. Ook verworpen: de nodes parallel doen met een limiet. Dan kan een slechte versie
   meerdere nodes tegelijk breken, en "stoppen bij de eerste fout" is niet meer eenduidig.
-- **Nog niet:** servers verplaatsen (`-Servers Move`, #188). Dat vraagt een keuze van doelnode, wachten op een
+- **Later gebouwd (K49):** servers verplaatsen (`-Servers Move`, #188). Dat vraagt een keuze van doelnode, wachten op een
   kopie op de achtergrond, en servers in het node-lab om het echt te bewijzen. Het hoort bij dezelfde cmdlet; de
   vraag voor Tom is of het voor de oplevering nodig is, of dat `Keep` en `Stop` volstaan.
 
@@ -1417,3 +1417,24 @@ vervangen, delen dit stuk (`Get-NexusContainerUndoScript`).
 
 **Gevolg.** Containers van vóór deze versie hebben geen label. Dat is goed: de rollback raakt ze dan niet aan. `Test` kijkt
 niet naar het label, dus een bestaande installatie blijft "in orde".
+
+### K49 — Servers verplaatsen tijdens rolling onderhoud (#188, bouwen gevraagd door Tom op 2026-12-30; de details zijn een voorstel van Claude Code, door Tom te bevestigen)
+
+**Vraag.** Het voorstel noemt "servers verplaatsen" bij rolling onderhoud. NexusInfra verplaatst alleen een gestopte server,
+en kopieert op de achtergrond. In welke volgorde doe je dat, naar welke node, en wat als het niet lukt?
+
+**Keuze.**
+- `Update-NexusNode -Servers Move`. Eén server tegelijk: stoppen, verplaatsen, meteen starten op de nieuwe node. Zo ligt een
+  server alleen plat terwijl zijn eigen data gekopieerd wordt.
+- De gezonde node met de minste servers eerst. Weigert die (een bezette poort bijvoorbeeld), dan de volgende.
+- Lukt het nergens, dan start de server weer op zijn eigen node en stopt de run. NexusInfra kopieert eerst en verandert dan
+  pas waar de server woont, dus op de oude node is er dan niets veranderd.
+- Na een time-out start NexusFleet niets en probeert het geen andere node: NexusInfra kan nog bezig zijn.
+
+**Verworpen.**
+- *De servers achteraf terugzetten.* Dat kopieert alle data twee keer en legt elke server twee keer plat.
+- *Eerst alles stoppen, dan alles verplaatsen.* Dan ligt de eerste server plat tot de laatste klaar is.
+- *Een server die niet kan verplaatsen gewoon stoppen.* Wie `Move` kiest, wil net niet dat een server plat ligt.
+
+**Gevolg.** Bij een run over de hele vloot kan een server meer dan één keer verhuizen. "Zonder downtime" klopt niet helemaal:
+er is een korte onderbreking per server. Met `Keep` (de standaard) is er geen.

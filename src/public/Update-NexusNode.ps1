@@ -11,9 +11,10 @@ function Update-NexusNode {
       1. Drain      the node goes into maintenance (PATCH /nodes/<name>/maintenance): NexusInfra places no new
                     servers on it. The servers it already runs keep running.
       2. Servers    with -Servers Stop: its running servers are stopped, and Update-NexusNode waits until they are.
+                    With -Servers Move: they are moved to other nodes, one after the other, and stay there.
       3. Upgrade    Install-NexusNode -Force for this host: the agent image of the config (Agent.Image) is pulled and
                     the agent container recreated, then the node must be healthy and reachable again.
-      4. Undrain    the node comes out of maintenance, and the servers step 2 stopped are started again.
+      4. Undrain    the node comes out of maintenance, and the servers -Servers Stop stopped are started again.
 
     The first node that fails stops the run: the nodes after it are not touched and get Outcome NotRun. The failed
     node is taken out of maintenance again (after a failed upgrade it is offline, and NexusInfra places nothing on a
@@ -25,7 +26,13 @@ function Update-NexusNode {
     Recreating the agent does not stop the servers on the node: they are separate containers, and the new agent
     reports what runs when it starts. So the default (-Servers Keep) upgrades a fleet without stopping any server.
 
-    -WhatIf is the dry run: per node the plan, with the servers -Servers Stop would stop; nothing changes and no
+    -Servers Move stops a server, lets NexusInfra copy its data and backups to another node, and starts it there at
+    once, before the next server is touched. So a server is down only while its own data is copied. The node with the
+    fewest servers is tried first, and the next one when that node refuses (for example because a port is taken). A
+    server that cannot move (NexusInfra refuses servers with databases, on an imported directory, or in a group) is
+    started again where it was, and the run stops there. In a run over the whole fleet a server can move more than once.
+
+    -WhatIf is the dry run: per node the plan, with the servers -Servers Stop or Move would touch; nothing changes and no
     secrets are needed. You are asked once per node (ConfirmImpact High); -Confirm:$false does not ask.
 
     .PARAMETER InputObject
@@ -33,8 +40,8 @@ function Update-NexusNode {
     done in this order.
 
     .PARAMETER Servers
-    What happens to the servers on a node during its upgrade: Keep (they keep running) or Stop (stopped before the
-    upgrade, started again after it). Default: Maintenance.Servers from the config (Keep).
+    What happens to the servers on a node during its upgrade: Keep (they keep running), Stop (stopped before the
+    upgrade, started again after it) or Move (moved to another node first, where they stay). Default: Maintenance.Servers from the config (Keep).
 
     .PARAMETER RabbitMqUrl
     The broker URL for the new agent containers, as a SecureString. Default: the stored secret, as in
@@ -64,6 +71,11 @@ function Update-NexusNode {
 
     Upgrades only the nodes at location home, stopping their servers during the upgrade, and asks per node.
 
+    .EXAMPLE
+    Import-NexusInventory ./config/inventory.json | Where-Object Name -EQ 'node-home01' | Update-NexusNode -Servers Move
+
+    Empties one node and upgrades it: its running servers move to other nodes. Useful before you work on the machine itself.
+
     .INPUTS
     NexusFleet.Host
     The hosts from Import-NexusInventory.
@@ -71,7 +83,7 @@ function Update-NexusNode {
     .OUTPUTS
     NexusFleet.MaintenanceResult
     Host, Success, Outcome (Upgraded, Skipped, Planned, Failed or NotRun), Step (where it failed), Detail (what
-    happened, in words), Error, Servers (the ids of the servers it stopped, or would stop) and Install (the result of
+    happened, in words), Error, Servers (the ids of the servers it stopped or moved, or would) and Install (the result of
     Install-NexusNode for that node).
 
     .NOTES
@@ -80,7 +92,7 @@ function Update-NexusNode {
     (e.g. :community) the newest image under that name is pulled. With Platform = 'Portainer' (K39) the same rolling
     upgrade runs with PortainerAgent.Image, without steps 1 and 4: Portainer has no maintenance mode, and its other
     containers keep running while the agent is recreated. A platform whose connector cannot list its nodes gives
-    NexusFleet.MaintenanceUnsupported.
+    NexusFleet.MaintenanceUnsupported, and so does -Servers Move on a platform that cannot move servers (Portainer).
     Logs: logs/<RunId>/ in the user folder, one run folder for every node, its Install-NexusNode included.
 
     .LINK
@@ -102,7 +114,7 @@ function Update-NexusNode {
         [PSTypeName('NexusFleet.Host')]
         [pscustomobject[]]$InputObject,
 
-        [ValidateSet('Keep', 'Stop')]
+        [ValidateSet('Keep', 'Stop', 'Move')]
         [string]$Servers,
 
         [securestring]$RabbitMqUrl,
@@ -135,6 +147,10 @@ function Update-NexusNode {
         }
         if (-not $Servers) {
             $Servers = $config.Maintenance.Servers
+        }
+        if ($Servers -eq 'Move' -and -not $connector.Operation.ContainsKey('MoveServer')) {
+            $unsupported = [System.NotSupportedException]::new("The platform '$($config.Platform)' cannot move servers to another node. Use -Servers Keep or Stop.")
+            $PSCmdlet.ThrowTerminatingError([System.Management.Automation.ErrorRecord]::new($unsupported, 'NexusFleet.MaintenanceUnsupported', 'NotImplemented', $config.Platform))
         }
 
         $run = Initialize-NexusRunContext -LogRoot $config.Log.Directory -KeepRuns $config.Log.KeepRuns -Secret ([System.Net.NetworkCredential]::new('', $session.Token).Password)

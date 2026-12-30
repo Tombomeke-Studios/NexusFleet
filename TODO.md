@@ -194,7 +194,8 @@ The first two extras were built before `v1.0.0` at Tom's request (2026-11-10), w
 
 ### `feature/rolling-maintenance`
 - [x] Per node: maintenance on (`PATCH /nodes/:id/maintenance`), stop servers or keep them running, upgrade the agent, verify, maintenance off; stop the whole run at the first failure — `Update-NexusNode` (#187, K16)
-- [ ] Move servers to another node during the upgrade: `Update-NexusNode -Servers Move` via `POST /deployments/:id/migrate` (#188) — [Tom] needed for delivery, or are Keep and Stop enough?
+- [x] Move servers to another node during the upgrade: `Update-NexusNode -Servers Move` via `POST /deployments/:id/migrate`, one server at a time, tested with a real server in the node lab (#188)
+- [ ] **[Tom]** Confirm K49 (how `-Servers Move` moves servers) in `docs/ontwerpkeuzes.md`
 
 ### `feature/connectors`
 Approved by the teacher on 2026-10-29 (quote and approach in [docs/verbeterplan.md](docs/verbeterplan.md), section 6).

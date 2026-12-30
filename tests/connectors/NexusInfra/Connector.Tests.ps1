@@ -168,6 +168,56 @@ Describe 'The NexusInfra operation RemoveNode' {
     }
 }
 
+Describe 'The NexusInfra operation MoveServer (#188)' {
+    BeforeEach {
+        # What GET /deployments/srv-1 answers, one after the other; the last answer stays.
+        $answers = [System.Collections.Generic.List[object]]::new()
+        Mock -ModuleName NexusFleet -CommandName Start-Sleep -MockWith { }
+        Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -ParameterFilter { $Method -eq 'POST' } -MockWith { }
+        Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -ParameterFilter { $Method -eq 'GET' } -MockWith {
+            $answer = $answers[0]
+            if ($answers.Count -gt 1) { $answers.RemoveAt(0) }
+            $answer
+        }
+        $move = @{ Name = 'MoveServer'; Context = @{ Session = $session; ServerId = 'srv-1'; TargetId = 'node-web02' } }
+    }
+
+    It 'asks for the move and waits until NexusInfra is done copying' {
+        $answers.Add([pscustomobject]@{ nodeId = 'node-web01'; migrating = $true; events = @() })
+        $answers.Add([pscustomobject]@{ nodeId = 'node-web02'; migrating = $true; events = @() })
+        $answers.Add([pscustomobject]@{ nodeId = 'node-web02'; migrating = $false; events = @() })
+
+        & $operation @move | Should -Be 'Moved'
+
+        Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusApi -Times 1 -Exactly -ParameterFilter {
+            $Method -eq 'POST' -and $Path -eq '/deployments/srv-1/migrate' -and $Body.nodeId -eq 'node-web02'
+        }
+        Should -Invoke -ModuleName NexusFleet -CommandName Start-Sleep -Times 2 -Exactly
+    }
+
+    It 'gives the last reason NexusInfra recorded when the server is still on its old node' {
+        $answers.Add([pscustomobject]@{ nodeId = 'node-web01'; migrating = $false; events = @(
+                    [pscustomobject]@{ event = 'migration-failed'; message = 'an old reason' }
+                    [pscustomobject]@{ event = 'migration-failed'; message = 'the disk is full' }
+                )
+            })
+
+        { & $operation @move } | Should -Throw -ExpectedMessage 'the move failed: the disk is full'
+    }
+
+    It 'stops waiting after Maintenance.MoveTimeoutSeconds, and says the copy may go on' {
+        $answers.Add([pscustomobject]@{ nodeId = 'node-web01'; migrating = $true; events = @() })
+        $before = $config.Maintenance.MoveTimeoutSeconds
+        $config.Maintenance.MoveTimeoutSeconds = 0
+        try {
+            { & $operation @move } | Should -Throw -ErrorId 'NexusFleet.MoveTimeout*' -ExpectedMessage '*may still be copying*'
+        }
+        finally {
+            $config.Maintenance.MoveTimeoutSeconds = $before
+        }
+    }
+}
+
 Describe 'The NexusInfra operation GetBackups' {
     It 'asks GET /deployments/<id>/backups and gives each backup with a UTC CreatedAt' {
         Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith {

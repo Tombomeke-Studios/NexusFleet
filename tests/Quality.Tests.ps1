@@ -54,6 +54,23 @@ BeforeDiscovery {
         }
     }
     $runCalls = @($runCalls)
+
+    # Every script file of the module, for the check on the short form of ForEach-Object.
+    $sourceFiles = @(Get-ChildItem -Path (Join-Path -Path $root -ChildPath 'src') -Filter '*.ps1' -Recurse | ForEach-Object { @{ File = $_.Name; Path = $_.FullName } })
+}
+
+Describe 'No short ForEach-Object in the module (#188)' {
+    # "$items | ForEach-Object Name" supports -WhatIf: in a dry run it prints a line and returns nothing. A cmdlet called
+    # with -WhatIf passes that on, so the plan would miss what the pipeline should give. $items.Name does not have that.
+    It '<File> uses no ForEach-Object with a property name' -ForEach $sourceFiles {
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$null, [ref]$null)
+        $isShortForm = {
+            param($node)
+            $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -in 'ForEach-Object', '%', 'foreach' -and
+            $node.CommandElements[1] -is [System.Management.Automation.Language.StringConstantExpressionAst]
+        }
+        @($ast.FindAll($isShortForm, $true)).Extent.Text | Should -BeNullOrEmpty
+    }
 }
 
 BeforeAll {
