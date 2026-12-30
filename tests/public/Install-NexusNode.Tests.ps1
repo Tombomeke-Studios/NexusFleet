@@ -10,6 +10,8 @@ BeforeAll {
     $module = Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../NexusFleet.psd1') -Force -PassThru
     . (Join-Path -Path $PSScriptRoot -ChildPath '../core/FakeFleet.ps1')
     $config = & $module { Get-NexusConfig }
+    # The direct route without the proxy; the default (K54) is tested in tests/public/ProtectedByDefault.Tests.ps1.
+    $config.Agent.Proxy.Enabled = $false
     $config.Health.VerifyTimeoutSeconds = 4
     $config.Health.PollIntervalSeconds = 2
     # The agent proxy with TLS (K34): a config of its own, read before any mock of Get-NexusConfig exists.
@@ -68,7 +70,7 @@ Describe 'Install-NexusNode' {
         $null = $hosts | Install-NexusNode -ThrottleLimit 1 -WhatIf -WarningVariable planned -WarningAction SilentlyContinue
         $null = $hosts | Install-NexusNode -ThrottleLimit 1 -WarningVariable again -WarningAction SilentlyContinue
 
-        @($planned -like '*node-web01, node-web02, node-web03*port 9100*Fix: run Start-NexusFleetSetup*') | Should -HaveCount 1
+        @($planned -like '*node-web01, node-web02, node-web03*port 9100*Fix: turn Agent.Proxy on again*') | Should -HaveCount 1
         @($again -like '*port 9100*') | Should -HaveCount 0 -Because 'the mock gives both calls the same run'
         Get-Content -Path (Join-Path -Path $runContext.LogDirectory -ChildPath 'run.log') -Raw | Should -Match 'listens on port 9100'
     }
@@ -76,6 +78,7 @@ Describe 'Install-NexusNode' {
     Context 'TLS to the broker (Broker.Tls, K53)' {
         BeforeAll {
             $brokerTlsConfig = & $module { Get-NexusConfig }
+            $brokerTlsConfig.Agent.Proxy.Enabled = $false
             $brokerTlsConfig.Broker.Host = 'broker'
             $brokerTlsConfig.Broker.Port = 5671
             $brokerTlsConfig.Broker.Tls = $true
@@ -192,12 +195,13 @@ Describe 'Install-NexusNode' {
             Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostPreflight -Times 0 -Exactly
         }
 
-        It 'refuses an http agentUrl when the agent proxy does TLS, before any host is touched (K34)' {
+        It 'refuses an http agentUrl on a port of your own when the agent proxy does TLS, before any host is touched (K34)' {
+            foreach ($item in $hosts) { $item.AgentUrl = $item.AgentUrl.Replace(':9100', ':18080') }
             Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { $tlsConfig }
             Mock -ModuleName NexusFleet -CommandName Get-NexusCertificateAuthority -MockWith { }
 
             { $hosts | Install-NexusNode -ThrottleLimit 1 -RabbitMqUrl (Get-FakeSecretSet).RabbitMqUrl -InternalApiToken (Get-FakeSecretSet).InternalApiToken } |
-                Should -Throw -ErrorId 'NexusFleet.AgentUrlNotHttps*' -ExpectedMessage '*node-web01 (http://10.0.0.1:9100)*https://<address>:9101*'
+                Should -Throw -ErrorId 'NexusFleet.AgentUrlNotHttps*' -ExpectedMessage '*node-web01 (http://10.0.0.1:18080)*https://<address>:9101*'
             Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostPreflight -Times 0 -Exactly
             Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusCertificateAuthority -Times 0 -Exactly
         }
@@ -251,7 +255,7 @@ Describe 'Install-NexusNode' {
 
             $results | Should -HaveCount 3
             $results.PlanOnly | Should -Not -Contain $false
-            $results[0].Steps.Outcome | Should -Be @('WouldApply', 'WouldApply', 'AlreadyDone', 'WouldApply', 'AlreadyDone', 'WouldApply', 'WouldApply')
+            $results[0].Steps.Outcome | Should -Be @('WouldApply', 'WouldApply', 'AlreadyDone', 'AlreadyDone', 'WouldApply', 'AlreadyDone', 'WouldApply', 'WouldApply')
             $fake.Changes | Should -BeNullOrEmpty
             Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusStoredToken -Times 0 -Exactly
             Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusApi -Times 0 -ParameterFilter { $Method -ne 'GET' }

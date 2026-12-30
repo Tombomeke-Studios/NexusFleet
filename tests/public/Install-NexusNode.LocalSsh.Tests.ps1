@@ -22,6 +22,8 @@ BeforeAll {
         $hostInfo
     }
     $config = & $module { Get-NexusConfig }
+    # The direct route without the proxy; the default (K54) is tested in tests/public/ProtectedByDefault.Tests.ps1.
+    $config.Agent.Proxy.Enabled = $false
     $config.Ssh.KnownHostsFile = ''
     $secrets = Get-FakeSecretSet
 }

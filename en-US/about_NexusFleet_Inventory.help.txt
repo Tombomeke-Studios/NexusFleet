@@ -39,7 +39,7 @@ THE FIELDS
                  outbound: the agent connects to the platform, for a machine
                  behind NAT. Default: direct.
     agentUrl     The address the platform uses for the agent, when it is not
-                 http://<address>:9100. Not with reach outbound.
+                 http(s)://<address>:9101. Not with reach outbound.
     jumpHost     [user@]host[:port] of a jump host, for a machine that only
                  has a private address. "" turns a default off.
     jumpKeyFile  The ssh key for the jump host. Default: keyFile.

@@ -21,7 +21,7 @@ THE GUIDED WAY
            Start-NexusFleetSetup
 
     It only calls the cmdlets below. For scripts, use those with parameters.
-    It also offers to protect the agent's port and to encrypt its traffic.
+    It also offers to encrypt the traffic of the nodes.
 
 THE SHORT WAY
     For one or a few machines, three commands, without writing a file:
@@ -151,7 +151,7 @@ WHAT A HOST NEEDS
     Ubuntu (tested on 24.04), reachable over SSH with a key, a user that may
     use sudo without a password, at least 2 GB free on /, and internet access
     for apt and ghcr.io. The broker must be reachable from the host, and the
-    orchestrator must reach the host's agent on port 9100 (the inventory's
+    orchestrator must reach the host's agent proxy on port 9101 (the inventory's
     agentUrl). Test-NexusHost checks all of this except the last.
 
 CONFIGURATION

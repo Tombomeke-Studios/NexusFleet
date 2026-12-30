@@ -67,6 +67,7 @@ function Get-NexusRunnerSetting {
         InternalApiToken = ConvertTo-SecureString -String $Environment['INTERNAL_API_TOKEN'] -AsPlainText -Force
         RabbitMqUrl      = ConvertTo-SecureString -String $brokerUrl -AsPlainText -Force
         AgentImage       = "$($Environment['NEXUSFLEET_AGENT_IMAGE'])".Trim()
+        AllowFrom        = @("$($Environment['NEXUSFLEET_ALLOW_FROM'])" -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     }
 }
 
@@ -116,11 +117,12 @@ function Initialize-NexusRunnerFolder {
     $panelUrl = $Setting.PanelUrl -replace "'", "''"
     $brokerHost = $Setting.BrokerHost -replace "'", "''"
     $knownHosts = (Join-Path -Path $Folder -ChildPath 'known_hosts') -replace "'", "''"
-    # Only when given: otherwise NexusFleet's default agent image (config/nexusinfra.psd1) stays.
-    $agent = ''
-    if ($Setting.AgentImage) {
-        $agent = "`n    Agent  = @{`n        Image = '$($Setting.AgentImage -replace "'", "''")'`n    }"
-    }
+    # Only when given: otherwise NexusFleet's default agent image stays, and it works out who may reach the agents (K54).
+    $agentLines = @(
+        if ($Setting.AgentImage) { "        Image = '$($Setting.AgentImage -replace "'", "''")'" }
+        if ($Setting.AllowFrom) { "        Proxy = @{ AllowFrom = @('$(($Setting.AllowFrom -replace "'", "''") -join "', '")') }" }
+    )
+    $agent = if ($agentLines) { "`n    Agent  = @{`n$($agentLines -join "`n")`n    }" } else { '' }
     $config = @"
 @{
     Api    = @{

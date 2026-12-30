@@ -45,11 +45,10 @@ Describe 'Set-NexusSetupProtection (K52)' {
         Mock -ModuleName NexusFleet -CommandName Write-NexusSetupMessage -MockWith { $messages.Add($Message) }
     }
 
-    It 'turns on Caddy and TLS for someone who only presses Enter, with the address of the NexusInfra server' {
+    It 'turns on TLS to the broker and the agents for someone who only presses Enter' {
         $new = & $protect
 
         $new.Agent.Proxy.Enabled | Should -BeTrue
-        $new.Agent.Proxy.AllowFrom | Should -Be @('192.168.1.10')
         $new.Agent.Proxy.Tls.Enabled | Should -BeTrue
         $new.Broker.Tls | Should -BeTrue
         $new.Broker.Port | Should -Be 5671
@@ -79,22 +78,13 @@ Describe 'Set-NexusSetupProtection (K52)' {
         $new.Broker.Tls | Should -BeFalse
     }
 
-    It 'asks only about encryption when Caddy is on already, and keeps its addresses' {
-        $config.Agent.Proxy.Enabled = $true
-        $null = & $module { Save-NexusUserConfig -Setting @{ 'Agent.Proxy.Enabled' = $true; 'Agent.Proxy.AllowFrom' = @('10.1.1.1') } }
+    It 'keeps the settings of the proxy that are already there' {
+        $null = & $module { Save-NexusUserConfig -Setting @{ 'Agent.Proxy.AllowFrom' = @('10.1.1.1') } }
 
         $new = & $protect
 
-        $asked | Should -Not -Contain 'IP address of the NexusInfra server'
         $new.Agent.Proxy.AllowFrom | Should -Be @('10.1.1.1')
         $new.Agent.Proxy.Tls.Enabled | Should -BeTrue
-    }
-
-    It 'asks the address again when it is not an IP address' {
-        $answers['IP address'] = @('panel.example.com', '10.9.9.9')
-
-        (& $protect).Agent.Proxy.AllowFrom | Should -Be @('10.9.9.9')
-        ($messages -join "`n") | Should -Match 'not an IP address'
     }
 
     It 'only encrypts the broker connection for an outbound machine, which has no open port' {
@@ -102,17 +92,7 @@ Describe 'Set-NexusSetupProtection (K52)' {
 
         $asked | Should -HaveCount 2
         $new.Broker.Tls | Should -BeTrue
-        $new.Agent.Proxy.Enabled | Should -BeFalse
         $new.Agent.Proxy.Tls.Enabled | Should -BeFalse
-    }
-
-    It 'does not turn on TLS of a proxy that was refused' {
-        $answers['Let only the NexusInfra server'] = @('no')
-
-        $new = & $protect
-
-        $new.Agent.Proxy.Tls.Enabled | Should -BeFalse
-        $new.Broker.Tls | Should -BeTrue
     }
 
     It 'does not offer encryption while the broker''s address is this computer itself' {
@@ -123,13 +103,12 @@ Describe 'Set-NexusSetupProtection (K52)' {
         $asked | Should -BeNullOrEmpty
     }
 
-    It 'changes nothing after "no" twice' {
-        $answers['Let only the NexusInfra server'] = @('no')
+    It 'changes nothing after "no"' {
         $answers['Encrypt that traffic'] = @('no')
 
         $new = & $protect
 
-        $new.Agent.Proxy.Enabled | Should -BeFalse
+        $new.Broker.Tls | Should -BeFalse
         Test-Path -Path $configPath | Should -BeFalse
         Test-Path -Path $files | Should -BeFalse
     }
@@ -147,7 +126,7 @@ Describe 'Set-NexusSetupProtection (K52)' {
     It 'writes nothing with -WhatIf' {
         $new = & $protect -WhatIf
 
-        $new.Agent.Proxy.Enabled | Should -BeFalse
+        $new.Broker.Tls | Should -BeFalse
         Test-Path -Path $configPath | Should -BeFalse
         Test-Path -Path $files | Should -BeFalse
         Test-Path -Path (Join-Path -Path $env:NEXUSFLEET_HOME -ChildPath 'tls') | Should -BeFalse

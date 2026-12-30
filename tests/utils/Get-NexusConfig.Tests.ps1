@@ -278,10 +278,10 @@ Describe 'Get-NexusConfig' {
             $localPath = Join-Path -Path $TestDrive -ChildPath 'proxy.local.psd1'
         }
 
-        It 'is off by default, with an empty allowlist' {
+        It 'is on by default (K54), with an allowlist that is still to be worked out' {
             $config = Get-NexusConfig -Path $repoConfig -LocalPath (Join-Path -Path $TestDrive -ChildPath 'none.psd1')
 
-            $config.Agent.Proxy.Enabled | Should -BeFalse
+            $config.Agent.Proxy.Enabled | Should -BeTrue
             @($config.Agent.Proxy.AllowFrom).Count | Should -Be 0
         }
 
@@ -293,10 +293,20 @@ Describe 'Get-NexusConfig' {
             (Get-NexusConfig -Path $repoConfig -LocalPath $localPath).Agent.Proxy.AllowFrom | Should -Be '10.0.0.2'
         }
 
-        It 'refuses it on without an allowlist: NexusFleet does not guess the orchestrator''s address' {
-            Set-Content -Path $localPath -Value "@{ Agent = @{ Proxy = @{ Enabled = `$true } } }"
-
-            { Get-NexusConfig -Path $repoConfig -LocalPath $localPath } | Should -Throw -ExpectedMessage '*Agent.Proxy.AllowFrom must name at least one address*'
+        It 'turns TLS on by itself only when the connected NexusInfra takes a CA per node (<Features>, set to <Set>)' -ForEach @(
+            @{ Features = @('agent-link', 'agent-ca'); Set = "'Auto'"; Expected = $true }
+            @{ Features = @('agent-link'); Set = "'Auto'"; Expected = $false }
+            @{ Features = @('agent-link'); Set = '$true'; Expected = $true }
+            @{ Features = @('agent-ca'); Set = '$false'; Expected = $false }
+        ) {
+            Set-Content -Path $localPath -Value "@{ Agent = @{ Proxy = @{ Tls = @{ Enabled = $Set } } } }"
+            $script:NexusSession = [pscustomobject]@{ PublicUrl = 'https://panel.test'; Features = $Features }
+            try {
+                (Get-NexusConfig -Path $repoConfig -LocalPath $localPath).Agent.Proxy.Tls.Enabled | Should -Be $Expected
+            }
+            finally {
+                $script:NexusSession = $null
+            }
         }
 
         It 'refuses a broker user per node without a control plane to make it on (K45)' {
@@ -340,7 +350,7 @@ Describe 'Get-NexusConfig' {
         }
 
         It 'refuses TLS without the proxy: the proxy serves the certificate' {
-            Set-Content -Path $localPath -Value "@{ Agent = @{ Proxy = @{ Tls = @{ Enabled = `$true } } } }"
+            Set-Content -Path $localPath -Value "@{ Agent = @{ Proxy = @{ Enabled = `$false; Tls = @{ Enabled = `$true } } } }"
 
             { Get-NexusConfig -Path $repoConfig -LocalPath $localPath } | Should -Throw -ExpectedMessage '*Agent.Proxy.Tls.Enabled needs Agent.Proxy.Enabled*'
         }

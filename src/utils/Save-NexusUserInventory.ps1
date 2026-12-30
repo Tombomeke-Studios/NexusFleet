@@ -59,8 +59,14 @@ function Save-NexusUserInventory {
             location = $nexusHost.Location
         }
         # Its own agentUrl (a port forward, a private network). Not the default one: that follows from the config, so it
-        # must not be frozen here (#320).
-        if ($nexusHost.AgentUrl -and $nexusHost.AgentUrl -ne (Get-NexusDefaultAgentUrl -Address $nexusHost.Address -Scheme $scheme -Port $agentPort)) { $entry.agentUrl = $nexusHost.AgentUrl }
+        # must not be frozen here (#320). The hosts may have been read before the config changed (the proxy, TLS), so the
+        # default of then counts as well (K54).
+        $defaultUrls = @(
+            Get-NexusDefaultAgentUrl -Address $nexusHost.Address -Scheme $scheme -Port $agentPort
+            Get-NexusDefaultAgentUrl -Address $nexusHost.Address -Scheme 'http' -Port $config.Agent.Port
+            Get-NexusDefaultAgentUrl -Address $nexusHost.Address -Scheme 'http' -Port $config.Agent.Proxy.Port
+        )
+        if ($nexusHost.AgentUrl -and $nexusHost.AgentUrl -notin $defaultUrls) { $entry.agentUrl = $nexusHost.AgentUrl }
         if ($nexusHost.KeyFile -or $defaults.keyFile) { $entry.keyFile = $nexusHost.KeyFile }
         if ($nexusHost.Role) { $entry.role = $nexusHost.Role }
         if ($nexusHost.Reach -and ($nexusHost.Reach -ne 'direct' -or $defaults.reach)) { $entry.reach = $nexusHost.Reach }

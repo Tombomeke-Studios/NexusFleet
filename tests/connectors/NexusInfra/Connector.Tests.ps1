@@ -46,8 +46,8 @@ Describe 'The NexusInfra connector' {
     It 'runs the shared Docker step and its own steps, in this order' {
         $steps = & $module { Get-NexusStep -Connector 'NexusInfra' }
 
-        $steps.Name | Should -Be @('Docker', 'RegisterNode', 'BrokerUser', 'AgentToken', 'AgentContainer', 'AgentProxy', 'VerifyHealthy', 'AgentReachable')
-        ($steps | Where-Object Name -NE 'Docker').Connector | Should -Be (@('NexusInfra') * 7)
+        $steps.Name | Should -Be @('Docker', 'RegisterNode', 'BrokerUser', 'AgentToken', 'AgentAuthority', 'AgentContainer', 'AgentProxy', 'VerifyHealthy', 'AgentReachable')
+        ($steps | Where-Object Name -NE 'Docker').Connector | Should -Be (@('NexusInfra') * 8)
     }
 
     It 'leaves the step BrokerUser out of a run unless Broker.PerNodeUser is on (K45)' {

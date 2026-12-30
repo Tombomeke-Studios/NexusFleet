@@ -64,7 +64,7 @@ function Add-NexusNode {
     Where the machines are, as NexusInfra shows it (e.g. azure-westeurope). Default: default.
 
     .PARAMETER Reach
-    How the control plane reaches the agent: direct (it calls the agent on port 9100 of the address, the default) or
+    How the control plane reaches the agent: direct (it calls the agent proxy on port 9101 of the address, the default) or
     outbound (the agent connects to the control plane itself, for a machine behind NAT; see docs/agent-link.md).
 
     .PARAMETER JumpHost

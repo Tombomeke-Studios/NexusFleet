@@ -94,6 +94,11 @@ function Invoke-FakeHostCommand {
         # of the Caddyfile it runs with; ProxyPrevious the one kept until the installation succeeded. With TLS (K34) it
         # also holds the certificate written on the host (the first stdin line, base64) and the fingerprint label.
         '(?s)^(?!.*nexusinfra-node-agent).*nexusfleet-agent-proxy' {
+            # AgentReachable asks who the proxy refused (K54): Refused is that address.
+            if ($Command -match 'docker logs') {
+                $line = if ($state.Refused) { '{"request":{"remote_ip":"' + $state.Refused + '","uri":"/disk"}}' }
+                return Get-FakeCommandResult -HostName $HostName -StdOut @($line | Where-Object { $_ })
+            }
             if ($Command -match 'restored=yes') {
                 if ($state.Proxy) { $Fake.Changes.Add("$HostName remove proxy") }
                 $state.Proxy = $null
@@ -328,6 +333,12 @@ function Invoke-FakeBrokerCommand {
     throw "the fake broker does not know this script: $Script"
 }
 
+function Get-FakeFingerprint {
+    param([string]$Pem)
+    $certificate = [System.Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem($Pem)
+    $certificate.GetCertHashString([System.Security.Cryptography.HashAlgorithmName]::SHA256).ToLowerInvariant()
+}
+
 function Invoke-FakeApi {
     param([hashtable]$Fake, [string]$Method, [string]$Path, [object]$Body)
     switch ($Method) {
@@ -353,6 +364,8 @@ function Invoke-FakeApi {
                     $node.Remove('linkToken')
                     if ($Fake.AgentTokens) { $node.agentToken = [bool]$node.agentTokenValue }
                     $node.Remove('agentTokenValue')
+                    $node.agentCa = if ($node.agentCaPem) { Get-FakeFingerprint -Pem $node.agentCaPem }
+                    $node.Remove('agentCaPem')
                     $beat = $Fake.Heartbeating[$node.id]
                     $node.health = if ($beat -eq $true) { 'healthy' } else { 'offline' }
                     if ($beat -eq 'soon') { $Fake.Heartbeating[$node.id] = $true }
@@ -382,10 +395,24 @@ function Invoke-FakeApi {
             }
             $connection = if ($Body.connection) { $Body.connection } else { 'direct' }
             $kept = $Fake.Nodes[$Body.id].agentTokenValue
-            $Fake.Nodes[$Body.id] = @{ id = $Body.id; name = $Body.name; location = $Body.location; agentUrl = $Body.agentUrl; connection = $connection; linked = $false; agentTokenValue = $kept }
+            $keptCa = $Fake.Nodes[$Body.id].agentCaPem
+            $Fake.Nodes[$Body.id] = @{ id = $Body.id; name = $Body.name; location = $Body.location; agentUrl = $Body.agentUrl; connection = $connection; linked = $false; agentTokenValue = $kept; agentCaPem = $keptCa }
             return [pscustomobject]$Fake.Nodes[$Body.id]
         }
+        'PUT' {
+            # PUT /nodes/<id>/agent-ca (K54): the CA of this node's agent; the answer names the one it replaces.
+            $id = $Path -replace '^/nodes/([^/]+)/agent-ca$', '$1'
+            $Fake.Changes.Add("PUT /nodes/$id/agent-ca")
+            $previous = $Fake.Nodes[$id].agentCaPem
+            $Fake.Nodes[$id].agentCaPem = $Body.certificate
+            return [pscustomobject]@{ agentCa = Get-FakeFingerprint -Pem $Body.certificate; previous = $previous }
+        }
         'DELETE' {
+            if ($Path -match '^/nodes/([^/]+)/agent-ca$') {
+                $Fake.Changes.Add("DELETE /nodes/$($Matches[1])/agent-ca")
+                $Fake.Nodes[$Matches[1]].agentCaPem = $null
+                return
+            }
             if ($Path -match '^/nodes/([^/]+)/agent-token$') {
                 $Fake.Changes.Add("DELETE /nodes/$($Matches[1])/agent-token")
                 $Fake.Nodes[$Matches[1]].agentTokenValue = $null

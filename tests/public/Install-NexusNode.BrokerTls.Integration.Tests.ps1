@@ -71,7 +71,7 @@ Describe 'TLS between the agent and the broker in the node lab (K53)' -Tag 'Inte
         $second = & $install
 
         # Node checks the name in the certificate: the lab's certificate is for 172.29.50.10, not for this alias.
-        $wrongName = "require('tls').connect({ host: '172.29.50.10', port: 5671, servername: 'other.example.com' }).on('secureConnect', () => { console.log('accepted'); process.exit(0) }).on('error', e => { console.log(e.code); process.exit(0) })"
+        $wrongName = "require('tls').connect({ host: '172.29.50.10', port: 5671, ca: require('fs').readFileSync('/etc/nexusfleet/nexusfleet-ca.pem'), servername: 'other.example.com' }).on('secureConnect', () => { console.log('accepted'); process.exit(0) }).on('error', e => { console.log(e.code); process.exit(0) })"
         $refused = "$(docker compose --project-directory $lab --env-file "$keys/.env" exec -T orchestrator node -e $wrongName 2>&1)"
 
         # Back to how the other integration tests expect node-lab1.

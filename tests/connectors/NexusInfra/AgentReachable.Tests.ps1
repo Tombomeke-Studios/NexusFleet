@@ -58,11 +58,15 @@ Describe 'Step AgentReachable' {
         It 'names the proxy''s port and its allowlist when the agent proxy is on (#281)' {
             $context.Config.Agent.Proxy.Enabled = $true
             $context.Config.Agent.Proxy.AllowFrom = @('10.0.0.2')
+            Mock -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -MockWith {
+                Get-TestCommandResult -StdOut '{"request":{"remote_ip":"10.0.0.99","uri":"/disk"}}'
+            }
             Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith { throw 'NexusInfra says: the node did not answer' }
 
             $message = { & $step.Apply $context } | Should -Throw -PassThru | ForEach-Object { $_.Exception.Message }
             $message | Should -BeLike '*port 9101*Agent.Proxy.AllowFrom*INTERNAL_API_TOKEN*'
             $message | Should -Not -BeLike '*port 9100*'
+            $message | Should -BeLike "*refused 10.0.0.99 just now*AllowFrom = @('10.0.0.99')*" -Because 'the address to allow is known by then (K54)'
         }
 
         It 'points an outbound host at its agent link, not at a port (#114)' {

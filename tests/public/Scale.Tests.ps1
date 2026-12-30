@@ -9,6 +9,8 @@ BeforeAll {
     $module = Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../NexusFleet.psd1') -Force -PassThru
     . (Join-Path -Path $PSScriptRoot -ChildPath '../core/FakeFleet.ps1')
     $config = & $module { Get-NexusConfig }
+    # The direct route without the proxy; the default (K54) is tested in tests/public/ProtectedByDefault.Tests.ps1.
+    $config.Agent.Proxy.Enabled = $false
     $config.Health.VerifyTimeoutSeconds = 4
     $config.Health.PollIntervalSeconds = 2
     # The default panel address is localhost, and a broker on localhost fails every host's Broker check (#236).

@@ -54,7 +54,7 @@ Describe 'Sync-NexusFleet against the node lab' -Tag 'Integration' {
         # Drift 1: a label edited in the panel.
         $first = $labHosts[0]
         $null = & $module { param($Api, $Body) Invoke-NexusApi @Api -Method POST -Path '/nodes' -Body $Body } $api @{
-            id = $first.Name; name = $first.Name; location = 'moved-by-hand'; agentUrl = $first.AgentUrl
+            id = $first.Name; name = $first.Name; location = 'moved-by-hand'; agentUrl = $first.AgentUrl.Replace(':9100', ':9101')
         }
         # Drift 2: an agent container removed on the host.
         $second = $labHosts[1]

@@ -113,39 +113,34 @@ computer trusts (Portainer's `--sslcert`/`--sslkey`, or a proxy with a public ce
 
 ## The network
 
-`Install-NexusNode` warns when a node's agent port is open to everyone or its traffic is not encrypted (K52). Why it is not
-simply on by default: the proxy needs your NexusInfra server's address, and TLS needs a file on that server. NexusFleet
-cannot know the first for sure, and does not change the second by itself.
+**A node is protected without any setting** (K54). For a `direct` host NexusFleet closes the agent's port, puts Caddy in
+front of it, lets only your NexusInfra server in, and encrypts that traffic when NexusInfra supports it. What it cannot do
+by itself, `Install-NexusNode` says as a warning with a `Fix:`.
 
 | Route | Who reaches the agent | NexusInfra's calls to it encrypted |
 |---|---|---|
 | `outbound`, panel on `https://` | nobody: no port is open | yes |
-| `direct` with `Agent.Proxy` and `Tls` | only the addresses in `AllowFrom` | yes |
-| `direct` with `Agent.Proxy` | only the addresses in `AllowFrom` | no |
-| `direct` | everyone who can reach the machine | no |
+| `direct`, NexusInfra with `agent-ca` (its `dev`, not in a release yet) | only the NexusInfra server | yes, by itself |
+| `direct`, NexusInfra 0.4 | only the NexusInfra server | after [one step on that server](#tls-to-the-agent-proxy), which the guided setup offers |
+| `direct`, with `Agent.Proxy.Enabled = $false` | everyone who can reach the machine | no |
 
 Whatever the route, every agent also connects to the broker; [TLS to the broker](#tls-to-the-broker) encrypts that.
 
 - The agent speaks **plain HTTP** on port 9100. Its `/health` route is open; everything else needs the
-  `INTERNAL_API_TOKEN`. Allow port 9100 only from the orchestrator's address.
+  `INTERNAL_API_TOKEN`. That is why only the proxy on the same machine reaches it. In a cloud firewall, open port **9101**
+  for the NexusInfra server, never 9100.
 - A host with **`reach: outbound`** publishes no port at all: its agent connects to the gateway itself, over
   `wss://` (TLS), with a link token for that node only. One node's token cannot open another node's link. A `ws://`
   link (no TLS) is refused unless `Api.AllowUnencryptedHttp` is set, which is for a lab
   ([agent-link.md](agent-link.md)).
 - **Docker-published ports bypass `ufw`**, because Docker writes its own iptables rules. Do not rely on `ufw` alone to
-  close 9100: turn on the agent proxy (below), or restrict it at the network level.
+  close 9100 when you turn the agent proxy off.
 - The broker must not use NexusInfra's default `guest/guest` credentials on any network the hosts share.
 
 ### The agent proxy
 
-The "secured connection" extra (K33 in [ontwerpkeuzes.md](ontwerpkeuzes.md), Dutch). Off by default; turn it on in your
-config:
-
-```powershell
-@{ Agent = @{ Proxy = @{ Enabled = $true; AllowFrom = @('192.168.1.10') } } }
-```
-
-For every `reach: direct` host the next `Install-NexusNode` (or `Sync-NexusFleet`) then:
+The "secured connection" extra (K33 in [ontwerpkeuzes.md](ontwerpkeuzes.md), Dutch). On by default since K54. For every
+`reach: direct` host, `Install-NexusNode` (or `Sync-NexusFleet`, for a node from before):
 - publishes the agent's port on `127.0.0.1` only (`-p 127.0.0.1:9100:9100`), so nothing outside the host reaches it;
 - runs Caddy (`Agent.Proxy.Image`, a pinned version) on the host's own network, on `Agent.Proxy.Port` (9101). A
   connection from an address in `Agent.Proxy.AllowFrom` goes through to the agent; every other connection is closed at
@@ -154,23 +149,38 @@ For every `reach: direct` host the next `Install-NexusNode` (or `Sync-NexusFleet
   the agent through the proxy. A failure there rolls everything back, the proxy that ran before included.
 
 `AllowFrom` is the address the orchestrator connects **from**, as the node sees it: on the same LAN the control plane's
-address; behind NAT its public (or gateway) address. NexusFleet does not guess it. Because Caddy runs on the host
-network and not behind a Docker-published port, `ufw` on the host applies to port 9101 as well.
+address; behind NAT its public (or gateway) address. Left empty, NexusFleet fills in every IP address of the NexusInfra
+server it knows (`ControlPlane.Host` and `Broker.Host`). When NexusInfra comes from another address, the last step fails,
+everything is undone, and the error names the address that was refused, ready to put in your config:
+
+```powershell
+@{ Agent = @{ Proxy = @{ AllowFrom = @('10.8.0.1') } } }
+```
+
+For that, Caddy logs the connections it refuses (at most 1 MB, without the headers, so never a token). Because Caddy runs
+on the host network and not behind a Docker-published port, `ufw` on the host applies to port 9101 as well.
 
 What it does not do on its own:
-- **TLS** between the orchestrator and the proxy is a second switch, `Agent.Proxy.Tls`: see
+- **TLS** between the orchestrator and the proxy with NexusInfra 0.4: see
   [TLS to the agent proxy](#tls-to-the-agent-proxy). Without it the `INTERNAL_API_TOKEN` crosses the network readable,
   only to and from the allowlisted address. For a node outside your own network, `reach: outbound` is the other way:
   its agent link is `wss://`.
 - **Docker before version 28** could let a machine on the same network segment reach a port published on `127.0.0.1`
   (by sending packets for `127.0.0.1` to the host's MAC address). Check `docker version` on your hosts.
-- A host with an explicit `agentUrl` in the inventory keeps it: put the proxy's port in it.
+- An `agentUrl` in the inventory on the agent's own port (9100) is moved to the proxy's port. One on any other port is
+  yours (port forwarding) and stays: let it end at port 9101 of the machine. With your own https proxy in front of the
+  agent, set `Agent.Proxy.Enabled = $false`.
 
 ### TLS to the agent proxy
 
 K34 and K43 in [ontwerpkeuzes.md](ontwerpkeuzes.md) (Dutch). With `Agent.Proxy.Tls.Enabled` the agent proxy speaks
 **https only**, so the `INTERNAL_API_TOKEN` in every request of the orchestrator is encrypted on the network. It needs
-the proxy (`Agent.Proxy.Enabled`) and is off by default.
+the proxy (`Agent.Proxy.Enabled`).
+
+**With a NexusInfra that lists `agent-ca` it is on by itself** (`'Auto'`, K54; NexusInfra #608, on its `dev` branch, not in a
+release yet). The step AgentAuthority gives NexusInfra the certificate of the NexusFleet CA through its API, for that one
+node: no file, no restart. NexusInfra then accepts only a certificate of that CA for that node, and the CA counts for
+nothing else. The rest of this section, from "The orchestrator must trust the CA first", is only for NexusInfra 0.4.
 
 **How it works.**
 - NexusFleet has **one CA** of its own, made the first time it is needed in `<user folder>/tls`

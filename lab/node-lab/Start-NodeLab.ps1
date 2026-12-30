@@ -116,7 +116,7 @@ if (-not (Test-Path -Path $envFile)) {
 # The agent image as the hosts pull it: published on ghcr.io, or built here and pushed into the lab registry (below).
 $agentImage = if ($BuildFrom) { "172.29.50.30:5000/nexusinfra/node-agent:$Version" } else { "$imageRoot/node-agent:$Version" }
 $runnerUrl = if ($WithRunner) { 'http://172.29.50.40:9500' } else { '' }
-$kept = @(Get-Content -Path $envFile | Where-Object { $_ -notmatch '^(NEXUSINFRA_VERSION|FLEET_RUNNER_URL|LAB_AGENT_IMAGE)=' })
+$kept = @(Get-Content -Path $envFile | Where-Object { $_ -notmatch '^(NEXUSINFRA_VERSION|FLEET_RUNNER_URL|LAB_AGENT_IMAGE|LAB_EXTRA_CA)=' })
 if (-not ($kept | Where-Object { $_ -like 'FRESH_PASSWORD=*' })) {
     $kept += "FRESH_PASSWORD=$([Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(24)).ToLower())"
 }
@@ -124,7 +124,9 @@ if (-not ($kept | Where-Object { $_ -like 'FRESH_PASSWORD=*' })) {
 if (-not ($kept | Where-Object { $_ -like 'SECRETS_KEY=*' })) {
     $kept += "SECRETS_KEY=$([Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLower())"
 }
-$lines = $kept + "NEXUSINFRA_VERSION=$Version" + "FLEET_RUNNER_URL=$runnerUrl" + "LAB_AGENT_IMAGE=$agentImage"
+# A NexusInfra after 0.4 gets the CA of a node through its API (K54); 0.4 needs the file, as an administrator gives it.
+$extraCa = if ($Version -like '0.4.*') { '/etc/nexusfleet/nexusfleet-ca.pem' } else { '' }
+$lines = $kept + "LAB_EXTRA_CA=$extraCa" + "NEXUSINFRA_VERSION=$Version" + "FLEET_RUNNER_URL=$runnerUrl" + "LAB_AGENT_IMAGE=$agentImage"
 Set-Content -Path $envFile -Value $lines
 $settings = @{}
 foreach ($line in Get-Content -Path $envFile) {
@@ -257,6 +259,8 @@ $labConfig = @"
     Agent        = @{
         Image = '$agentImage'
         Link  = @{ Url = 'ws://172.29.50.12:9400/agent-link' }
+        # The orchestrator. On a real server it has the server's address, and NexusFleet works that out itself (K54).
+        Proxy = @{ AllowFrom = @('172.29.50.11') }
     }
     Ssh          = @{ KnownHostsFile = '$($knownHosts.Replace('\', '/'))' }
     Health       = @{ VerifyTimeoutSeconds = 120 }

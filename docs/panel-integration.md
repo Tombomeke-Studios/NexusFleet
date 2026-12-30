@@ -86,6 +86,7 @@ Base URL inside the compose network: `http://nexusfleet-runner:9500`. Every rout
 | `NEXUSFLEET_BROKER_HOST` / `BROKER_PORT` | How a **node** reaches the broker: the address in `BROKER_BIND`, or the control plane's public address |
 | `RABBITMQ_USER` / `RABBITMQ_PASS` | The broker user of the agents |
 | `NEXUSFLEET_AGENT_IMAGE` (optional) | The agent image the nodes run, when it is not NexusFleet's default (a lab built from a NexusInfra branch) |
+| `NEXUSFLEET_ALLOW_FROM` (optional) | The IP addresses NexusInfra calls the agents from, separated by commas. Default: worked out from `NEXUSFLEET_BROKER_HOST` (K54) |
 
 `NEXUSFLEET_PANEL_URL` is plain HTTP on the internal network, so the runner's config allows that
 (`Api.AllowUnencryptedHttp`); the traffic never leaves the control plane's machine.

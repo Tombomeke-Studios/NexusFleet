@@ -39,8 +39,8 @@ the NexusInfra server instead of your PC: [deployment.md](deployment.md).) Then 
 
 - **outbound** (the safe standard, for a panel on `https://` with NexusInfra 0.4.1 or later): the agent connects to the
   panel itself, encrypted. You open nothing in Azure.
-- **direct** (when outbound is not possible): the panel calls the agent. The guided setup then offers to protect it:
-  Caddy lets only your NexusInfra server in, and the traffic is encrypted. In the VM's network security group, add an inbound rule for TCP **9101**, from the
+- **direct** (when outbound is not possible): the panel calls the agent. NexusFleet puts Caddy in front of it, which lets
+  only your NexusInfra server in. In the VM's network security group, add an inbound rule for TCP **9101**, from the
   NexusInfra server's IP address only. Do not open 9100.
 
 ## 3. Prepare your computer
@@ -82,7 +82,6 @@ Answer its questions:
 | SSH private key file | `~/.ssh/azure.pem`, or empty with your own key |
 | Node name, location | the defaults are fine, e.g. `node-20-31-4-5`, or a location such as `azure-westeurope` |
 | How does the panel reach the agent | Enter: `outbound` is proposed when your panel can do it |
-| *Only with `direct`:* let only the NexusInfra server reach the agent | Enter (`yes`), then check the IP address it proposes |
 | Encrypt that traffic | Enter (`yes`), run the two commands it shows for the NexusInfra server, then Enter again |
 
 The setup then checks the VM. A failed check comes with a `Fix:` sentence: do what it says, then answer `retry`.

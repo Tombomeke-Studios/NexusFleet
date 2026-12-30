@@ -133,7 +133,7 @@ Describe 'Step AgentProxy (K33)' {
         It 'runs the pinned Caddy on the host network with the restart policy, labelled with the hash of its Caddyfile' {
             $hash = & $module { param($Config) Get-NexusAgentProxyHash -Config $Config } $context.Config
             Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -ParameterFilter {
-                $Command -match "docker run -d --name 'nexusfleet-agent-proxy' --label nexusfleet\.install=abc123 --restart 'unless-stopped' --network host" -and
+                $Command -match "docker run -d --name 'nexusfleet-agent-proxy' --label nexusfleet\.install=abc123 --restart 'unless-stopped' --log-opt max-size=1m --log-opt max-file=1 --network host" -and
                 $Command -match "--label 'nexusfleet\.caddyfile=$hash'" -and
                 $Command -match "-v '/etc/nexusinfra/agent-proxy/Caddyfile:/etc/caddy/Caddyfile:ro' 'caddy:2\.10\.2-alpine'"
             }

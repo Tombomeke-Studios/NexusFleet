@@ -31,6 +31,18 @@ Register-NexusStep -Connector 'NexusInfra' -Name 'AgentReachable' -Order 50 -Des
         # With the agent proxy on (K33) the control plane calls the proxy's port, and the proxy only lets AllowFrom in.
         $port = Get-NexusAgentPort -Config $Context.Config
         $allowList = if ($Context.Config.Agent.Proxy.Enabled) { ', is its address in Agent.Proxy.AllowFrom' } else { '' }
+        # Caddy logs who it refused. When someone asked for /disk, that was most likely NexusInfra, just now (K54).
+        $refused = ''
+        if ($Context.Config.Agent.Proxy.Enabled) {
+            $proxyName = ConvertTo-NexusShellArgument -Value $Context.Config.Agent.Proxy.ContainerName
+            $log = Invoke-NexusStepCommand -Context $Context -Purpose 'read who the agent proxy refused' -AllowFailure `
+                -Command "sudo -n docker logs --since 2m $proxyName 2>&1 | grep '`"uri`":`"/disk' | tail -n 20"
+            $addresses = @([regex]::Matches("$($log.StdOut)", '"remote_ip":"([0-9A-Fa-f:.]+)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+            if ($addresses) {
+                $refused = " The agent proxy refused $($addresses -join ', ') just now. Is that your NexusInfra server? Then set " +
+                "Agent = @{ Proxy = @{ AllowFrom = @('$($addresses -join "', '")') } } in $(Join-Path -Path (Get-NexusUserFolder) -ChildPath 'config.psd1')."
+            }
+        }
         # Which token NexusInfra calls the agent with: the node's own (K50), or the shared one.
         $tokenAdvice = 'is the INTERNAL_API_TOKEN the same as in its .env?'
         if ($Context.State.AgentToken) {
@@ -38,6 +50,6 @@ Register-NexusStep -Connector 'NexusInfra' -Name 'AgentReachable' -Order 50 -Des
         }
         throw "NexusInfra cannot reach the agent of $name at $($Context.HostInfo.AgentUrl): " +
         "$($caught.Exception.Message) Can the control plane open port $port on this host " +
-        "(firewall, port forwarding, the agentUrl in the inventory)$allowList, and $tokenAdvice"
+        "(firewall, port forwarding, the agentUrl in the inventory)$allowList, and $tokenAdvice$refused"
     }
 }

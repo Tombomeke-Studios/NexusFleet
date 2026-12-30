@@ -48,7 +48,8 @@ COMMON PROBLEMS
                  log on the machine: sudo docker logs nexusinfra-node-agent
     AgentReachable
                  The node is healthy, but NexusInfra cannot call its agent.
-                 Open port 9100 for NexusInfra, or use reach outbound.
+                 Open port 9101 for NexusInfra, or use reach outbound. Did the
+                 agent proxy refuse an address? The error names it.
 
 ERROR IDS
     A script should look at the id of an error, not at its text:

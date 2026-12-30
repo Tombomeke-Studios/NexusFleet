@@ -245,7 +245,8 @@ Design: K33–K35 in `docs/ontwerpkeuzes.md` (proposals of Claude Code, for Tom 
 - [ ] When NexusInfra's next release (with PR #584: `certs/` + `NODE_EXTRA_CA_CERTS` in `.env`) is out: put its version number in `docs/security.md` ("the next release after 0.4.1") and add it to `lab/control-planes.json` (#301)
 - [x] Warn about an open agent port or readable traffic, and offer Caddy and TLS in the guided setup; the safe route in `docs/getting-started.md` (K52) (#338)
 - [x] TLS to the broker with the NexusFleet CA: the server files (`Export-NexusFleetCertificate -ServerFolder`), the agent trusts the CA, offered by the guided setup, proven in the node lab (K53) (#340)
-- [ ] **[Tom]** Confirm K52 and K53 in `docs/ontwerpkeuzes.md`
+- [x] Caddy and TLS on by default: the allowed address worked out and proven, the CA given to NexusInfra per node through its API (K54, NexusInfra #608) (#342)
+- [ ] **[Tom]** Confirm K52, K53 and K54 in `docs/ontwerpkeuzes.md`
 - [ ] **[Tom]** Lab test: is the Docker-published port really closed from outside? (#263)
 
 ### `feature/backups`

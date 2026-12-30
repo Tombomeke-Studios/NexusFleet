@@ -2,7 +2,7 @@
 # keep the rest of the network away from the agent's port. With Agent.Proxy.Enabled the agent publishes its port on
 # 127.0.0.1 only (step AgentContainer, 30), and this step runs Caddy in front of it, on the host's own network, on
 # Agent.Proxy.Port: a connection from an address in Agent.Proxy.AllowFrom goes through, every other one is closed.
-# Off (the default), or for a host with reach "outbound" (it publishes nothing), the step makes sure no proxy runs.
+# On by default (K54). Off, or for a host with reach "outbound" (it publishes nothing), the step makes sure no proxy runs.
 # Like AgentContainer (K26), Apply keeps a proxy that runs now as <name>-previous until the whole installation succeeded.
 # With Agent.Proxy.Tls.Enabled (K34) the proxy speaks https only, with a certificate of the NexusFleet CA for the address
 # of the node's agentUrl. The certificate and its key go to the host over stdin, into files with mode 600; Test reads the
@@ -174,7 +174,7 @@ sudo -n tee $file >/dev/null <<'NEXUSFLEET_CADDYFILE'
 $($caddyfile.TrimEnd("`n"))
 NEXUSFLEET_CADDYFILE
 sudo -n docker pull -q $image >/dev/null || sudo -n docker image inspect $image >/dev/null
-sudo -n docker run -d --name $name --label nexusfleet.install=$($Context.State.InstallId) --restart $(& $q $agent.RestartPolicy) --network host --label $(& $q "nexusfleet.caddyfile=$hash") $tlsOptions-v $(& $q "$($proxy.ConfigFile):/etc/caddy/Caddyfile:ro") $image >/dev/null
+sudo -n docker run -d --name $name --label nexusfleet.install=$($Context.State.InstallId) --restart $(& $q $agent.RestartPolicy) --log-opt max-size=1m --log-opt max-file=1 --network host --label $(& $q "nexusfleet.caddyfile=$hash") $tlsOptions-v $(& $q "$($proxy.ConfigFile):/etc/caddy/Caddyfile:ro") $image >/dev/null
 "@
     }
     $purpose = if ($wanted) { 'start the agent proxy' } else { 'remove the agent proxy' }
