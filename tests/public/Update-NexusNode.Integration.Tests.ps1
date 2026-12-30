@@ -3,8 +3,9 @@
 #   - a rolling run recreates every agent (a new container id), one node after the other, and leaves every node
 #     healthy and out of maintenance,
 #   - a node someone put in maintenance is skipped and stays in maintenance,
-#   - a host that is not a node stops the run: the node after it is not touched.
-# Skipped when the lab is not running. Takes about two minutes.
+#   - a host that is not a node stops the run: the node after it is not touched,
+#   - with -Servers Move a real server (New-NexusLabServer.ps1) goes to another node with its data and runs there (#188).
+# Skipped when the lab is not running. Takes about three minutes.
 # Run: Invoke-Pester -Path ./tests/public/Update-NexusNode.Integration.Tests.ps1 -TagFilter Integration -Output Detailed
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '',
     Justification = 'Pester: variables set in BeforeAll are used in It blocks and mocks; the analyzer does not look across script blocks.')]
@@ -82,6 +83,20 @@ Describe 'Update-NexusNode against the node lab' -Tag 'Integration' {
         $lastBefore = & $agentId $labHosts[1]
         $stopped = @($labHosts[0], $broken, $labHosts[1] | Update-NexusNode -Confirm:$false @secrets)
         $lastAfter = & $agentId $labHosts[1]
+
+        # 4. A node with a real server on it, emptied before its upgrade. The helper then waits until the same server runs
+        #    and its data directory can be read, which is on the new node by now.
+        $newServer = Join-Path -Path $PSScriptRoot -ChildPath '../../lab/node-lab/New-NexusLabServer.ps1'
+        $server = & $newServer -Node $labHosts[0].Name -Name 'move-it' -Token $token
+        $movePlan = $labHosts[0] | Update-NexusNode -Servers Move -WhatIf
+        $moved = $labHosts[0] | Update-NexusNode -Servers Move -Confirm:$false @secrets
+        $movedServer = & $newServer -Node $labHosts[0].Name -Name 'move-it' -Token $token
+    }
+
+    AfterAll {
+        if ($labAvailable) {
+            & $newServer -Node $labHosts[0].Name -Name 'move-it' -Token $token -Remove
+        }
     }
 
     BeforeEach {
@@ -126,5 +141,17 @@ Describe 'Update-NexusNode against the node lab' -Tag 'Integration' {
         $stopped.Outcome | Should -Be @('Upgraded', 'Failed', 'NotRun')
         $stopped[1].Error | Should -Match 'not a node in NexusInfra'
         $lastAfter | Should -Be $lastBefore -Because 'the node after the failure must not be touched'
+    }
+
+    It '-Servers Move takes a running server to another node, where it runs with its data' {
+        $server.Node | Should -Be $labHosts[0].Name
+        $movePlan.Outcome | Should -Be 'Planned'
+        $movePlan.Servers | Should -Be @($server.Id)
+
+        $moved.Outcome | Should -Be 'Upgraded' -Because $moved.Error
+        $moved.Servers | Should -Be @($server.Id)
+        $movedServer.Id | Should -Be $server.Id
+        $movedServer.Status | Should -Be 'running'
+        $movedServer.Node | Should -Not -Be $labHosts[0].Name
     }
 }

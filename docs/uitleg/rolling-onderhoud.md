@@ -2,7 +2,7 @@
 
 > Uitleg gegenereerd met Claude Code als studiemateriaal. Niet mijn leerlogboek.
 
-_Stand: `Update-NexusNode` (#187). De derde extra uit het voorstel; servers verplaatsen (#188) volgt nog._
+_Stand: `Update-NexusNode` (#187). De derde extra uit het voorstel, met het verplaatsen van servers (#188)._
 
 ## 1. Wat het doet
 
@@ -16,7 +16,11 @@ hem uit onderhoud. Gaat er bij één node iets mis, dan stopt het daar en blijve
 |---|---|
 | `src/public/Update-NexusNode.ps1` | De cmdlet: de nodes na elkaar, vragen per node, stoppen bij de eerste fout |
 | `src/core/Invoke-NexusHostMaintenance.ps1` | Het werk voor één node: onderhoud aan, servers, upgrade, onderhoud uit |
-| `config/nexusinfra.psd1` | De sectie `Maintenance`: `Servers` (`Keep` of `Stop`) en `StopTimeoutSeconds` |
+| `src/core/Invoke-NexusServerStop.ps1` | Servers stoppen en wachten tot ze echt gestopt zijn |
+| `src/core/Get-NexusMoveTarget.ps1` | Welke nodes een server kunnen overnemen, de beste eerst |
+| `src/core/Invoke-NexusServerMove.ps1` | Eén server verplaatsen; weigert een node, dan de volgende |
+| `src/connectors/NexusInfra/Connector.ps1` | `MoveServer`: de API-oproepen voor het verplaatsen |
+| `config/nexusinfra.psd1` | De sectie `Maintenance`: `Servers` (`Keep`, `Stop` of `Move`), `StopTimeoutSeconds` en `MoveTimeoutSeconds` |
 | `tests/core/Invoke-NexusHostMaintenance.Tests.ps1` | Eén node tegen een klein nep-paneel |
 | `tests/public/Update-NexusNode.Tests.ps1` | Het "rolling" deel: volgorde, stoppen, `-WhatIf` |
 | `tests/public/Update-NexusNode.Integration.Tests.ps1` | Echt, in het node-lab (draait in CI) |
@@ -56,7 +60,8 @@ Omdat alles in dezelfde runspace gebeurt, mag `ShouldProcess` hier gewoon per no
 2. **Drain**: `PATCH /nodes/<naam>/maintenance` met `{ maintenance = $true }`. NexusInfra zet er dan geen nieuwe
    servers op. Wat er draait, blijft draaien.
 3. **StopServers** (alleen met `-Servers Stop`): de draaiende servers stoppen met `Invoke-NexusFleetAction`, en dan
-   wachten tot NexusInfra ze gestopt meldt. Dat wachten is een teller, net als in `VerifyHealthy`:
+   wachten tot NexusInfra ze gestopt meldt. Dat wachten is een teller, net als in
+   `VerifyHealthy` (`Invoke-NexusServerStop`). Met `-Servers Move` verhuizen ze in plaats daarvan, zie hieronder:
 
    ```powershell
    $attempts = [math]::Max(1, [math]::Ceiling($Config.Maintenance.StopTimeoutSeconds / $Config.Health.PollIntervalSeconds))
@@ -74,15 +79,40 @@ Omdat alles in dezelfde runspace gebeurt, mag `ShouldProcess` hier gewoon per no
 6. **StartServers**: de servers uit stap 3 weer starten. Dat moet ná stap 5: NexusInfra weigert een server te starten
    op een node in onderhoud.
 
+### Servers verplaatsen (`-Servers Move`)
+
+NexusInfra verplaatst alleen een server die gestopt is. Daarom gaat het per server, in deze volgorde:
+
+```powershell
+foreach ($server in $running) {
+    $stopped = @($server.Id)
+    Invoke-NexusServerStop -Id $server.Id -Node $name -Config $Config
+    $target = Invoke-NexusServerMove -Server $server -Config $Config -Session $Session
+    $start = Invoke-NexusFleetAction -Action start -Id $server.Id -Confirm:$false -WhatIf:$false
+    $stopped = @()
+}
+```
+
+(Ingekort: de controle op `$start.Success` en het log staan er niet bij.) `$stopped` onthoudt welke servers nu door ons
+platliggen. Dat is precies wat de `catch` en de `finally` moeten melden.
+
+`Get-NexusMoveTarget` geeft de gezonde nodes die niet in onderhoud staan, die met de minste servers eerst. De connector
+vraagt dan `POST /deployments/<id>/migrate`. NexusInfra antwoordt meteen en kopieert op de achtergrond, dus daarna vraagt
+`MoveServer` telkens opnieuw of `migrating` nog waar is. Of het gelukt is, zegt `nodeId`: NexusInfra verandert dat pas als
+alles aangekomen is.
+
+Lukt het op geen enkele node, dan staat de server onveranderd op zijn eigen node. De `catch` haalt de node eerst uit
+onderhoud en start de server dan weer. Na een time-out doet hij dat niet: NexusInfra kan nog aan het kopiëren zijn. Zie K49.
+
 ### Als er iets misgaat
 
 Alles staat in één `try`. In de `catch` gebeuren twee dingen:
 
 ```powershell
 if ($drained) {
-    $null = Invoke-NexusApi @api -Method PATCH -Path "/nodes/$name/maintenance" -Body @{ maintenance = $false }
+    & $setMaintenance $false
 }
-if ($result.Servers.Count -gt 0 -and $result.Step -ne 'StartServers') {
+if ($stopped.Count -gt 0 -and $result.Step -ne 'StartServers') {
     $result.Error += " The server(s) stopped for this upgrade are still stopped: ..."
 }
 ```
@@ -178,3 +208,5 @@ Invoke-Pester -Path ./tests/core/Invoke-NexusHostMaintenance.Tests.ps1, ./tests/
    dezelfde naam (`:community`) houdt?
 5. Waarom wordt een node die al in onderhoud stond overgeslagen in plaats van gewoon geüpgraded?
 6. Wat gebeurt er met de node als je `Update-NexusNode` met Ctrl+C stopt, en waarom kan dat niet in de `catch` staan?
+7. Waarom verplaatst `-Servers Move` één server tegelijk, en start hij hem meteen?
+8. Waarom probeert NexusFleet na een time-out geen andere node, en na een weigering wel?

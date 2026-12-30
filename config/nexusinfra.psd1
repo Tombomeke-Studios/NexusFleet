@@ -164,9 +164,12 @@
     Maintenance    = @{
         # Update-NexusNode: what happens to the servers on a node while its agent is upgraded. Keep: they keep
         # running (recreating the agent does not stop them). Stop: stopped before the upgrade, started after it.
+        # Move: moved to another node first, where they stay.
         Servers            = 'Keep'
         # How long Update-NexusNode waits until the stopped servers are reported stopped.
         StopTimeoutSeconds = 120
+        # How long Update-NexusNode -Servers Move waits for one server: NexusInfra copies its data to the other node.
+        MoveTimeoutSeconds = 1800
     }
 
     Log            = @{

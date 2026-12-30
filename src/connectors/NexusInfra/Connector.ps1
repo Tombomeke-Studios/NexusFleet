@@ -212,6 +212,38 @@ Register-NexusConnector -Name 'NexusInfra' -Description 'NexusInfra: self-hosted
         }
     }
 
+    # POST /deployments/<id>/migrate: moves a stopped server, with its data and backups, to the node TargetId (#188).
+    # NexusInfra answers at once and copies in the background; meanwhile GET /deployments/<id> says migrating = true.
+    # This waits until that is over (Maintenance.MoveTimeoutSeconds). Whether it worked shows in where the server lives
+    # then: NexusInfra changes nodeId only when everything arrived, and otherwise records why in the server's events.
+    MoveServer         = {
+        param([hashtable]$Context)
+        $api = Get-NexusApiParameter -Session $Context.Session
+        $config = $Context.Config
+        $path = "/deployments/$([uri]::EscapeDataString($Context.ServerId))"
+        $null = Invoke-NexusApi @api -Method POST -Path "$path/migrate" -Body @{ nodeId = $Context.TargetId }
+
+        $clock = [System.Diagnostics.Stopwatch]::StartNew()
+        $server = Invoke-NexusApi @api -Method GET -Path $path
+        while ($server.migrating) {
+            if ($clock.Elapsed.TotalSeconds -ge $config.Maintenance.MoveTimeoutSeconds) {
+                $message = "server $($Context.ServerId) was not moved to $($Context.TargetId) within $($config.Maintenance.MoveTimeoutSeconds) s. " +
+                'NexusInfra may still be copying: look at the server in the panel before you start it. For large servers, raise Maintenance.MoveTimeoutSeconds.'
+                throw [System.Management.Automation.ErrorRecord]::new(
+                    [System.TimeoutException]::new($message), 'NexusFleet.MoveTimeout', 'OperationTimeout', $Context.ServerId)
+            }
+            Start-Sleep -Seconds $config.Health.PollIntervalSeconds
+            $server = Invoke-NexusApi @api -Method GET -Path $path
+        }
+        if ($server.nodeId -ne $Context.TargetId) {
+            # The events are in order of time, so the last one is about this move.
+            $failure = $server.events | Where-Object event -EQ 'migration-failed' | Select-Object -Last 1
+            $why = if ($failure) { $failure.message } else { 'NexusInfra did not say why' }
+            throw [System.InvalidOperationException]::new("the move failed: $why")
+        }
+        'Moved'
+    }
+
     # GET /deployments/<id>/backups: the backups NexusInfra keeps of one server (newest first). A backup is a tar of the
     # server's data on its node, in the agent's backups volume (Agent.BackupVolume), sometimes also off-site.
     GetBackups         = {

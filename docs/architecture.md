@@ -189,6 +189,7 @@ Import-NexusInventory ──► Update-NexusNode (process: collect hosts)
                                  GET /nodes                 not a node ──► Failed; in maintenance ──► Skipped
                                  PATCH maintenance true
                                  -Servers Stop: Get-NexusServer ──► Invoke-NexusFleetAction stop ──► wait
+                                 -Servers Move: per server stop ──► Invoke-NexusServerMove ──► start on the new node
                                  Install-NexusNode -Force for this host (pull, recreate, healthy, reachable)
                                  PATCH maintenance false ──► Invoke-NexusFleetAction start
                                  on a failure: PATCH maintenance false, stopped servers stay stopped

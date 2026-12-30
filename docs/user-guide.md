@@ -663,6 +663,7 @@ $hosts | Update-NexusNode -WhatIf                # the plan per node, nothing ch
 $hosts | Update-NexusNode                        # asks per node
 $hosts | Update-NexusNode -Confirm:$false        # does every node without asking
 $hosts | Update-NexusNode -Servers Stop          # stops each node's servers during its upgrade
+$hosts[0] | Update-NexusNode -Servers Move       # moves that node's servers to other nodes first
 $hosts | Update-NexusNode -AgentSecret $secret   # Portainer: the AGENT_SECRET, when it is not stored
 ```
 
@@ -678,15 +679,21 @@ Per node:
 
 1. **Drain**: the node goes into maintenance. NexusInfra places no new servers on it; what runs keeps running.
 2. **Servers**: only with `-Servers Stop` (or `Maintenance.Servers = 'Stop'`): its running servers are stopped, and
-   it waits until NexusInfra reports them stopped (`Maintenance.StopTimeoutSeconds`).
+   it waits until NexusInfra reports them stopped (`Maintenance.StopTimeoutSeconds`). With `-Servers Move` they are
+   moved to other nodes instead, one after the other.
 3. **Upgrade**: `Install-NexusNode -Force` for that host: the image in `Agent.Image` is pulled, the agent container
    recreated, and the node must be healthy and reachable again.
-4. **Undrain**: the node comes out of maintenance; the servers of step 2 are started again.
+4. **Undrain**: the node comes out of maintenance; the servers `-Servers Stop` stopped are started again.
 
 - To move to a new agent version, set `Agent.Image` in your config first. With the same image name (`:community`)
   the newest image under that name is pulled.
 - The default keeps the servers running: they are containers of their own, and the new agent reports what runs when
   it starts.
+- `-Servers Move` stops a server, lets NexusInfra copy its data and backups to another healthy node, and starts it there
+  at once. A server is down only while its own data is copied (at most `Maintenance.MoveTimeoutSeconds`). It stays on its
+  new node, so in a run over the whole fleet a server can move more than once. The node with the fewest servers is tried
+  first, then the next one when it refuses. NexusInfra cannot move a server with databases, on an imported directory or
+  in a container group: it is started again where it was, and the run stops there. Portainer cannot move servers.
 - Stopped with Ctrl+C, the node goes out of maintenance again, and a warning names the servers that are still stopped.
 - A node that is already in maintenance when the run starts is skipped (`Skipped`): someone drained it on purpose.
 - The failed node is taken out of maintenance again; after a failed upgrade it is offline, and NexusInfra places

@@ -32,9 +32,9 @@ Describe 'Invoke-NexusHostMaintenance' {
         $panel = @{
             Nodes       = @{ 'node-web01' = @{ id = 'node-web01'; health = 'healthy'; maintenance = $false } }
             Servers     = @(
-                [pscustomobject]@{ Id = 'srv-1'; Name = 'survival'; Status = 'running'; Node = 'node-web01' }
-                [pscustomobject]@{ Id = 'srv-2'; Name = 'creative'; Status = 'running'; Node = 'node-web01' }
-                [pscustomobject]@{ Id = 'srv-3'; Name = 'old'; Status = 'stopped'; Node = 'node-web01' }
+                [pscustomobject]@{ PSTypeName = 'NexusFleet.Server'; Id = 'srv-1'; Name = 'survival'; Status = 'running'; Node = 'node-web01' }
+                [pscustomobject]@{ PSTypeName = 'NexusFleet.Server'; Id = 'srv-2'; Name = 'creative'; Status = 'running'; Node = 'node-web01' }
+                [pscustomobject]@{ PSTypeName = 'NexusFleet.Server'; Id = 'srv-3'; Name = 'old'; Status = 'stopped'; Node = 'node-web01' }
             )
             Calls       = [System.Collections.Generic.List[string]]::new()
             # Set by a test: what fails, and servers that never report stopped.
@@ -42,6 +42,8 @@ Describe 'Invoke-NexusHostMaintenance' {
             StartFail   = $false
             PatchFail   = $null
             Stuck       = $false
+            # What NexusInfra answers to a move, by target node: an error text, or 'timeout'. Nothing = it moves.
+            MoveFail    = @{}
         }
         Mock -ModuleName NexusFleet -CommandName Invoke-NexusApi -MockWith {
             if ($Method -eq 'GET' -and $Path -eq '/nodes') {
@@ -55,10 +57,26 @@ Describe 'Invoke-NexusHostMaintenance' {
                 $panel.Nodes[$Matches[1]].maintenance = $Body.maintenance
                 return
             }
+            if ($Method -eq 'POST' -and $Path -match '^/deployments/([^/]+)/migrate$') {
+                $panel.Calls.Add("move $($Matches[1]) to $($Body.nodeId)")
+                $server = $panel.Servers | Where-Object Id -EQ $Matches[1]
+                if ($server.Status -ne 'stopped') { throw 'stop the server first' }
+                $panel.Migrating = 1
+                if (-not $panel.MoveFail[$Body.nodeId]) { $server.Node = $Body.nodeId }
+                $panel.LastTarget = $Body.nodeId
+                return
+            }
+            if ($Method -eq 'GET' -and $Path -match '^/deployments/([^/]+)$') {
+                $server = $panel.Servers | Where-Object Id -EQ $Matches[1]
+                $failure = $panel.MoveFail[$panel.LastTarget]
+                $busy = $failure -eq 'timeout' -or $panel.Migrating-- -gt 0
+                $events = @(if ($failure) { [pscustomobject]@{ event = 'migration-failed'; message = $failure } })
+                return [pscustomobject]@{ id = $server.Id; nodeId = $server.Node; migrating = $busy; events = $events }
+            }
             throw "the fake panel does not know: $Method $Path"
         }
         Mock -ModuleName NexusFleet -CommandName Get-NexusServer -MockWith {
-            @($panel.Servers | Where-Object Node -EQ $Node)
+            @($panel.Servers | Where-Object { -not $Node -or $_.Node -eq $Node })
         }
         Mock -ModuleName NexusFleet -CommandName Invoke-NexusFleetAction -MockWith {
             $panel.Calls.Add("$Action $($Id -join ',')")
@@ -146,6 +164,104 @@ Describe 'Invoke-NexusHostMaintenance' {
             $result.Step | Should -Be 'StartServers'
             $result.Error | Should -Match 'agent was upgraded, but server\(s\) did not start: srv-1 \(node offline\)'
             $panel.Nodes['node-web01'].maintenance | Should -BeFalse
+        }
+    }
+
+    Context 'servers moved (Move, #188)' {
+        BeforeEach {
+            $panel.Nodes['node-web02'] = @{ id = 'node-web02'; health = 'healthy'; maintenance = $false }
+            $panel.Nodes['node-web03'] = @{ id = 'node-web03'; health = 'healthy'; maintenance = $false }
+            # node-web02 already has a server, so node-web03 is the first choice.
+            $panel.Servers += [pscustomobject]@{ PSTypeName = 'NexusFleet.Server'; Id = 'srv-9'; Name = 'busy'; Status = 'running'; Node = 'node-web02' }
+        }
+
+        It 'moves the running servers one after the other, each started at once, and only then upgrades' {
+            $result = & $maintain -Servers Move
+
+            $result.Success | Should -BeTrue -Because $result.Error
+            $result.Servers | Should -Be @('srv-1', 'srv-2')
+            $result.Detail | Should -Match '2 server\(s\) moved to another node'
+            # srv-2 goes to node-web02: after srv-1 both nodes have one server, and then the name decides.
+            $panel.Calls | Should -Be @('maintenance True', 'stop srv-1', 'move srv-1 to node-web03', 'start srv-1',
+                'stop srv-2', 'move srv-2 to node-web02', 'start srv-2', 'install', 'maintenance False')
+        }
+
+        It 'leaves a stopped server where it is' {
+            $null = & $maintain -Servers Move
+
+            ($panel.Servers | Where-Object Id -EQ 'srv-3').Node | Should -Be 'node-web01'
+        }
+
+        It 'tries the next node when the first one refuses' {
+            $panel.MoveFail['node-web03'] = 'port 25565 is taken'
+
+            $result = & $maintain -Servers Move
+
+            $result.Success | Should -BeTrue -Because $result.Error
+            ($panel.Servers | Where-Object Id -EQ 'srv-1').Node | Should -Be 'node-web02'
+        }
+
+        It 'starts a server that no node takes again on its own node, and does not upgrade' {
+            $panel.MoveFail['node-web02'] = 'it has databases'
+            $panel.MoveFail['node-web03'] = 'it has databases'
+
+            $result = & $maintain -Servers Move
+
+            $result.Success | Should -BeFalse
+            $result.Step | Should -Be 'MoveServers'
+            $result.Error | Should -Match 'survival could not move.*node-web03: the move failed: it has databases.*node-web02'
+            $result.Error | Should -Not -Match 'still stopped'
+            $panel.Calls | Should -Not -Contain 'install'
+            # First out of maintenance: NexusInfra refuses to start a server on a node in maintenance.
+            $panel.Calls[-2..-1] | Should -Be @('maintenance False', 'start srv-1')
+        }
+
+        It 'does not try another node, and does not start the server, when the copy takes too long' {
+            $panel.MoveFail['node-web03'] = 'timeout'
+            $slow = $config.Clone()
+            $slow.Maintenance = $config.Maintenance.Clone()
+            $slow.Maintenance.MoveTimeoutSeconds = 0
+
+            $result = & $module {
+                param($HostInfo, $Config, $Session)
+                Invoke-NexusHostMaintenance -HostInfo $HostInfo -Config $Config -Session $Session -Servers Move
+            } $hostInfo $slow $session
+
+            $result.Success | Should -BeFalse
+            $result.Error | Should -Match 'may still be copying.*still stopped: srv-1'
+            @($panel.Calls -like 'move *') | Should -HaveCount 1
+            $panel.Calls | Should -Not -Contain 'start srv-1'
+        }
+
+        It 'says which server did not start on its new node' {
+            $panel.StartFail = $true
+
+            $result = & $maintain -Servers Move
+
+            $result.Step | Should -Be 'StartMoved'
+            $result.Error | Should -Match 'survival was moved to node-web03, but did not start there: node offline'
+            $panel.Calls | Should -Not -Contain 'install'
+        }
+
+        It 'changes nothing when there is no other node to move to' {
+            $panel.Nodes['node-web02'].maintenance = $true
+            $panel.Nodes['node-web03'].health = 'offline'
+
+            $result = & $maintain -Servers Move
+
+            $result.Success | Should -BeFalse
+            $result.Error | Should -Match 'no other healthy node'
+            $panel.Calls | Should -BeNullOrEmpty
+        }
+
+        It 'plans the move without changing anything' {
+            $result = & $maintain -Servers Move -PlanOnly
+
+            $result.Outcome | Should -Be 'Planned'
+            $result.Servers | Should -Be @('srv-1', 'srv-2')
+            $result.Detail | Should -Match 'would drain, move 2 server\(s\) to another node, upgrade'
+            $result.Detail | Should -Not -Match 'start the server'
+            $panel.Calls | Should -BeNullOrEmpty
         }
     }
 
