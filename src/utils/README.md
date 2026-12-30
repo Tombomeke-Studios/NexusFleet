@@ -8,11 +8,14 @@ Small internal functions the rest of the module builds on. None is exported.
 | `Get-NexusUserFolder.ps1` | The folder of your user account for settings, secrets and logs (`%APPDATA%\NexusFleet`, `~/.config/nexusfleet`, or `NEXUSFLEET_HOME`; K19) |
 | `Get-NexusConfig.ps1` | Reads `config/nexusinfra.psd1`, your `config.psd1` in the user folder and `nexusinfra.local.psd1` (or `NEXUSFLEET_CONFIG`), checks every value against a rule, and reports every problem at once |
 | `Save-NexusUserConfig.ps1`, `ConvertTo-NexusPsd1.ps1` | Writes settings (e.g. the remembered panel address) into `config.psd1` of the user folder, keeping the rest; a small `.psd1` writer |
+| `Copy-NexusHashtable.ps1` | A copy of a table whose keys are found in any upper and lower case (a table from JSON is case-sensitive) |
 | `Merge-NexusHashtable.ps1` | Puts your local config over the default (a deep merge). Warns about unknown keys, which are usually a typo |
 | **Runs and logging** | |
 | `Initialize-NexusRunContext.ps1` | Starts a run: a RunId, its log folder (`Log.Directory`), removing old runs (`Log.KeepRuns`), and the secrets to hide |
 | `Add-NexusLogSecret.ps1` | Adds a secret that only appears during the run (a link token) to the run context, under a lock: the hosts share it |
 | `Write-NexusLog.ps1` | One line per event, one file per host plus `run.log`. Secrets become `***`, longest first. A write that fails gives a warning, never an error |
+| **Containers on a host** | |
+| `Get-NexusContainerUndoScript.ps1` | The bash lines with which a Rollback removes only the container this installation started, and brings the old one back |
 | **The connection and secrets** | |
 | `Get-NexusSession.ps1` | The connection of `Connect-NexusInfra`, or the error `NexusFleet.NotConnected` |
 | `Get-NexusSecretStore.ps1` | Where secrets are kept on this machine (`Secrets.Store`): a DPAPI file on Windows, SecretManagement on Linux and macOS (K20) |
@@ -25,6 +28,7 @@ Small internal functions the rest of the module builds on. None is exported.
 | **Hosts** | |
 | `Save-NexusUserInventory.ps1` | Records hosts that `Add-NexusNode` installed in `inventory.json` of the user folder (K21) |
 | `ConvertTo-NexusHostList.ps1` | Checks host entries and makes `NexusFleet.Host` objects, with every problem named (jump hosts included); shared by `Import-NexusInventory` and `Add-NexusNode` |
+| `Get-NexusDefaultAgentUrl.ps1` | The `agentUrl` of a host without one of its own, with brackets around an IPv6 address |
 | `Get-NexusPublicUrl.ps1` | The panel address nodes are told: the session's `PublicUrl` (NexusInfra's public address when connected on localhost), else `BaseUrl` (K25) |
 | `Read-NexusLocalFile.ps1` | Reads a file on this computer, on Linux/macOS with `sudo -n cat` when only root may read it (NexusInfra's `.env` on the control plane, K25) |
 | `Test-NexusAddressRange.ps1` | Whether a text is exactly one IP address or CIDR range (the entries of `Agent.Proxy.AllowFrom`, K33) |

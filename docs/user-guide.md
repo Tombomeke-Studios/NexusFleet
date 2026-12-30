@@ -663,6 +663,7 @@ $hosts | Update-NexusNode -WhatIf                # the plan per node, nothing ch
 $hosts | Update-NexusNode                        # asks per node
 $hosts | Update-NexusNode -Confirm:$false        # does every node without asking
 $hosts | Update-NexusNode -Servers Stop          # stops each node's servers during its upgrade
+$hosts | Update-NexusNode -AgentSecret $secret   # Portainer: the AGENT_SECRET, when it is not stored
 ```
 
 ```text
@@ -686,6 +687,7 @@ Per node:
   the newest image under that name is pulled.
 - The default keeps the servers running: they are containers of their own, and the new agent reports what runs when
   it starts.
+- Stopped with Ctrl+C, the node goes out of maintenance again, and a warning names the servers that are still stopped.
 - A node that is already in maintenance when the run starts is skipped (`Skipped`): someone drained it on purpose.
 - The failed node is taken out of maintenance again; after a failed upgrade it is offline, and NexusInfra places
   nothing on a node that is not healthy. Servers stopped for it stay stopped; its result lists them in `Servers`.

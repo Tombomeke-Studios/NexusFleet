@@ -25,6 +25,7 @@ The run writes `TestResults/report-<suite>.md`, with every failure, its reason a
 | [`api/`](api/README.md) | The REST client, also against a real local HTTP server |
 | [`utils/`](utils/README.md) | Config, logging, secrets, the per-host loop |
 | [`public/`](public/README.md) | The cmdlets, and the scale tests with 50 and 100 hosts |
+| [`shell/`](shell/README.md) | The bash scripts for a host, run for real against a fake `docker` (Linux only) |
 | [`tui/`](tui/README.md) | The menus: their text and their keys |
 | [`runner/`](runner/README.md) | The runner behind the panel's "New node" button (prototype, K22) |
 | [`tools/`](tools/README.md) | The scripts in `tools/`: lint, build, the test report |
@@ -37,6 +38,7 @@ The run writes `TestResults/report-<suite>.md`, with every failure, its reason a
 | none | always | nothing: no network, no ssh, no NexusInfra |
 | `LocalHttp` | always | a free loopback port (a real `HttpListener`) |
 | `LocalSsh` | always | the `ssh` client and closed loopback ports: real parallel runspaces, every connection refused at once |
+| `LocalShell` | on Linux | `bash`. The fake `docker` and `sudo` are made by the test, and every path is inside its own folder |
 | `Integration` | `-Suite Integration`, and in CI by `integration.yml` | the E1 lab and the node lab in Docker |
 
 ## Rules

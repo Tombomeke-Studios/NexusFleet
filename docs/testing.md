@@ -37,6 +37,7 @@ Invoke-Pester -Path ./tests/steps -Output Detailed
 | Scale | none | every CI run | 50 and 100 generated hosts, some unreachable and some failing, for `Test-NexusHost`, `Install-NexusNode` and `Get-NexusFleetStatus`: exactly one correct result per host, and no crash. |
 | Local HTTP | `LocalHttp` | every CI run | `Invoke-NexusApi` against a real `HttpListener` on a free loopback port. This catches what a mock of `Invoke-RestMethod` cannot (it found three bugs). |
 | Local SSH | `LocalSsh` | every CI run | The real `ForEach-Object -Parallel` path with the real ssh client against closed loopback ports. One result per host comes from real runspaces, and logging works from inside them. |
+| Local shell | `LocalShell` | every CI run on Linux | The bash scripts for a host, run for real against a small fake `docker` and `sudo` (`tests/shell/`): what is left on the host after an installation, after a failure at `docker stop`, `rename` or `run`, and after preparing a fresh machine. A mock only sees the text of a script. |
 | Integration | `Integration` | `integration.yml`, and by hand | The real thing: the E1 lab (an Ubuntu host with sshd) and the node lab (a NexusInfra 0.4.1 control plane and three fresh Ubuntu hosts in Docker, one of them outbound). It includes the three "Klaar als" criteria of the MVP. |
 | Quality | none | every CI run | Tests about the tests: every config value has a validation rule, every error id is tested, and the help of every cmdlet is complete and its examples are valid. |
 

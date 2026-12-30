@@ -50,7 +50,8 @@ Inventory './config/inventory.json' is not valid:
 Every host is a JSON object: a bare address (`"hosts": ["10.0.0.5"]`) is refused with the shape it needs
 (`{ "address": "10.0.0.5" }`). It also refuses two hosts with the same name, and two hosts with the same address and port behind the same jump host
 (the same private address behind two different jump hosts is two machines). A field it does not know
-gives a warning, since it is probably a typo (`adress`), and the import continues.
+gives a warning, since it is probably a typo (`adress`), and the import continues. Upper and lower case do not matter in a
+field name (`keyfile` is `keyFile`); they do in `name`, which must be lowercase.
 
 Nothing is contacted: the file is only read and checked. The result is one `NexusFleet.Host` object per host, in the
 order of the file, ready for `Test-NexusHost`, `Install-NexusNode` and `Get-NexusFleetStatus`.
