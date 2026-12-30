@@ -8,8 +8,8 @@ BeforeAll {
     $savedConfig = $env:NEXUSFLEET_CONFIG
     $env:NEXUSFLEET_CONFIG = $null
     $protect = {
-        param([switch]$WhatIf)
-        & $module { param($Config, $WhatIf) Set-NexusSetupProtection -Config $Config -WhatIf:$WhatIf } $config $WhatIf
+        param([switch]$WhatIf, [switch]$Outbound)
+        & $module { param($Config, $WhatIf, $Direct) Set-NexusSetupProtection -Config $Config -WhatIf:$WhatIf -Direct:$Direct } $config $WhatIf (-not $Outbound)
     }
 }
 
@@ -23,6 +23,7 @@ Describe 'Set-NexusSetupProtection (K52)' {
     BeforeEach {
         $env:NEXUSFLEET_HOME = Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))
         $config = & $module { Get-NexusConfig }
+        $config.Broker.Host = '192.168.1.10'
         $config.ControlPlane = @{ Host = '192.168.1.10'; User = 'admin'; Port = 2222; KeyFile = '~/.ssh/panel'; EnvFile = '/opt/nexusinfra/community/.env' }
         $configPath = Join-Path -Path $env:NEXUSFLEET_HOME -ChildPath 'config.psd1'
         $files = Join-Path -Path $env:NEXUSFLEET_HOME -ChildPath 'for-nexusinfra'
@@ -50,11 +51,13 @@ Describe 'Set-NexusSetupProtection (K52)' {
         $new.Agent.Proxy.Enabled | Should -BeTrue
         $new.Agent.Proxy.AllowFrom | Should -Be @('192.168.1.10')
         $new.Agent.Proxy.Tls.Enabled | Should -BeTrue
+        $new.Broker.Tls | Should -BeTrue
+        $new.Broker.Port | Should -Be 5671
         $new.Agent.Proxy.Port | Should -Be 9101 -Because 'the other values stay the defaults'
         Test-Path -Path $configPath | Should -BeTrue
     }
 
-    It 'writes the two files for the NexusInfra server, and shows a command that is ready to paste' {
+    It 'writes the files for the NexusInfra server, and shows commands that are ready to paste' {
         $null = & $protect
 
         Get-Content -Path (Join-Path -Path $files -ChildPath 'nexusfleet-ca.pem') -Raw | Should -Match '^-----BEGIN CERTIFICATE-----'
@@ -62,7 +65,8 @@ Describe 'Set-NexusSetupProtection (K52)' {
         $override = Get-Content -Path (Join-Path -Path $files -ChildPath 'docker-compose.override.yml') -Raw
         $override | Should -Match 'NODE_EXTRA_CA_CERTS=/etc/nexusfleet/nexusfleet-ca.pem'
         $override | Should -Not -Match "`r"
-        ($messages -join "`n") | Should -Match "scp -P 2222 -i '~/.ssh/panel' .*'admin@192.168.1.10:/opt/nexusinfra/community/'"
+        ($messages -join "`n") | Should -Match "scp -r -P 2222 -i '~/.ssh/panel' .*broker-tls' 'admin@192.168.1.10:/opt/nexusinfra/community/'"
+        $messages | Should -Contain '       chmod 700 broker-tls && chmod 644 broker-tls/* && docker compose up -d'
     }
 
     It 'turns on only Caddy when the step on the server is for later' {
@@ -72,9 +76,10 @@ Describe 'Set-NexusSetupProtection (K52)' {
 
         $new.Agent.Proxy.Enabled | Should -BeTrue
         $new.Agent.Proxy.Tls.Enabled | Should -BeFalse
+        $new.Broker.Tls | Should -BeFalse
     }
 
-    It 'asks only about TLS when Caddy is on already, and keeps its addresses' {
+    It 'asks only about encryption when Caddy is on already, and keeps its addresses' {
         $config.Agent.Proxy.Enabled = $true
         $null = & $module { Save-NexusUserConfig -Setting @{ 'Agent.Proxy.Enabled' = $true; 'Agent.Proxy.AllowFrom' = @('10.1.1.1') } }
 
@@ -92,8 +97,35 @@ Describe 'Set-NexusSetupProtection (K52)' {
         ($messages -join "`n") | Should -Match 'not an IP address'
     }
 
-    It 'changes nothing after "no"' {
+    It 'only encrypts the broker connection for an outbound machine, which has no open port' {
+        $new = & $protect -Outbound
+
+        $asked | Should -HaveCount 2
+        $new.Broker.Tls | Should -BeTrue
+        $new.Agent.Proxy.Enabled | Should -BeFalse
+        $new.Agent.Proxy.Tls.Enabled | Should -BeFalse
+    }
+
+    It 'does not turn on TLS of a proxy that was refused' {
         $answers['Let only the NexusInfra server'] = @('no')
+
+        $new = & $protect
+
+        $new.Agent.Proxy.Tls.Enabled | Should -BeFalse
+        $new.Broker.Tls | Should -BeTrue
+    }
+
+    It 'does not offer encryption while the broker''s address is this computer itself' {
+        $config.Broker.Host = 'localhost'
+
+        $null = & $protect -Outbound
+
+        $asked | Should -BeNullOrEmpty
+    }
+
+    It 'changes nothing after "no" twice' {
+        $answers['Let only the NexusInfra server'] = @('no')
+        $answers['Encrypt that traffic'] = @('no')
 
         $new = & $protect
 
@@ -102,7 +134,8 @@ Describe 'Set-NexusSetupProtection (K52)' {
         Test-Path -Path $files | Should -BeFalse
     }
 
-    It 'asks nothing when both are on' {
+    It 'asks nothing when everything is on' {
+        $config.Broker.Tls = $true
         $config.Agent.Proxy.Enabled = $true
         $config.Agent.Proxy.Tls.Enabled = $true
 
@@ -121,15 +154,15 @@ Describe 'Set-NexusSetupProtection (K52)' {
     }
 }
 
-Describe 'Get-NexusTrustCopyCommand' {
+Describe 'Get-NexusServerFileCommand' {
     It 'copies on this computer when NexusInfra runs here' {
-        $command = & $module { Get-NexusTrustCopyCommand -Folder '/f' -Config @{ ControlPlane = @{ Host = ''; EnvFile = '/opt/nexusinfra/.env' } } }
+        $command = & $module { (Get-NexusServerFileCommand -Folder '/f' -Config @{ ControlPlane = @{ Host = ''; EnvFile = '/opt/nexusinfra/.env' } }).Copy }
 
-        $command | Should -Match "^Copy-Item '/f/\*' '.opt.nexusinfra'$"
+        $command | Should -Match "^Copy-Item -Recurse '/f/\*' '.opt.nexusinfra'$"
     }
 
     It 'gives an example to fill in when the place of the .env is not known' {
-        & $module { Get-NexusTrustCopyCommand -Folder '/f' -Config @{ ControlPlane = @{ Host = ''; EnvFile = '' } } } | Should -Match '<user>@<NexusInfra server>'
+        & $module { (Get-NexusServerFileCommand -Folder '/f' -Config @{ ControlPlane = @{ Host = ''; EnvFile = '' } }).Copy } | Should -Match '<user>@<NexusInfra server>'
     }
 }
 

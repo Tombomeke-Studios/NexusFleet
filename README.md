@@ -170,7 +170,7 @@ With `Platform = 'Portainer'` in the config, the same cmdlets turn hosts into ag
 | [`Set-NexusBackupRetention`](docs/user-guide.md#set-nexusbackupretention) | Sets that policy where it differs; NexusInfra then removes the backups it no longer keeps |
 | [`Remove-NexusNode`](docs/user-guide.md#remove-nexusnode) | Deregisters nodes and removes the agent from their hosts; a second run changes nothing |
 | [`Add-NexusNode`](docs/user-guide.md#add-nexusnode) | Turns one or a few machines into nodes by their address, without an inventory file, and records them |
-| [`Export-NexusFleetCertificate`](docs/user-guide.md#export-nexusfleetcertificate) | Writes the NexusFleet CA's certificate, for the orchestrator to trust when the agent proxy does TLS (`Agent.Proxy.Tls`) |
+| [`Export-NexusFleetCertificate`](docs/user-guide.md#export-nexusfleetcertificate) | Writes the NexusFleet CA's certificate, or with `-ServerFolder` every file the NexusInfra server needs for TLS to the agents and the broker |
 | [`Set-NexusAgentSecret`](docs/user-guide.md#set-nexusagentsecret) | Asks the broker user, password and `INTERNAL_API_TOKEN`, builds the broker URL and stores the agent's secrets; for Portainer `-AgentSecret` stores its `AGENT_SECRET` |
 
 In the shell: `Get-Help about_NexusFleet` (also `about_NexusFleet_Inventory` and `about_NexusFleet_Troubleshooting`), and `Get-Help <cmdlet> -Full` for every cmdlet.

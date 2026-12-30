@@ -1500,3 +1500,25 @@ onbereikbaar. Voor TLS moet er een bestand op de NexusInfra-server staan en moet
 - *De waarschuwing bij elke host apart.* Bij 100 machines lees je ze dan niet meer.
 
 **Gevolg.** Een keuze in de setup geldt voor alle directe nodes. Bestaande nodes volgen met `Sync-NexusFleet`.
+
+### K53 — TLS naar de broker met de eigen CA, zonder NexusInfra te wijzigen (#340, bouwen gevraagd door Tom op 2026-12-30; de details zijn een voorstel van Claude Code, door Tom te bevestigen)
+
+**Vraag.** `Broker.Tls` bestond (K35), maar niemand kon het gebruiken: de broker van NexusInfra heeft geen TLS, en de agent
+vertrouwt alleen publieke certificaten. Hoe krijgen we die verbinding echt versleuteld?
+
+**Keuze.**
+- NexusFleet maakt met zijn eigen CA een certificaat voor de broker en schrijft de bestanden voor de server
+  (`Export-NexusFleetCertificate -ServerFolder`): een `docker-compose.override.yml`, de instellingen en het certificaat.
+- De agent krijgt het publieke certificaat van de CA mee en vertrouwt daardoor de broker. Een bestaande agent verhuist bij
+  de volgende installatie vanzelf.
+- De gewone poort blijft open tot alle nodes verhuisd zijn. Daarna sluit de beheerder ze met `BROKER_BIND=127.0.0.1`.
+
+**Verworpen.**
+- *Een wijziging in NexusInfra.* Was goedgekeurd, maar niet nodig: Compose leest een override vanzelf. Zo werkt het ook met
+  de versies die al uit zijn (0.4.0 en 0.4.1).
+- *Een certificaat van Let's Encrypt.* Dat vraagt een publieke naam en poort 80; veel servers staan op een thuisnetwerk.
+- *Certificaten voor de agents zelf (mTLS).* Elke node heeft al een eigen gebruiker en wachtwoord (K45).
+- *Het certificaat automatisch vernieuwen.* NexusFleet beheert de NexusInfra-server niet. Daarom is het vijf jaar geldig.
+
+**Gevolg.** De sleutel van de broker staat leesbaar (`644`) in een map die alleen de beheerder kan openen (`700`), omdat de
+broker in de container een andere gebruiker is. Na vijf jaar, of bij een nieuw adres, moeten de bestanden opnieuw gemaakt worden.

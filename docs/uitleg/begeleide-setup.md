@@ -26,7 +26,7 @@ bestaande cmdlets aan.
 | `src/utils/Read-NexusSetupField.ps1` | Eén veld van een host vragen tot het de regels van de inventaris haalt |
 | `src/utils/Read-NexusSetupHost.ps1` | Alle vragen voor één host |
 | `src/utils/ConvertTo-NexusBrokerUrl.ps1` | De broker-URL bouwen (verhuisd uit `Set-NexusAgentSecret`, een `refactor`-commit) |
-| `src/utils/Set-NexusSetupProtection.ps1`, met `Resolve-NexusAddress`, `Export-NexusOrchestratorTrust` en `Get-NexusTrustCopyCommand` | Caddy en TLS aanbieden |
+| `src/utils/Set-NexusSetupProtection.ps1`, met `Resolve-NexusAddress` en `Get-NexusServerFileCommand` | Caddy en TLS aanbieden |
 | `src/utils/Get-NexusNodeName.ps1` | `node-<adres>` (verhuisd uit `Add-NexusNode`, een `refactor`-commit) |
 | `tests/public/Start-NexusFleetSetup.Tests.ps1` en de tests van elke helper in `tests/utils/` | De tests |
 
@@ -86,14 +86,14 @@ gecontroleerd samen met de hosts van daarvoor (dubbele naam of machine). Dan `Te
 voor elke gefaalde controle toont de wizard `Detail`, dat eindigt op de `Fix:`-zin van de preflight, en je kiest
 `retry` (na het herstellen) of `skip`.
 
-**De agent beschermen (K52).** Kies je voor de eerste machine `direct`, dan roept de wizard `Set-NexusSetupProtection` op.
-Die stelt twee vragen, allebei met "yes" als standaard:
+**De nodes beschermen (K52, K53).** Voor de controle van een machine roept de wizard `Set-NexusSetupProtection` op. Die stelt
+hoogstens twee vragen, allebei met "yes" als standaard:
 
-1. *Alleen de NexusInfra-server bij de agent laten?* Dat zet Caddy aan (`Agent.Proxy`). De wizard stelt het IP-adres voor:
+1. *Alleen de NexusInfra-server bij de agent laten?* (alleen bij `direct`) Dat zet Caddy aan (`Agent.Proxy`). De wizard stelt het IP-adres voor:
    `Resolve-NexusAddress` zoekt het op bij de naam van de server.
-2. *Het verkeer versleutelen?* Dat zet TLS aan. NexusInfra moet het certificaat van NexusFleet eerst vertrouwen.
-   `Export-NexusOrchestratorTrust` schrijft daarvoor twee bestanden, en `Get-NexusTrustCopyCommand` maakt de opdracht om
-   ze te kopiëren. Jij voert die uit: NexusFleet verandert zelf niets op de server.
+2. *Het verkeer versleutelen?* Dat zet TLS aan naar de broker, en bij `direct` ook naar de agent. Daarvoor moeten er
+   bestanden op de NexusInfra-server staan. `Export-NexusFleetCertificate -ServerFolder` schrijft ze, en
+   `Get-NexusServerFileCommand` maakt de opdracht om ze te kopiëren. Jij voert die uit: NexusFleet verandert zelf niets op de server.
 
 De keuze komt in `config.psd1` met `Save-NexusUserConfig`, die ook diepere namen kent (`Agent.Proxy.Tls.Enabled`). Daarna
 leest de wizard de config opnieuw, want het adres van de agent hangt ervan af: `https://...:9101` in plaats van

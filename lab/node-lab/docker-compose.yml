@@ -34,6 +34,13 @@ services:
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS}
+    # TLS on 5671 too (Broker.Tls, K53), with the files an administrator copies to a real server: exported by
+    # Start-NodeLab.ps1 with Export-NexusFleetCertificate -ServerFolder. The plain port stays for the services here.
+    volumes:
+      - ./.keys/server/broker-tls/tls.conf:/etc/rabbitmq/conf.d/20-nexusfleet-tls.conf:ro
+      - ./.keys/server/broker-tls/broker.crt:/etc/rabbitmq/nexusfleet/broker.crt:ro
+      - ./.keys/server/broker-tls/broker.key:/etc/rabbitmq/nexusfleet/broker.key:ro
+      - ./.keys/server/nexusfleet-ca.pem:/etc/rabbitmq/nexusfleet/nexusfleet-ca.pem:ro
     networks: { lab: { ipv4_address: 172.29.50.10 } }
 
   control-room:

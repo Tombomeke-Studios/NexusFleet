@@ -175,6 +175,10 @@ function Invoke-NexusHostRemoval {
             if ($agentThere) {
                 $result.Step = 'Agent'
                 $remove = "sudo -n rm -f $envFile"
+                if ($agent.CaFile) {
+                    # The CA certificate the agent trusted for TLS to the broker (K53).
+                    $remove += " $(ConvertTo-NexusShellArgument -Value $agent.CaFile)"
+                }
                 if ($containerThere) {
                     $remove = "sudo -n docker rm -f $container >/dev/null && $remove"
                 }

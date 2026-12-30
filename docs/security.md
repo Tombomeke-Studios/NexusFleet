@@ -117,12 +117,14 @@ computer trusts (Portainer's `--sslcert`/`--sslkey`, or a proxy with a public ce
 simply on by default: the proxy needs your NexusInfra server's address, and TLS needs a file on that server. NexusFleet
 cannot know the first for sure, and does not change the second by itself.
 
-| Route | Who reaches the agent | Encrypted |
+| Route | Who reaches the agent | NexusInfra's calls to it encrypted |
 |---|---|---|
 | `outbound`, panel on `https://` | nobody: no port is open | yes |
 | `direct` with `Agent.Proxy` and `Tls` | only the addresses in `AllowFrom` | yes |
 | `direct` with `Agent.Proxy` | only the addresses in `AllowFrom` | no |
 | `direct` | everyone who can reach the machine | no |
+
+Whatever the route, every agent also connects to the broker; [TLS to the broker](#tls-to-the-broker) encrypts that.
 
 - The agent speaks **plain HTTP** on port 9100. Its `/health` route is open; everything else needs the
   `INTERNAL_API_TOKEN`. Allow port 9100 only from the orchestrator's address.
@@ -191,7 +193,7 @@ the proxy (`Agent.Proxy.Enabled`) and is off by default.
 - Turning TLS off again gives the proxy plain `http` back and removes the certificate and key from the host.
 
 **The easy way:** `Start-NexusFleetSetup` offers this for a direct machine, writes the two files of steps 1 and 3 and
-shows the commands. By hand:
+shows the commands. `Export-NexusFleetCertificate -ServerFolder` writes the same files without the setup. By hand:
 
 **The orchestrator must trust the CA first.** NexusInfra's orchestrator calls the agents with Node's `fetch` (checked
 in NexusInfra's `services/orchestrator/src/api.ts`: `agentFetch` uses the global `fetch` with Node's default trust; no
@@ -276,11 +278,51 @@ your SSH keys.
 
 ### The broker
 
-- **TLS:** `Broker.Tls = $true` makes NexusFleet build the broker URL as `amqps://` (K35), on `Broker.Port`. The agent
-  (amqplib) then checks the broker's certificate against Node's public CAs. That needs a broker with a TLS listener;
-  the broker of NexusInfra's bundle has none (it would need a `fleet-support:` change: a `rabbitmq.conf` with
-  `listeners.ssl`, certificates, and `5671` published), so this is off by default.
+- **TLS:** see [TLS to the broker](#tls-to-the-broker) (K53). Off by default, because the broker needs a certificate first.
 - **A user per node:** see below (K45). Off by default: then every agent uses the broker user of NexusInfra's `.env`.
+
+### TLS to the broker
+
+Every agent keeps a connection to the broker: its password, the commands and the heartbeats go over it. With
+`Broker.Tls = $true` (K53) that connection is encrypted, and the agent checks that it talks to the real broker.
+
+**The easy way:** `Start-NexusFleetSetup` offers it, writes the files and shows the commands. By hand:
+
+1. Write the files for the NexusInfra server. The certificate is only valid for `Broker.Host`, or for `-BrokerHost`:
+
+   ```powershell
+   Export-NexusFleetCertificate -ServerFolder ./for-nexusinfra
+   ```
+
+2. Copy `nexusfleet-ca.pem`, `docker-compose.override.yml` and the folder `broker-tls` next to NexusInfra's
+   `docker-compose.yml`. Is there a `docker-compose.override.yml` already? Add the lines to it.
+3. On that server, in that folder. The broker restarts; the servers of your users keep running, and the agents connect
+   again by themselves:
+
+   ```bash
+   chmod 700 broker-tls && chmod 644 broker-tls/* && docker compose up -d
+   ```
+
+4. Let port **5671** through the firewall, for the nodes only.
+5. Turn it on and install, or run `Sync-NexusFleet`. Every agent starts again once:
+
+   ```powershell
+   @{ Broker = @{ Tls = $true; Port = 5671 } }
+   ```
+
+6. When every node is moved, set `BROKER_BIND=127.0.0.1` in NexusInfra's `.env` and run `docker compose up -d`. That closes
+   the plain port to the outside; NexusInfra's own services do not use it from there.
+
+This is a Compose override, so it works with every released NexusInfra and changes nothing in NexusInfra itself. The same
+file also makes the orchestrator trust the CA, for [TLS to the agent proxy](#tls-to-the-agent-proxy).
+
+Good to know:
+- **The private key** of the broker is in `broker-tls`. Its files are readable (`644`) because the broker runs as its own
+  user in the container; the folder (`700`) keeps other users out. Delete the folder on your own computer after copying.
+- **The certificate is valid for five years** and does not renew itself: NexusFleet does not manage that server. Do steps
+  1 to 3 again before then, and also when the broker's address changes.
+- **A stored or given `amqp://` URL** becomes `amqps://` on `Broker.Port`, so you do not store it again.
+- A broker with a public certificate works too: skip steps 1 to 3.
 
 ### A broker user per node
 

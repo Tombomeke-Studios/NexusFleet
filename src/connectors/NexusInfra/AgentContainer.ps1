@@ -45,11 +45,13 @@ restart={{.HostConfig.RestartPolicy.Name}}
 {{end}}{{range .HostConfig.ExtraHosts}}host={{.}}
 {{end}}' "$c"
 sudo -n docker port "$c" | sed 's/^/published=/'
-sudo -n docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$c" | grep -E '^({NodeIdName}|{AgentUrlName}|{LinkUrlName}|{ReportName})=' | sed 's/^/env=/'
+echo "ca=$(sudo -n sha256sum {CaFile} 2>/dev/null | cut -d ' ' -f 1)"
+sudo -n docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$c" | grep -E '^({NodeIdName}|{AgentUrlName}|{LinkUrlName}|{ReportName}|{CaName})=' | sed 's/^/env=/'
 '@
     $script = $script.Replace('{Name}', $name).Replace('{NodeIdName}', $agent.EnvNames.NodeId).
     Replace('{AgentUrlName}', $agent.EnvNames.AgentUrl).Replace('{LinkUrlName}', $agent.EnvNames.LinkUrl).
-    Replace('{ReportName}', $agent.EnvNames.ReportKeys)
+    Replace('{ReportName}', $agent.EnvNames.ReportKeys).Replace('{CaName}', $agent.EnvNames.ExtraCa).
+    Replace('{CaFile}', (ConvertTo-NexusShellArgument -Value $agent.CaFile))
     $answer = Invoke-NexusStepCommand -Context $Context -Purpose 'inspect the agent container' -Command $script -AllowFailure
 
     # Every key can appear more than once (ports, mounts, ...), so every key holds a list.
@@ -78,6 +80,14 @@ sudo -n docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$c"
     }
     else {
         $wanted["no $reportEnv"] = $facts.env -notcontains $reportEnv
+    }
+    # TLS to the broker (K53): the agent trusts the NexusFleet CA, the one this computer has now.
+    $caEnv = "$($agent.EnvNames.ExtraCa)=$($agent.CaFile)"
+    if ($Context.Config.Broker.Tls) {
+        $wanted['it connects to the broker with TLS'] = $facts.env -contains $caEnv -and $facts.ca -contains (Get-NexusAuthorityFile).Hash
+    }
+    else {
+        $wanted['it connects to the broker without TLS'] = $facts.env -notcontains $caEnv
     }
     if ($outbound) {
         # Nothing may be open on an outbound host: the agent connects to the control plane itself.
@@ -208,6 +218,16 @@ fi
     if ($Context.State.NodeRouting) {
         $reachEnv += " $(& $q $agent.EnvNames.ReportKeys) 'node'"
     }
+    # TLS to the broker (K53). Node reads NODE_EXTRA_CA_CERTS when the agent starts. The certificate is public, so it may
+    # be in the script; base64 keeps its line breaks.
+    $writeCa = ''
+    $mountCa = ''
+    if ($Context.Config.Broker.Tls) {
+        $caFile = & $q $agent.CaFile
+        $writeCa = "printf '%s' '$((Get-NexusAuthorityFile).Base64)' | base64 -d | sudo -n tee $caFile >/dev/null; sudo -n chmod 644 $caFile"
+        $mountCa = "-v $(& $q "$($agent.CaFile):$($agent.CaFile):ro")"
+        $reachEnv += " $(& $q $agent.EnvNames.ExtraCa) $caFile"
+    }
 
     $script = @"
 set -eu
@@ -215,6 +235,7 @@ IFS= read -r rabbitmq_url
 IFS= read -r internal_token
 $readLink
 sudo -n install -d -m 700 $envDir
+$writeCa
 if sudo -n docker inspect $name >/dev/null 2>&1; then
     if sudo -n test -f $envFile; then sudo -n cp -p $envFile $envPrevious; fi
     sudo -n docker rm -f $previous >/dev/null 2>&1 || true
@@ -229,7 +250,7 @@ printf '%s=%s\n' $(& $q $agent.EnvNames.NodeId) $(& $q $hostInfo.Name) \
 sudo -n chmod 600 $envFile
 sudo -n docker run -d --name $name --label nexusfleet.install=$($Context.State.InstallId) \
     --restart $(& $q $agent.RestartPolicy) \
-    --env-file $envFile $publish \
+    --env-file $envFile $publish $mountCa \
     -v $(& $q "$($agent.DockerSocket):$($agent.DockerSocket)") \
     -v $(& $q "$($agent.BackupVolume):$($agent.BackupMountPath)") \
     --add-host=$(& $q $agent.HostGateway) \

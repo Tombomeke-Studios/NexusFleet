@@ -338,6 +338,20 @@ Describe 'The NexusInfra operation GetSecrets (K28)' {
         Should -Invoke -ModuleName NexusFleet -CommandName Get-NexusAgentSecret -Times 1 -Exactly
     }
 
+    It 'moves a plain broker URL to TLS with Broker.Tls (K53)' -ForEach @(
+        @{ From = 'amqp://fleet:p%40ss@broker:5672'; To = 'amqps://fleet:p%40ss@broker:5671' }
+        @{ From = 'amqp://fleet:pass@broker'; To = 'amqps://fleet:pass@broker:5671' }
+        @{ From = 'amqp://fleet:pass@[2001:db8::1]:5672/nexus'; To = 'amqps://fleet:pass@[2001:db8::1]:5671/nexus' }
+        @{ From = 'amqps://fleet:pass@broker:5999'; To = 'amqps://fleet:pass@broker:5999' }
+        @{ From = 'not a url'; To = 'not a url' }
+    ) {
+        $secure = ConvertTo-SecureString -String $From -AsPlainText -Force
+
+        $url = & $module { param($Url) ConvertTo-NexusTlsBrokerUrl -Url $Url -Port 5671 } $secure
+
+        [System.Net.NetworkCredential]::new('', $url).Password | Should -BeExactly $To
+    }
+
     It 'refuses a broken broker URL before any host is touched' {
         $broken = ConvertTo-SecureString -String 'amqp://fleet:<password>@broker:5672' -AsPlainText -Force
 

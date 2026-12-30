@@ -19,9 +19,9 @@ function Start-NexusFleetSetup {
                         you see its Fix: sentence and can try again or skip the machine. A freshly installed machine
                         whose user needs a password for ssh or sudo can be prepared right there (K24): with that
                         user's password, NexusFleet puts its key on it and sets up sudo without a password.
-                        For the first direct machine it offers, with yes as the default, to let only the NexusInfra
-                        server reach the agent (Caddy) and to encrypt that traffic (TLS); it proposes the address and
-                        writes the two files the NexusInfra server needs (K52).
+                        It offers, with yes as the default, to encrypt the traffic (TLS), and for a direct machine to
+                        let only the NexusInfra server reach the agent (Caddy); it proposes the address and writes the
+                        files the NexusInfra server needs (K52, K53).
       5. The plan       Install-NexusNode -WhatIf shows what will happen; nothing changes before you say yes.
       6. Install        Install-NexusNode, then Get-NexusFleetStatus. At the end it offers to save the machines in
                         inventory.json of your NexusFleet user folder, so the next time
@@ -155,7 +155,7 @@ function Start-NexusFleetSetup {
             $linkUrl = Get-NexusAgentLinkUrl -Link $config.Agent.Link -BaseUrl (Get-NexusPublicUrl -Session $script:NexusSession)
             if ($linkUrl -match '^wss://') { $reach = 'outbound' }
         }
-        $protectionAsked = $false
+        $protectionAsked = @()
         $more = 'yes'
         while ($more -eq 'yes') {
             $entry = Read-NexusSetupHost -Existing $entries.ToArray() -Previous $previous -AgentPort (Get-NexusAgentPort -Config $config) -DefaultReach $reach
@@ -163,10 +163,10 @@ function Start-NexusFleetSetup {
                 continue
             }
             $previous = $entry
-            # Once, and before the check: the agent's port and address follow from it.
-            if ($entry.reach -eq 'direct' -and -not $protectionAsked) {
-                $config = Set-NexusSetupProtection -Config $config
-                $protectionAsked = $true
+            # Once per way, and before the check: the ports and the agent's address follow from it.
+            if ($entry.reach -notin $protectionAsked) {
+                $config = Set-NexusSetupProtection -Config $config -Direct:($entry.reach -eq 'direct')
+                $protectionAsked += $entry.reach
             }
             $hostInfo = Confirm-NexusSetupHost -Entry $entry -Config $config -RunContext $run -Login $login
             if ($hostInfo) {

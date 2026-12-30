@@ -8,7 +8,8 @@ A lab on this machine that needs nothing but Docker (see docker-compose.yml for 
      secrets for this lab (broker user, JWT secret, INTERNAL_API_TOKEN, admin password).
   2. Exports the NexusFleet CA's certificate to .keys/nexusfleet-ca.pem (Export-NexusFleetCertificate; the CA is made
      in your NexusFleet user folder the first time), builds the host image and starts the stack (docker compose).
-     The orchestrator trusts that CA through NODE_EXTRA_CA_CERTS, for TLS to the agent proxy (K34).
+     The orchestrator trusts that CA through NODE_EXTRA_CA_CERTS, for TLS to the agent proxy (K34), and the broker
+     also listens with TLS on 5671 with a certificate of it (K53).
   3. Waits for the panel, signs in as the lab admin and creates an API token with the scopes write and admin.
   4. Writes for NexusFleet: .keys/api-token, .keys/nexusinfra.lab.psd1 (config override: panel, broker address
      as the hosts see it, the agent link URL, known_hosts), .keys/inventory.lab.json (the two direct hosts) and
@@ -171,6 +172,10 @@ $fleetProfile = if ($WithRunner) { @('--profile', 'fleet') } else { @() }
 # Install-NexusNode signs node certificates with, so the TLS integration test needs nothing else.
 Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../NexusFleet.psd1') -Force
 $null = Export-NexusFleetCertificate -Path (Join-Path -Path $keyFolder -ChildPath 'nexusfleet-ca.pem') -Confirm:$false
+# TLS on the lab's broker (K53), with the same files and rights an administrator gives a real server.
+$serverFolder = Join-Path -Path $keyFolder -ChildPath 'server'
+$null = Export-NexusFleetCertificate -ServerFolder $serverFolder -BrokerHost '172.29.50.10' -Confirm:$false
+if (-not $IsWindows) { chmod 644 (Get-ChildItem -Path (Join-Path -Path $serverFolder -ChildPath 'broker-tls')).FullName }
 
 # Pulls from Docker Hub and ghcr.io can fail for a moment (a 502, #309); up is idempotent, so it simply runs again.
 & $retry -Description 'docker compose up' -Command { docker @compose @migrateProfile @fleetProfile up --detach --build }

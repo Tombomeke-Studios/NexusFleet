@@ -191,6 +191,11 @@ function Invoke-FakeHostCommand {
             $state.NodeId = [regex]::Match($Command, "'NODE_ID' '([^']+)'").Groups[1].Value
             $state.LinkUrl = [regex]::Match($Command, "'AGENT_LINK_URL' '([^']+)'").Groups[1].Value
             $state.ReportKeys = $Command -match "'REPORT_KEYS' 'node'"
+            # With Broker.Tls (K53): the CA the script writes, as the hash of its file.
+            $state.CaHash = $null
+            if ($Command -match "'NODE_EXTRA_CA_CERTS' " -and $Command -match "printf '%s' '(?<ca>[A-Za-z0-9+/=]+)' \| base64 -d") {
+                $state.CaHash = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([Convert]::FromBase64String($Matches.ca))).ToLowerInvariant()
+            }
             $state.AgentUrl = [regex]::Match($Command, "'AGENT_URL' '([^']+)'").Groups[1].Value
             # -p 9100:9100 (every address) or -p 127.0.0.1:9100:9100 (only this host, behind the agent proxy).
             $state.Publish = [regex]::Match($Command, '-p ([0-9]\S*)').Groups[1].Value
@@ -236,7 +241,8 @@ function Invoke-FakeHostCommand {
             return Get-FakeCommandResult -HostName $HostName -StdOut (@(
                     'exists=yes', 'image=ghcr.io/tombomeke-studios/nexusinfra/node-agent:community', 'running=true', 'restart=unless-stopped',
                     'mount=/var/run/docker.sock:/var/run/docker.sock', 'mount=nexusinfra-backups:/var/lib/nexusinfra/backups',
-                    'host=host.docker.internal:host-gateway', "env=NODE_ID=$($state.NodeId)", $proxyThere) + $reach + @(if ($state.ReportKeys) { 'env=REPORT_KEYS=node' }))
+                    'host=host.docker.internal:host-gateway', "env=NODE_ID=$($state.NodeId)", $proxyThere) + $reach + @(if ($state.ReportKeys) { 'env=REPORT_KEYS=node' }) +
+                @(if ($state.CaHash) { 'env=NODE_EXTRA_CA_CERTS=/etc/nexusinfra/nexusfleet-ca.pem', "ca=$($state.CaHash)" }))
         }
         'docker rm -f' {
             $Fake.Changes.Add("$HostName remove agent")

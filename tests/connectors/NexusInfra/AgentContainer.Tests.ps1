@@ -56,7 +56,7 @@ Describe 'Step AgentContainer' {
             $null = & $step.Test $context
 
             Should -Invoke -ModuleName NexusFleet -CommandName Invoke-NexusHostCommand -Times 1 -Exactly -ParameterFilter {
-                $Command -match "grep -E '\^\(NODE_ID\|AGENT_URL\|AGENT_LINK_URL\|REPORT_KEYS\)='" -and $Command -notmatch 'RABBITMQ_URL|INTERNAL_API_TOKEN|AGENT_LINK_TOKEN'
+                $Command -match "grep -E '\^\(NODE_ID\|AGENT_URL\|AGENT_LINK_URL\|REPORT_KEYS\|NODE_EXTRA_CA_CERTS\)='" -and $Command -notmatch 'RABBITMQ_URL|INTERNAL_API_TOKEN|AGENT_LINK_TOKEN'
             }
         }
 

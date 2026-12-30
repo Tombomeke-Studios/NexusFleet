@@ -215,7 +215,9 @@ function Install-NexusNode {
 
         # The NexusFleet CA signs each node's certificate (K34). It is made here, once, before the hosts run in
         # parallel: two hosts must never each make a CA of their own. A dry run makes nothing.
-        if ($tls -and @($work | Where-Object { -not $_.PlanOnly -and $_.HostInfo.Reach -ne 'outbound' }).Count -gt 0) {
+        # With TLS on the broker (K53) every agent, outbound too, trusts the same CA.
+        $signed = @($work | Where-Object { -not $_.PlanOnly -and ($config.Broker.Tls -or ($tls -and $_.HostInfo.Reach -ne 'outbound')) })
+        if ($config.Platform -eq 'NexusInfra' -and $signed.Count -gt 0) {
             $authority = Get-NexusCertificateAuthority -Create
             Write-Verbose "Node certificates are signed by $($authority.Subject), valid until $($authority.NotAfter)."
         }

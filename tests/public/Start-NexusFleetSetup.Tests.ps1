@@ -153,7 +153,7 @@ Describe 'Start-NexusFleetSetup' {
             & $module { $script:NexusSession = $null }
         }
 
-        It 'offers to protect the agent once, before the first direct machine is checked, and goes on with the new config' {
+        It 'offers to protect the nodes once, before the first direct machine is checked, and goes on with the new config' {
             Mock -ModuleName NexusFleet -CommandName Set-NexusSetupProtection -MockWith {
                 @{
                     Api = $config.Api; Broker = $config.Broker
@@ -176,14 +176,14 @@ Describe 'Start-NexusFleetSetup' {
             Should -Invoke -ModuleName NexusFleet -CommandName Test-NexusHost -Times 1 -Exactly -ParameterFilter { $InputObject[0].AgentUrl -eq 'https://20.31.4.6:9101' }
         }
 
-        It 'does not ask it for an outbound machine' {
+        It 'offers only encryption for an outbound machine' {
             $answers = Get-HappyAnswer
             $answers['How does the panel'] = @('outbound')
             Initialize-Answer -Answer $answers
 
             $null = Start-NexusFleetSetup
 
-            Should -Invoke -ModuleName NexusFleet -CommandName Set-NexusSetupProtection -Times 0 -Exactly
+            Should -Invoke -ModuleName NexusFleet -CommandName Set-NexusSetupProtection -Times 1 -Exactly -ParameterFilter { -not $Direct }
         }
 
         It 'proposes <Expected> with a panel on <BaseUrl> that has <Features>' -ForEach @(
