@@ -66,6 +66,9 @@ for f in $o nexusfleet-ca.pem broker-tls; do if [ -e $f ]; then $s mv $f $old/; 
 start() { $s docker compose up -d --no-deps --pull never rabbitmq orchestrator </dev/null; }
 undo() {
     trap - EXIT
+    # What the broker itself says, now: putting things back makes a new container, and its log starts empty.
+    echo 'the last lines of the broker:' >&2
+    $s docker compose logs --no-log-prefix --tail 12 rabbitmq </dev/null >&2 || true
     $s rm -rf $o nexusfleet-ca.pem broker-tls
     for f in $o nexusfleet-ca.pem broker-tls; do if [ -e $old/$f ]; then $s mv $old/$f .; fi; done
     $s rm -rf $old
@@ -85,8 +88,10 @@ write "$key" broker-tls/broker.key
 write "$override" $o
 
 start >&2
+# As the user rabbitmq: this tool makes the file .erlang.cookie when a new broker has none yet, and a file made by root
+# would keep the broker itself from starting.
 n=0
-until $s docker compose exec -T rabbitmq rabbitmq-diagnostics -q check_port_listener 5671 </dev/null >/dev/null 2>&1; do
+until $s docker compose exec -T -u rabbitmq rabbitmq rabbitmq-diagnostics -q check_port_listener 5671 </dev/null >/dev/null 2>&1; do
     n=$((n + 1))
     if [ $n -ge {Attempts} ]; then echo 'the broker does not listen on port 5671' >&2; exit 1; fi
     sleep 2
@@ -103,13 +108,14 @@ $s rm -rf $old
         return
     }
 
-    $reason = ($result.StdErr -split "`n" | Where-Object { $_ } | Select-Object -Last 3) -join '; '
+    # Without the progress lines of docker compose (" Container ... Started").
+    $reason = ($result.StdErr -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^\s*(Container|Network|Volume) ' }) -join "`n"
     $fix = switch ($result.ExitCode) {
         255 { "check that this computer reaches $($place.Host) over ssh as $($place.User)." }
         90 { "let $($place.User) use docker there, or sudo without a password." }
         92 { "ControlPlane.EnvFile ($($place.EnvFile)) must be the .env next to the docker-compose.yml NexusInfra was started with." }
         93 { 'do these steps by hand, so nothing of yours is lost (docs/security.md#tls-to-the-broker).' }
-        default { "look at what the broker says on that server: docker logs $($Config.Broker.ContainerName)." }
+        default { 'the lines above say what docker or the broker did not accept. Solve that and run the setup again.' }
     }
     $message = "The files could not be put on the NexusInfra server $($place.Host): $reason. Fix: $fix"
     $PSCmdlet.ThrowTerminatingError([System.Management.Automation.ErrorRecord]::new(

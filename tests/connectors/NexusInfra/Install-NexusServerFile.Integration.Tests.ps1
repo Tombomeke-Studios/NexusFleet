@@ -32,7 +32,8 @@ BeforeAll {
         param([string]$Name)
         $compose = "services:`n  rabbitmq: { image: '$image' }`n  orchestrator: { image: '$image', entrypoint: ['sleep', 'infinity'] }`n"
         $made = & $onServer ("sudo -n install -d -o fleet $root/$Name && cd $root/$Name && printf '%s' '$([Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($compose)))' | base64 -d > docker-compose.yml && " +
-            'echo BROKER_TLS_BIND=127.0.0.1 > .env && sudo -n docker compose up -d')
+            'echo BROKER_TLS_BIND=127.0.0.1 > .env && sudo -n docker compose up -d && ' +
+            'for i in $(seq 40); do sudo -n docker compose exec -T -u rabbitmq rabbitmq rabbitmq-diagnostics -q check_running </dev/null >/dev/null 2>&1 && exit 0; sleep 2; done; exit 1')
         if (-not $made.Succeeded) { throw "The test server '$Name' did not start: $($made.StdErr)" }
     }
     $place = {
@@ -71,7 +72,7 @@ Describe 'Install-NexusServerFile in the node lab (K55)' -Tag 'Integration' {
     It 'puts everything back when it does not work: port 5671 is taken by the first server' {
         & $makeBundle 'second'
 
-        { & $place 'second' } | Should -Throw -ErrorId 'NexusFleet.ServerFilesFailed*' -ExpectedMessage '*everything was put back*'
+        { & $place 'second' } | Should -Throw -ErrorId 'NexusFleet.ServerFilesFailed*' -ExpectedMessage '*port is already allocated*everything was put back*'
 
         $after = & $onServer "cd $root/second && ls -A && sudo -n docker compose ps --status running --services"
         ($after.StdOut -split "`n").Trim() | Sort-Object | Should -Be @('.env', 'docker-compose.yml', 'orchestrator', 'rabbitmq')

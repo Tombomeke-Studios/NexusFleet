@@ -28,6 +28,7 @@ case "$1" in
             ps) [ -f "$root/nocompose" ] || echo abc123 ;;
             up) if [ -f "$root/composefail" ] && [ -f docker-compose.override.yml ]; then echo 'port 5671 is already allocated' >&2; exit 1; fi ;;
             exec) [ ! -f "$root/notls" ] ;;
+            logs) echo 'the broker says why' ;;
         esac ;;
     exec) shift 2; exec "$@" ;;
     inspect)

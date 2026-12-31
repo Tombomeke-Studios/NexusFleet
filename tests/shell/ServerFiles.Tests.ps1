@@ -57,6 +57,12 @@ Describe 'Install-NexusServerFile, in a real shell (K55)' -Tag 'LocalShell' -Ski
         $up[0] | Should -Match 'up -d --no-deps --pull never rabbitmq orchestrator$'
     }
 
+    It 'asks the broker as its own user, because a cookie made by root would keep it from starting' {
+        & $install
+
+        Get-Content -Path $log | Where-Object { $_ -match ' exec ' } | Should -Match 'exec -T -u rabbitmq rabbitmq rabbitmq-diagnostics'
+    }
+
     It 'never puts the private key in the command, only on stdin' {
         & $install
 
@@ -80,7 +86,7 @@ Describe 'Install-NexusServerFile, in a real shell (K55)' -Tag 'LocalShell' -Ski
         $before = & $listing
         $null = New-Item -Path "$folder/$Flag" -ItemType File
 
-        { & $install } | Should -Throw -ErrorId 'NexusFleet.ServerFilesFailed*' -ExpectedMessage "*$Reason*everything was put back*Fix:*"
+        { & $install } | Should -Throw -ErrorId 'NexusFleet.ServerFilesFailed*' -ExpectedMessage "*$Reason*the broker says why*everything was put back*Fix:*"
 
         & $listing | Should -Be $before
         @(Get-Content -Path $log | Where-Object { $_ -match ' up ' }) | Should -HaveCount 2 -Because 'the old situation is started again'
