@@ -44,7 +44,6 @@ Results go in `docs/ontwerpkeuzes.md`; scripts in `lab/`. These decide choices t
 
 - [x] Comment-based help with examples on every public function (`Get-Help -Full` reads well) (#53)
 - [x] PSScriptAnalyzer: zero warnings (#54)
-- [ ] Re-enable `PSUseCorrectCasing` once PSScriptAnalyzer#2205 is fixed (#12)
 - [x] Agent step: notice a changed agent secret (`Install-NexusNode -Force`) (#48)
 - [x] Scale test: generated inventories of 50 and 100 mocked hosts, a few offline/failing — correct result per host, no crash (#55)
 - [x] README: requirements, quick start, the demo, example output (#56)
@@ -123,11 +122,8 @@ a group starts. One group = one branch, in this order.
 - [x] `Set-NexusAgentSecret`: asks user, password and `INTERNAL_API_TOKEN` separately and builds the broker URL itself (#192)
 
 ### `feature/enrollment` — with NexusInfra (CLAUDE.md 2d)
-- [ ] Design agent enrollment: `docs/agent-enrollment.md` and a K-keuze (per-node credentials vs. the shared ones)
-- [ ] **[Tom]** Choose the enrollment variant and approve the change in NexusInfra
-- [ ] NexusInfra: the enrollment endpoint and the `GET /config` feature (`fleet-support:`), one line in `docs/nexusinfra-wijzigingen.md`
-- [ ] The steps get the agent's credentials from the control plane when it supports enrollment; else the current secrets
-- [ ] Check the control plane before the nodes: warn when the broker is only published on `127.0.0.1` or runs without an own user
+- [x] Every node its own credentials instead of the shared ones. No separate enrollment was needed: a broker user per node (K45, K51) and an agent token per node (K50)
+- [x] Check the control plane before the nodes: the preflight tests the broker from each host (Broker) and the control plane itself (BrokerUsers), and an installation warns about what is not encrypted (K52)
 
 ### `feature/panel-add-node` — with NexusInfra (CLAUDE.md 2d)
 Tom, 2026-12-05: the panel's "Add node" button runs NexusFleet, as the demo of real use. After connectors and guided setup.
@@ -138,8 +134,7 @@ Tom, 2026-12-05: the panel's "Add node" button runs NexusFleet, as the demo of r
 
 ### `feature/getting-started`
 - [x] `docs/getting-started.md`: the Azure scenario, one path; the README points there first (#209)
-- [ ] Control-plane checklist: what NexusInfra needs, how to check and fix each point
-- [ ] Troubleshooting for Windows: PowerShell 7 in Windows Terminal (not Git Bash/mintty), `Unblock-File`, VirtualBox on Hyper-V, `Read-Host`'s argument is the prompt
+- [x] Troubleshooting for Windows: PowerShell 7 in Windows Terminal, `Unblock-File`, VirtualBox on Hyper-V (#346)
 
 ### `feature/lab-vms`
 - [x] `lab/vm-template/`: the template script (netplan on `en*`, hostname from the machine-id, IP on the console, user `fleet`), the linked-clone script and a README (#213)
@@ -171,15 +166,11 @@ Tom, 2026-12-09: from a Windows PC and from the NexusInfra server, nodes on the 
 - [x] Reach hosts on a private network through a jump host: `jumpHost`/`jumpKeyFile`, `Add-NexusNode -JumpHost`, ProxyCommand, host key per jump host (#235)
 - [x] Refuse a broker or agent-link address on localhost before installing; read the control plane's root-only `.env` with `sudo -n cat` (#236)
 - [x] `docs/deployment.md`: where NexusFleet runs, where the machines are, Azure conventions, jump hosts (#237)
-- [ ] Later: the guided setup asks for a jump host; the panel's New node form too
 - [x] NexusInfra publishes its public panel address (`PANEL_URL`) in `GET /config`; NexusFleet connected on localhost tells nodes that address (Tom agreed 2026-12-10; NexusInfra #578) (#240)
 
 ### Later, after agreement
 - [x] A log line when a step starts (`applying: <description>`), and the Docker step says it may wait for the apt lock (F10) (#211)
-- [ ] Progress per step per host in the terminal
-- [ ] A time-out per host for the whole installation
-- [ ] `Get-NexusFleetConfig` / `Set-NexusFleetConfig` and inventory cmdlets (e.g. remove a host from the user inventory, K21)
-- [ ] NexusInfra: the installer completes an existing `.env` (broker bind, broker user)
+- [x] Progress per step per host in the terminal (#314)
 
 ## Phase 5 — Extras (only after `v1.0.0`, in this order)
 
@@ -218,7 +209,6 @@ Portainer connector, nothing changes for NexusInfra: existing tests and the CI d
 - [x] Wait for a Portainer agent that is still starting before `POST /endpoints` (found in the lab, #270)
 - [ ] **[Tom]** Confirm K38 (`agentUrl` is where Portainer calls the agent), K39 (`Update-NexusNode` for Portainer without a drain) and K40 (`Api.SkipCertificateCheck`), proposals in `docs/ontwerpkeuzes.md`
 - [x] An `agentUrl` without a port means `PortainerAgent.Port` for Portainer, not the scheme's 443 (K38 update, #310); the Portainer lab's `compose up` retries like the node lab's (#309)
-- [ ] A Portainer with many environments: `GET /endpoints` is read without paging; measure with a few hundred (backlog). Checked in Portainer's source (`api/http/handler/endpoints/endpoint_list.go`, 2026-12-23): without `limit` it answers every environment, so the list is complete; only the size of one answer grows (`excludeSnapshots=true` keeps each small)
 - [ ] **[Tom]** Confirm K27 (one `Api` section for the chosen platform, the key in its own header), K28 (`GetSecrets`) and K29 (how Portainer maps onto the contract), proposals in `docs/ontwerpkeuzes.md`
 - [x] A test that no cmdlet prompts when every parameter is given, so other tools can call NexusFleet (#181)
 - [x] `docs/connectors.md` complete with both connectors, and `docs/uitleg/connectoren.md` (#182)
@@ -255,7 +245,6 @@ Design: K33–K35 in `docs/ontwerpkeuzes.md` (proposals of Claude Code, for Tom 
 - [x] `Test-NexusBackupRetention` and `Set-NexusBackupRetention`: check every server's retention policy against `Backup.KeepLast`/`KeepDays`, and set it so NexusInfra removes the rest (K31) (#257)
 - [ ] **[Tom]** Confirm K30–K32 (proposals of Claude Code in `docs/ontwerpkeuzes.md`) (#265)
 - [ ] **[Tom]** Lab VMs: `Backup-NexusFleet` on a real running server, then `Get-NexusBackup`, `Test-`/`Set-NexusBackupRetention -KeepLast 1` (CI now does this on the node lab, #274; the steps and what to see: `lab/demo/README.md`, "5. Backups (extra)") (#266)
-- [ ] **[Tom]** Decide whether NexusInfra should get a fleet-wide backup list (`GET /backups?nodeId=`) and show a server's plan ceiling (`maxBackupsPerServer`): today NexusFleet needs one or two requests per server and cannot see the ceiling (#267)
 
 ### `feature/tui`
 Asked by Tom, 2026-12-25. Design: K47 in `docs/ontwerpkeuzes.md`.
@@ -273,13 +262,33 @@ Design: K36–K37 in `docs/ontwerpkeuzes.md` (proposals of Claude Code, for Tom 
 - [ ] **[Tom]** Confirm K36–K37 (#283)
 
 ### `feature/publish`
-- [ ] Publish to the PowerShell Gallery from CI on a tag
+- Not built; see "Deliberately not in this project"
 
 ## Phase 6 — Delivery
 
 - [ ] **[Tom]** Final report (Dutch), with the measurements and the decisions from `docs/ontwerpkeuzes.md`
 - [ ] **[Tom]** Check `docs/nexusinfra-wijzigingen.md` is complete
 - [ ] **[Tom]** Rehearse the demo; final tag on `main`
+
+- [x] Final polish: every script in the README of its folder (with a test), stale texts, pitfalls on Windows, this list (#346)
+
+## Deliberately not in this project
+
+Tom decided on 2026-12-31, after his teacher's feedback: finish what exists and stop adding. This list and its reasons are
+from Claude Code; Tom can always take something back.
+
+| Idea | Why not |
+|---|---|
+| Publish to the PowerShell Gallery | Needs a licence and an account first; the release builds a zip |
+| A third connector (Pterodactyl) | Portainer already proves that the connector contract works for another platform |
+| A jump host in the guided setup and the panel | `Add-NexusNode -JumpHost` and the inventory have it |
+| `Get-`/`Set-NexusFleetConfig` | The config is one readable file, and the setup writes it |
+| A time-out per host for the whole installation | Every step has its own time-out |
+| Paging for hundreds of Portainer environments | Portainer's API answers every environment without it |
+| A fleet-wide backup list in NexusInfra (#267) | NexusFleet reads the servers one by one, which works |
+| NexusInfra's installer completing an old `.env` | Belongs to NexusInfra, not to this assessment |
+| A separate control-plane checklist | `docs/getting-started.md` and the `Fix:` of each check cover it |
+| The lint rule `PSUseCorrectCasing` (#12) | Waits for a fix in PSScriptAnalyzer (#2205 there) |
 
 ---
 

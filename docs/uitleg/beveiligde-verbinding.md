@@ -25,14 +25,8 @@ Elke andere verbinding wordt meteen dichtgedaan.
 
 ## Hoe het werkt
 
-1. **De config.** `Agent.Proxy.Enabled` staat standaard op `$false`. Wie hem aanzet, moet in `AllowFrom` minstens één
-   adres zetten; anders weigert `Get-NexusConfig` de config:
-
-   ```powershell
-   if ($proxy.Enabled -eq $true -and @($proxy.AllowFrom).Count -eq 0) {
-       $problems.Add("Agent.Proxy.AllowFrom must name at least one address ...")
-   }
-   ```
+1. **De config.** `Agent.Proxy.Enabled` staat standaard op `$true` (K54). `AllowFrom` mag leeg blijven: dan leidt
+   NexusFleet het adres van de NexusInfra-server zelf af (deel 5). Vul je het zelf in, dan geldt jouw lijst.
 
    Elk adres gaat later in een bestand op de host, dus `Test-NexusAddressRange` laat alleen één IP-adres of één
    CIDR-bereik door (geen namen, geen spaties).
@@ -139,12 +133,12 @@ Import-Module ./NexusFleet.psd1 -Force
 # De Caddyfile die een host zou krijgen:
 & (Get-Module NexusFleet) { ConvertTo-NexusCaddyfile -Port 9101 -TargetPort 9100 -AllowFrom '10.0.0.2', '192.168.1.0/24' }
 
-# Aanzetten in je eigen config (gebruikersmap of config/nexusinfra.local.psd1):
-#   @{ Agent = @{ Proxy = @{ Enabled = $true; AllowFrom = @('<adres van de orchestrator>') } } }
+# De proxy staat al aan. Zelf bepalen wie erdoor mag (gebruikersmap of config/nexusinfra.local.psd1):
+#   @{ Agent = @{ Proxy = @{ AllowFrom = @('<adres van de NexusInfra-server>') } } }
 Import-NexusInventory | Install-NexusNode -WhatIf      # het plan: AgentContainer en AgentProxy "WouldApply"
 
-# Zien falen: aan zonder allowlist
-#   @{ Agent = @{ Proxy = @{ Enabled = $true } } }  ->  "Agent.Proxy.AllowFrom must name at least one address"
+# Zien falen: een naam in plaats van een adres in AllowFrom. Get-NexusConfig weigert de config.
+#   @{ Agent = @{ Proxy = @{ AllowFrom = @('mijn-server') } } }
 
 # De tests
 Invoke-Pester ./tests/connectors/NexusInfra/AgentProxy.Tests.ps1, ./tests/core/Invoke-NexusHostInstall.Tests.ps1 -Output Detailed
@@ -170,7 +164,8 @@ Op een node, na de installatie: `curl http://<node>:9100/health` vanaf een ander
 ## Wat het doet
 
 Met de proxy van deel 1 komt alleen de orchestrator bij de agent, maar wat hij stuurt (met het `INTERNAL_API_TOKEN`
-erin) is nog leesbaar op het netwerk. Met `Agent.Proxy.Tls.Enabled` spreekt de proxy alleen nog `https`. NexusFleet
+erin) is nog leesbaar op het netwerk. Met `Agent.Proxy.Tls.Enabled` spreekt de proxy alleen nog `https`. Die
+staat op `'Auto'`: aan zodra NexusInfra het kan (deel 5). NexusFleet
 heeft daarvoor één eigen certificaatautoriteit (CA) die voor elke node een certificaat tekent; de orchestrator krijgt
 één keer het certificaat van die CA, zodat hij de nodes gelooft.
 
@@ -276,7 +271,7 @@ Export-NexusFleetCertificate -Path ./nexusfleet-ca.pem
 & (Get-Module NexusFleet) { (New-NexusNodeCertificate -Address '10.0.0.5' -ValidDays 365).CertificatePem }
 
 # Zien falen: TLS aan zonder de proxy
-#   @{ Agent = @{ Proxy = @{ Tls = @{ Enabled = $true } } } }  ->  "Agent.Proxy.Tls.Enabled needs Agent.Proxy.Enabled"
+#   @{ Agent = @{ Proxy = @{ Enabled = $false; Tls = @{ Enabled = $true } } } }  ->  "Agent.Proxy.Tls.Enabled needs Agent.Proxy.Enabled"
 # Zien falen (Linux/macOS): de sleutel leesbaar maken voor anderen
 #   chmod 644 ~/.config/nexusfleet/tls/nexusfleet-ca.key  ->  NexusFleet.CaKeyUnprotected
 
@@ -590,7 +585,9 @@ Alles gebeurt in één ssh-opdracht, in deze volgorde:
    anders? Klopt er iets niet, dan stopt het script voor er iets veranderd is.
 3. **Bewaren.** De oude bestanden gaan naar `.nexusfleet-previous`.
 4. **Schrijven en starten.** `docker compose up -d --no-deps --pull never rabbitmq orchestrator` start alleen die twee opnieuw.
-5. **Bewijzen.** Het script vraagt aan RabbitMQ zelf of poort 5671 luistert, hoogstens 90 seconden lang.
+5. **Bewijzen.** Het script vraagt aan RabbitMQ zelf of poort 5671 luistert, hoogstens 90 seconden lang. Dat doet het als de
+   gebruiker `rabbitmq` en niet als root. In de lab-test ging dat eerst mis: het hulpprogramma maakte als root een bestand
+   (`.erlang.cookie`) dat de broker zelf niet kon lezen, en de broker startte niet. De test met een nagemaakte docker zag dat niet.
 6. **Opruimen of terugzetten.** De regel `trap undo EXIT` zorgt ervoor dat elke fout tussen stap 3 en 5 eindigt in `undo`.
 
 ## Waarom zo
@@ -623,3 +620,4 @@ opdrachten om het met de hand te doen.
 2. Hoe zorgt `trap` ervoor dat de server na een fout weer is zoals voordien?
 3. Waarom vraagt het script aan RabbitMQ of poort 5671 luistert, en is het niet genoeg dat `docker compose up` lukt?
 4. Waarom wordt de map op je eigen computer nadien verwijderd?
+5. Welke fout vond de test met de echte docker compose, en waarom kon de nagemaakte docker ze niet vinden?

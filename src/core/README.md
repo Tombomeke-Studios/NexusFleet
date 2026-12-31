@@ -25,6 +25,8 @@ The heart of the module. Nothing here is exported: the cmdlets in [`../public/`]
 | `Get-NexusHostStatus.ps1` | What one host says about itself: uptime, disk, Docker, the agent container. One ssh call, changes nothing |
 | `Invoke-NexusHostMaintenance.ps1` | Upgrades the agent of one node in maintenance: drain, optionally stop its servers and wait, `Install-NexusNode -Force`, undrain, start the servers again. A node already in maintenance is skipped; on a failure the node is undrained and stopped servers are listed |
 | `Invoke-NexusHostRemoval.ps1` | Removes one node: deregisters it first with the connector's `RemoveNode` (NexusInfra refuses a node with running servers), then removes the agent container and its env file. Only what is there, so a second run changes nothing |
+| `Invoke-NexusServerStop.ps1`, `Invoke-NexusServerMove.ps1`, `Get-NexusMoveTarget.ps1` | The servers of a node in maintenance: stop them and wait, or move them to the best other node (K49) |
+| `Get-NexusAgentConfig.ps1` | The config section of the agent container of the chosen platform (`Agent`, or `PortainerAgent`) |
 | **Failure results and the merge** | |
 | `ConvertTo-NexusPreflightFailure.ps1`, `ConvertTo-NexusInstallFailure.ps1`, `ConvertTo-NexusRemoveFailure.ps1`, `ConvertTo-NexusHostStatusFailure.ps1` | The result of a host whose work failed unexpectedly, so every host still gets a result |
 | `ConvertTo-NexusSyncResult.ps1` | Reads the install plan of one host as drift: every step that would be applied is a difference, in words. Also builds the result of an unmanaged node |

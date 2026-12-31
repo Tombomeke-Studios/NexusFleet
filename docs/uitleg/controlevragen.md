@@ -2,7 +2,7 @@
 
 > Uitleg gegenereerd met Claude Code als studiemateriaal. Niet mijn leerlogboek.
 
-_Stand: 30 december 2026._
+_Stand: 31 december 2026._
 
 Dit is de startplek om jezelf te testen. Elk uitlegbestand heeft zijn eigen controlevragen, samen meer dan 200. Begin met
 de vragen hieronder: dat zijn de dingen die een docent het eerst vraagt.
@@ -82,7 +82,17 @@ Een docent kan ook vragen om iets te tonen of te veranderen. Probeer dit zelf, z
 - [ ] Zet een breakpoint in `Invoke-NexusStepSequence.ps1` en loop door één stap van een unittest.
 - [ ] Verander een regel in een `Rollback` zodat er een test rood wordt, en leg uit waarom die test dat zag.
 
-## 9. Per onderwerp
+## 9. Hoe je met Claude Code werkte
+
+Je docent vraagt dit zeker. Antwoord met je eigen voorbeelden; `git log`, de PR's en `docs/ontwerpkeuzes.md` helpen je zoeken.
+
+- [ ] Wat deed jij, en wat deed Claude Code? Geef van elk drie voorbeelden.
+- [ ] Welke keuze heb jij anders beslist dan Claude Code voorstelde, en waarom?
+- [ ] Welke fout van Claude Code werd gevonden, en door wie of wat: jij, een test of de CI?
+- [ ] Hoe weet je dat code klopt die je niet zelf getypt hebt?
+- [ ] Wijst een docent een willekeurige functie aan, kun je die dan uitleggen? Probeer het met vijf bestanden uit `src/`.
+
+## 10. Per onderwerp
 
 Klaar met de kernvragen? Dan heeft elk bestand onderaan zijn eigen controlevragen. Zet een kruisje als je ze allemaal kunt.
 

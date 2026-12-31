@@ -17,6 +17,9 @@
 | `ConvertTo-NexusNodeStatus.Tests.ps1` | Merging the platform's view (a `NexusFleet.PlatformNode`) and the host's view: `Ok` and a `Problem` in plain words, with the platform's name and the connector's own problems |
 | `Get-NexusServerRetention.Tests.ps1` | One server's retention against the fake backup platform: in order with or without a configured policy, a different policy, backups left beyond its own, a server that cannot be read |
 | `ConvertTo-Nexus*Failure.Tests.ps1` | The failure results that keep "one result per host" true |
+| `ConvertTo-NexusInstallFailure.Tests.ps1`, `ConvertTo-NexusHostStatusFailure.Tests.ps1` | An unexpected error becomes a result with the same properties as a normal one |
+| `Get-NexusAgentConfig.Tests.ps1` | The agent section of the chosen platform |
+| `Invoke-NexusHostBootstrap.Integration.Tests.ps1` | Preparing a real fresh host with its password, a wrong password, and a second time that changes nothing |
 
 ## The fake fleet
 

@@ -47,3 +47,5 @@
 | `Get-NexusExpiredBackup.Tests.ps1` | `KeepLast`, `KeepDays`, both, no policy, and the newest backup always kept |
 | `Format-NexusRetention.Tests.ps1` | A policy in words |
 | `ConvertTo-NexusUtcTime.Tests.ps1` | ISO-8601 text, a local `[datetime]`, nothing |
+| `Set-NexusSetupProtection.Tests.ps1` | The setup's question about encryption: yes, later, on the server itself (K55), and the settings it saves |
+| `Add-NexusLogSecret.Tests.ps1` | A secret added during the run, also by many runspaces at once |

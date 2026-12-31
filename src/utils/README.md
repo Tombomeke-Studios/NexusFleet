@@ -44,6 +44,7 @@ Small internal functions the rest of the module builds on. None is exported.
 | `New-NexusNodeCertificate.ps1` | A certificate and key for one node's agent proxy, signed by the CA, with the agentUrl's address as SAN |
 | `Test-NexusNodeCertificate.ps1` | Checks a certificate as the orchestrator would: signed by this CA, for that address, not too close to its end |
 | `Test-NexusLoopbackHost.ps1` | Whether an address is this computer's own (localhost, 127.x, ::1): never valid for the broker or the agent link a node gets (K25) |
+| `Resolve-NexusAddress.ps1` | The IP addresses of a name, IPv4 first; nothing when it is unknown |
 | **Talking to hosts** | |
 | `Get-NexusSshParameter.ps1` | The ssh settings of one host (from the inventory and the config), as a splat for `Invoke-NexusHostCommand` |
 | `Get-NexusSshKey.ps1` | The key put on a fresh host (K24): the given key file and its public key, or NexusFleet's own key `ssh/nexusfleet_ed25519` in the user folder, made with `ssh-keygen` the first time |
