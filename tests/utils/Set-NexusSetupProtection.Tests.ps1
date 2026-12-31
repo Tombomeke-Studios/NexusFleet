@@ -42,6 +42,8 @@ Describe 'Set-NexusSetupProtection (K52)' {
             }
             $Default
         }
+        Mock -ModuleName NexusFleet -CommandName Install-NexusServerFile -MockWith { }
+        Mock -ModuleName NexusFleet -CommandName Wait-NexusPanel -MockWith { $true }
         Mock -ModuleName NexusFleet -CommandName Write-NexusSetupMessage -MockWith { $messages.Add($Message) }
     }
 
@@ -57,6 +59,8 @@ Describe 'Set-NexusSetupProtection (K52)' {
     }
 
     It 'writes the files for the NexusInfra server, and shows commands that are ready to paste' {
+        $answers['Let NexusFleet do that now'] = @('no')
+
         $null = & $protect
 
         Get-Content -Path (Join-Path -Path $files -ChildPath 'nexusfleet-ca.pem') -Raw | Should -Match '^-----BEGIN CERTIFICATE-----'
@@ -69,6 +73,7 @@ Describe 'Set-NexusSetupProtection (K52)' {
     }
 
     It 'turns on only Caddy when the step on the server is for later' {
+        $answers['Let NexusFleet do that now'] = @('no')
         $answers['Done on the NexusInfra server'] = @('later')
 
         $new = & $protect
@@ -76,6 +81,41 @@ Describe 'Set-NexusSetupProtection (K52)' {
         $new.Agent.Proxy.Enabled | Should -BeTrue
         $new.Agent.Proxy.Tls.Enabled | Should -BeFalse
         $new.Broker.Tls | Should -BeFalse
+    }
+
+    Context 'NexusFleet puts the files on the server itself (K55)' {
+        It 'does it after a yes, asks nothing else, and deletes the private key on this computer' {
+            Mock -ModuleName NexusFleet -CommandName Install-NexusServerFile -MockWith {
+                if (-not (Test-Path -Path (Join-Path -Path $Folder -ChildPath 'broker-tls/broker.key'))) { throw 'the key is missing' }
+            }
+
+            $new = & $protect
+
+            Should -Invoke -ModuleName NexusFleet -CommandName Install-NexusServerFile -Times 1 -Exactly
+            Should -Invoke -ModuleName NexusFleet -CommandName Wait-NexusPanel -Times 1 -Exactly
+            $asked | Should -Be @('Encrypt that traffic', 'Let NexusFleet do that now')
+            $new.Broker.Tls | Should -BeTrue
+            Test-Path -Path $files | Should -BeFalse
+        }
+
+        It 'says what went wrong, and shows the commands instead' {
+            Mock -ModuleName NexusFleet -CommandName Install-NexusServerFile -MockWith { throw 'The files could not be put there. Fix: something.' }
+            $answers['Done on the NexusInfra server'] = @('later')
+
+            $new = & $protect
+
+            $new.Broker.Tls | Should -BeFalse
+            ($messages -join "`n") | Should -Match 'Fix: something[\s\S]*scp -r'
+            Test-Path -Path $files | Should -BeTrue
+        }
+
+        It 'does not offer it when NexusFleet does not reach the server over ssh' {
+            $config.ControlPlane.Host = ''
+
+            $null = & $protect
+
+            $asked | Should -Not -Contain 'Let NexusFleet do that now'
+        }
     }
 
     It 'keeps the settings of the proxy that are already there' {

@@ -24,6 +24,9 @@ Small internal functions the rest of the module builds on. None is exported.
 | `ConvertFrom-NexusJumpHost.ps1` | Splits a jump host `[user@]host[:port]` (IPv6 in brackets) into user, address and port; `$null` when it is not one (K25) |
 | **Asking the user** | |
 | `Read-NexusAnswer.ps1` | The only caller of `Read-Host`: one question, with a default, hidden for a secret, or one of a few choices (`-Choice`: a menu in a terminal, else word or first letter) — the seam the tests mock |
+| `Set-NexusSetupProtection.ps1` | The guided setup's question about encryption (K52): writes the files for the NexusInfra server, saves the settings and returns the config read again |
+| `Install-NexusSetupServerFile.ps1`, `Wait-NexusPanel.ps1` | Offers to put those files on the server over ssh (K55), and waits until the panel answers again |
+| `Get-NexusServerFileCommand.ps1` | The two commands to do that by hand, as text |
 | `Get-NexusUrlPassword.ps1` | The password inside the broker URL, so the log can hide it on its own too |
 | **Hosts** | |
 | `Save-NexusUserInventory.ps1` | Records hosts that `Add-NexusNode` installed in `inventory.json` of the user folder (K21) |

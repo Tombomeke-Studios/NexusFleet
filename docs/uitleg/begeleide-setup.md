@@ -26,7 +26,7 @@ bestaande cmdlets aan.
 | `src/utils/Read-NexusSetupField.ps1` | Eén veld van een host vragen tot het de regels van de inventaris haalt |
 | `src/utils/Read-NexusSetupHost.ps1` | Alle vragen voor één host |
 | `src/utils/ConvertTo-NexusBrokerUrl.ps1` | De broker-URL bouwen (verhuisd uit `Set-NexusAgentSecret`, een `refactor`-commit) |
-| `src/utils/Set-NexusSetupProtection.ps1`, met `Get-NexusServerFileCommand` | TLS aanbieden |
+| `src/utils/Set-NexusSetupProtection.ps1`, met `Install-NexusSetupServerFile`, `Wait-NexusPanel` en `Get-NexusServerFileCommand` | TLS aanbieden, en de stap op de server |
 | `src/utils/Get-NexusNodeName.ps1` | `node-<adres>` (verhuisd uit `Add-NexusNode`, een `refactor`-commit) |
 | `tests/public/Start-NexusFleetSetup.Tests.ps1` en de tests van elke helper in `tests/utils/` | De tests |
 
@@ -90,8 +90,11 @@ voor elke gefaalde controle toont de wizard `Detail`, dat eindigt op de `Fix:`-z
 staat al vanzelf aan (K54); de wizard stelt nog één vraag, met "yes" als standaard:
 
 - *Het verkeer versleutelen?* Dat zet TLS aan naar de broker, en bij NexusInfra 0.4 ook naar de agent. Daarvoor moeten er
-   bestanden op de NexusInfra-server staan. `Export-NexusFleetCertificate -ServerFolder` schrijft ze, en
-   `Get-NexusServerFileCommand` maakt de opdracht om ze te kopiëren. Jij voert die uit: NexusFleet verandert zelf niets op de server.
+   bestanden op de NexusInfra-server staan. `Export-NexusFleetCertificate -ServerFolder` schrijft ze eerst op je computer.
+- *Zal NexusFleet dat nu doen?* Deze vraag komt alleen als NexusFleet die server al via ssh bereikt. Na een "yes" zet
+   `Install-NexusServerFile` de bestanden daar neer en herstart het de broker en het paneel (K55, zie
+   [beveiligde-verbinding.md](beveiligde-verbinding.md), deel 6). Bij "no" of een fout toont de wizard twee opdrachten die
+   je zelf uitvoert.
 
 De keuze komt in `config.psd1` met `Save-NexusUserConfig`, die ook diepere namen kent (`Agent.Proxy.Tls.Enabled`). Daarna
 leest de wizard de config opnieuw, want het adres van de agent hangt ervan af: `https://...:9101` in plaats van

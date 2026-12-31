@@ -564,3 +564,62 @@ Een `direct` node krijgt Caddy vanzelf, en TLS ook als NexusInfra dat kan. Je ho
 1. Hoe weet NexusFleet welk adres door Caddy mag, en hoe merk je dat het fout zat?
 2. Waarom laat NexusFleet een geweigerd adres niet zelf toe?
 3. Wat is er veiliger aan een CA per node dan aan `NODE_EXTRA_CA_CERTS`?
+
+# Deel 6: de stap op de NexusInfra-server (K55)
+
+## Wat het doet
+
+TLS naar de broker vraagt een paar bestanden op de NexusInfra-server. Bereikt NexusFleet die server al via ssh, dan zet de
+setup ze daar na jouw "yes" zelf neer en herstart hij de broker en het paneel. Lukt dat niet, dan staat alles terug.
+
+## Waar het staat
+
+| Wat | Bestand |
+|---|---|
+| Het werk op de server | `src/connectors/NexusInfra/Install-NexusServerFile.ps1` |
+| De vraag, en wat er bij een fout gebeurt | `src/utils/Install-NexusSetupServerFile.ps1` |
+| Wachten tot het paneel antwoordt | `src/utils/Wait-NexusPanel.ps1` |
+| Tests | `tests/shell/ServerFiles.Tests.ps1` (echte bash, nagemaakte docker), `tests/connectors/NexusInfra/Install-NexusServerFile.Integration.Tests.ps1` (echte docker compose, in CI) |
+
+## Hoe het werkt
+
+Alles gebeurt in één ssh-opdracht, in deze volgorde:
+
+1. **Lezen.** De vijf bestanden komen als base64 binnen over stdin, één per regel.
+2. **Controleren.** Staat hier een `docker-compose.yml`? Draait NexusInfra vanuit deze map? Is er al een override van iemand
+   anders? Klopt er iets niet, dan stopt het script voor er iets veranderd is.
+3. **Bewaren.** De oude bestanden gaan naar `.nexusfleet-previous`.
+4. **Schrijven en starten.** `docker compose up -d --no-deps --pull never rabbitmq orchestrator` start alleen die twee opnieuw.
+5. **Bewijzen.** Het script vraagt aan RabbitMQ zelf of poort 5671 luistert, hoogstens 90 seconden lang.
+6. **Opruimen of terugzetten.** De regel `trap undo EXIT` zorgt ervoor dat elke fout tussen stap 3 en 5 eindigt in `undo`.
+
+## Waarom zo
+
+- **Eerst vragen.** Het paneel is even weg, en het is een server waar meer op draait dan NexusFleet.
+- **Een override van iemand anders blijft staan.** NexusFleet herkent de zijne aan de eerste regel, "Made by NexusFleet".
+- **`--pull never`.** Zonder die optie kan compose ook een nieuwere versie van NexusInfra ophalen, en dat vroeg je niet.
+- **De sleutel gaat over stdin**, want de argumenten van een commando zijn zichtbaar in de proceslijst.
+
+## PowerShell-concepten
+
+- **`switch` als waarde** (`$fix = switch (...) { ... }`): elke exitcode krijgt zijn eigen `Fix:`-zin.
+  <https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_switch>
+- **Een here-string met enkele aanhalingstekens** (`@' ... '@`): PowerShell vult daarin niets in, dus `$` blijft van bash.
+  <https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_quoting_rules>
+
+## Zelf proberen
+
+```powershell
+# Op Linux: het echte script tegen een nagemaakte docker, ook elke manier waarop het misgaat.
+Invoke-Pester ./tests/shell/ServerFiles.Tests.ps1 -Output Detailed
+```
+
+Zien falen: zet op de server zelf een `docker-compose.override.yml` met een andere inhoud. De setup weigert dan en toont de
+opdrachten om het met de hand te doen.
+
+## Controlevragen
+
+1. Wat controleert het script voor het iets verandert, en waarom juist die punten?
+2. Hoe zorgt `trap` ervoor dat de server na een fout weer is zoals voordien?
+3. Waarom vraagt het script aan RabbitMQ of poort 5671 luistert, en is het niet genoeg dat `docker compose up` lukt?
+4. Waarom wordt de map op je eigen computer nadien verwijderd?

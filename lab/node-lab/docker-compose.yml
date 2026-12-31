@@ -109,7 +109,11 @@ services:
     build: { context: ./control-plane, args: { PUBKEY: '${LAB_PUBKEY}' } }
     image: nexusfleet-node-lab-control-plane:latest
     hostname: control-plane
-    volumes: ['/var/run/docker.sock:/var/run/docker.sock']
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # A NexusInfra server for the test of Install-NexusServerFile (K55): the same path here and on the machine, because
+      # Docker looks for the files a compose file names on the machine.
+      - /tmp/nexusfleet-lab-server:/tmp/nexusfleet-lab-server
     ports: ['127.0.0.1:2230:22']
     networks: { lab: { ipv4_address: 172.29.50.20 } }
 

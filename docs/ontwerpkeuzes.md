@@ -1543,3 +1543,20 @@ ingesteld worden. Hoe kan dat vanzelf?
 
 **Gevolg.** Een firewall moet poort 9101 doorlaten in plaats van 9100. Met NexusInfra 0.4 is het verkeer naar de agent pas
 versleuteld na de stap op de server. De broker heeft altijd die stap nodig (K53).
+
+### K55 — NexusFleet doet de stap op de NexusInfra-server zelf (#344, beslist door Tom op 2026-12-31; de details zijn een voorstel van Claude Code, door Tom te bevestigen)
+
+**Vraag.** TLS naar de broker vroeg twee opdrachten op de server. NexusFleet bereikt die server vaak al via ssh. Kan het dat
+zelf doen, zonder iets van de beheerder kapot te maken?
+
+**Keuze.**
+- Alleen in de setup, alleen na een "yes", en alleen als `ControlPlane` ingevuld is. Anders blijven de twee opdrachten.
+- Eerst controleren, dan pas veranderen. Een override van iemand anders of een onverwachte map is een reden om te stoppen.
+- Lukt het niet, dan zet hetzelfde script de oude bestanden terug en start het de twee services zoals ze waren.
+
+**Verworpen.**
+- *Het vanzelf doen bij `Install-NexusNode`.* Het paneel is even weg; dat mag geen verrassing zijn.
+- *Een bestaande override aanvullen.* YAML van iemand anders bewerken kan fout gaan.
+- *Een eigen cmdlet.* De setup is de enige plek waar dit nodig is; `Export-NexusFleetCertificate -ServerFolder` bestaat al.
+
+**Gevolg.** De gebruiker op de server moet docker mogen gebruiken, of sudo zonder wachtwoord. De firewall blijft voor de beheerder.

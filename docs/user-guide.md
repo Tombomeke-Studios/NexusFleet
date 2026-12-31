@@ -194,8 +194,10 @@ It goes through six steps and only calls the cmdlets below, so the result is exa
    The agent of a `direct` machine is always behind [Caddy](security.md#the-agent-proxy), so only the NexusInfra server
    reaches it. The setup also asks, with `yes` as the default (K52):
    - *Encrypt that traffic?* This turns on [TLS to the broker](security.md#tls-to-the-broker), and for a `direct` machine
-     with NexusInfra 0.4 also [TLS to the agent](security.md#tls-to-the-agent-proxy) (a newer one does that by itself). It writes the files for the
-     NexusInfra server to `for-nexusinfra` in your user folder, and shows the commands to run. With `later` the machine
+     with NexusInfra 0.4 also [TLS to the agent](security.md#tls-to-the-agent-proxy) (a newer one does that by itself). That needs a few
+     files on the NexusInfra server. NexusFleet [puts them there itself](security.md#letting-nexusfleet-do-it-on-the-server-k55)
+     after your `yes`, when it reaches that server over ssh. Otherwise it writes them to `for-nexusinfra` in your user
+     folder and shows the commands to run. With `later` the machine
      is installed without encryption for now.
 
    The choice is saved and counts for every node. A server that does not trust the
