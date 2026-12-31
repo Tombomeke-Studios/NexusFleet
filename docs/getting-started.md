@@ -82,7 +82,8 @@ Answer its questions:
 | SSH private key file | `~/.ssh/azure.pem`, or empty with your own key |
 | Node name, location | the defaults are fine, e.g. `node-20-31-4-5`, or a location such as `azure-westeurope` |
 | How does the panel reach the agent | Enter: `outbound` is proposed when your panel can do it |
-| Encrypt that traffic | Enter (`yes`), run the two commands it shows for the NexusInfra server, then Enter again |
+| Encrypt that traffic | Enter (`yes`) |
+| Let NexusFleet do that now | Enter (`yes`): it puts the files on the NexusInfra server; the panel is gone for about a minute. With `no` it shows two commands to run there yourself |
 
 The setup then checks the VM. A failed check comes with a `Fix:` sentence: do what it says, then answer `retry`.
 It shows the plan, and after your `yes` it installs Docker and the agent, registers the node and waits until the

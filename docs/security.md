@@ -202,8 +202,8 @@ nothing else. The rest of this section, from "The orchestrator must trust the CA
   as drift and repairs it. Running `Sync-NexusFleet` once a month (a scheduled task) is enough.
 - Turning TLS off again gives the proxy plain `http` back and removes the certificate and key from the host.
 
-**The easy way:** `Start-NexusFleetSetup` offers this for a direct machine, writes the two files of steps 1 and 3 and
-shows the commands. `Export-NexusFleetCertificate -ServerFolder` writes the same files without the setup. By hand:
+**The easy way:** `Start-NexusFleetSetup` offers this for a direct machine, and can
+[do it on the server itself](#letting-nexusfleet-do-it-on-the-server-k55). `Export-NexusFleetCertificate -ServerFolder` writes the same files without the setup. By hand:
 
 **The orchestrator must trust the CA first.** NexusInfra's orchestrator calls the agents with Node's `fetch` (checked
 in NexusInfra's `services/orchestrator/src/api.ts`: `agentFetch` uses the global `fetch` with Node's default trust; no
@@ -296,7 +296,8 @@ your SSH keys.
 Every agent keeps a connection to the broker: its password, the commands and the heartbeats go over it. With
 `Broker.Tls = $true` (K53) that connection is encrypted, and the agent checks that it talks to the real broker.
 
-**The easy way:** `Start-NexusFleetSetup` offers it, writes the files and shows the commands. By hand:
+**The easy way:** `Start-NexusFleetSetup` offers it, and can
+[do it on the server itself](#letting-nexusfleet-do-it-on-the-server-k55). By hand:
 
 1. Write the files for the NexusInfra server. The certificate is only valid for `Broker.Host`, or for `-BrokerHost`:
 
@@ -333,6 +334,21 @@ Good to know:
   1 to 3 again before then, and also when the broker's address changes.
 - **A stored or given `amqp://` URL** becomes `amqps://` on `Broker.Port`, so you do not store it again.
 - A broker with a public certificate works too: skip steps 1 to 3.
+
+### Letting NexusFleet do it on the server (K55)
+
+The setup offers steps 1 to 3 when it already reads NexusInfra's `.env` on that server over ssh (`ControlPlane` in the
+config). It asks first, because the broker and the panel are gone for about a minute; the game servers keep running.
+
+- **It only touches its own files:** `nexusfleet-ca.pem`, `docker-compose.override.yml` and `broker-tls/`, next to the
+  `.env`. It starts only `rabbitmq` and `orchestrator` again, and never downloads another version.
+- **It changes nothing when the server is not as expected:** no `docker-compose.yml` there, NexusInfra not started from that
+  folder, a `docker-compose.override.yml` that is not NexusFleet's, or a `COMPOSE_FILE` in the `.env` that leaves it out.
+- **It puts everything back** when compose refuses or the broker does not listen on 5671 within 90 seconds.
+- The user needs docker there, or sudo without a password. The private key goes over stdin, and is deleted from your
+  computer when it worked.
+
+On a no or an error the setup shows the commands to do it by hand. The firewall (step 4) stays yours.
 
 ### A broker user per node
 

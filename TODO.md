@@ -246,7 +246,8 @@ Design: K33–K35 in `docs/ontwerpkeuzes.md` (proposals of Claude Code, for Tom 
 - [x] Warn about an open agent port or readable traffic, and offer Caddy and TLS in the guided setup; the safe route in `docs/getting-started.md` (K52) (#338)
 - [x] TLS to the broker with the NexusFleet CA: the server files (`Export-NexusFleetCertificate -ServerFolder`), the agent trusts the CA, offered by the guided setup, proven in the node lab (K53) (#340)
 - [x] Caddy and TLS on by default: the allowed address worked out and proven, the CA given to NexusInfra per node through its API (K54, NexusInfra #608) (#342)
-- [ ] **[Tom]** Confirm K52, K53 and K54 in `docs/ontwerpkeuzes.md`
+- [x] Guided setup: NexusFleet puts the TLS files on the NexusInfra server itself, after a yes, and puts everything back on a failure (K55) (#344)
+- [ ] **[Tom]** Confirm K52, K53, K54 and K55 in `docs/ontwerpkeuzes.md`
 - [ ] **[Tom]** Lab test: is the Docker-published port really closed from outside? (#263)
 
 ### `feature/backups`

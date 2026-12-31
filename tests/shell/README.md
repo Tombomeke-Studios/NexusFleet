@@ -8,6 +8,7 @@ is left: which container has which name, and what is in the files. Linux only; s
 |---|---|
 | `LocalShell.ps1` | The fake programs, a config whose Linux paths are inside the test's folder, and the replacement of `Invoke-NexusHostCommand` |
 | `HostScripts.Tests.ps1` | Replacing a container (`AgentContainer`, `AgentProxy`, `PortainerAgent`) and its rollback at every moment it can fail; preparing a fresh machine; broker users of several nodes at once; removing a node without sudo |
+| `ServerFiles.Tests.ps1` | The step on the NexusInfra server (K55): the files and their rights, every refusal that changes nothing, and everything put back after a failure |
 
 The fake `sudo` runs a command as you. So a script under test may only change paths inside the test's folder: set them in
 `Get-LocalConfig`.

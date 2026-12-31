@@ -19,6 +19,16 @@ all="$root/containers"
 if [ -f "$root/fail" ] && [ "$1" = "$(cat "$root/fail")" ]; then echo "fake docker: $1 refused" >&2; exit 1; fi
 case "$1" in
     ps|pull|port|image) exit 0 ;;
+    compose)
+        # Every compose command is a line in compose.log. The files: nocompose = nothing runs from this folder,
+        # composefail = "up" refuses once the override is there, notls = the broker never listens with TLS.
+        echo "$(ls -A | tr '\n' ' ')| $*" >> "$root/compose.log"
+        case "$2" in
+            version) exit 0 ;;
+            ps) [ -f "$root/nocompose" ] || echo abc123 ;;
+            up) if [ -f "$root/composefail" ] && [ -f docker-compose.override.yml ]; then echo 'port 5671 is already allocated' >&2; exit 1; fi ;;
+            exec) [ ! -f "$root/notls" ] ;;
+        esac ;;
     exec) shift 2; exec "$@" ;;
     inspect)
         shift
