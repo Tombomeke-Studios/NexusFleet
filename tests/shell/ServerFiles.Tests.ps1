@@ -80,7 +80,7 @@ Describe 'Install-NexusServerFile, in a real shell (K55)' -Tag 'LocalShell' -Ski
         $before = & $listing
         $null = New-Item -Path "$folder/$Flag" -ItemType File
 
-        { & $install } | Should -Throw -ErrorId 'NexusFleet.ServerFilesFailed*' -ExpectedMessage "*$Reason*everything was put back*Fix:*"
+        { & $install } | Should -Throw -ErrorId 'NexusFleet.ServerFilesFailed*' -ExpectedMessage "*$Reason*the broker says why*everything was put back*Fix:*"
 
         & $listing | Should -Be $before
         @(Get-Content -Path $log | Where-Object { $_ -match ' up ' }) | Should -HaveCount 2 -Because 'the old situation is started again'
