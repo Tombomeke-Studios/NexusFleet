@@ -1,0 +1,25 @@
+name: Guide check
+on:
+  push:
+    branches: [feature/guide-check]
+permissions:
+  contents: read
+jobs:
+  guide:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          ./tools/Install-NexusTooling.ps1 -Name SecretManagement
+          Install-Module Microsoft.PowerShell.SecretStore -Scope CurrentUser -Force
+          Set-SecretStoreConfiguration -Authentication None -Interaction None -Confirm:$false -Force
+          Register-SecretVault -Name NexusFleet -ModuleName Microsoft.PowerShell.SecretStore -DefaultVault
+          # What an old lab leaves behind: another host key for the server.
+          ssh-keygen -q -t ed25519 -N '' -f /tmp/old
+          New-Item ./lab/node-lab/.keys -ItemType Directory | Out-Null
+          Set-Content ./lab/node-lab/.keys/known_hosts "[127.0.0.1]:2230 $((Get-Content /tmp/old.pub).Split(' ')[0..1] -join ' ')"
+      - run: ./tools/guide-check.ps1
