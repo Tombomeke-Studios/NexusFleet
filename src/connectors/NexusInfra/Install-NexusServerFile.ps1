@@ -88,8 +88,10 @@ write "$key" broker-tls/broker.key
 write "$override" $o
 
 start >&2
+# As the user rabbitmq: this tool makes the file .erlang.cookie when a new broker has none yet, and a file made by root
+# would keep the broker itself from starting.
 n=0
-until $s docker compose exec -T rabbitmq rabbitmq-diagnostics -q check_port_listener 5671 </dev/null >/dev/null 2>&1; do
+until $s docker compose exec -T -u rabbitmq rabbitmq rabbitmq-diagnostics -q check_port_listener 5671 </dev/null >/dev/null 2>&1; do
     n=$((n + 1))
     if [ $n -ge {Attempts} ]; then echo 'the broker does not listen on port 5671' >&2; exit 1; fi
     sleep 2

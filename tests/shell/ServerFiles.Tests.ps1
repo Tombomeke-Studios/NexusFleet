@@ -57,6 +57,12 @@ Describe 'Install-NexusServerFile, in a real shell (K55)' -Tag 'LocalShell' -Ski
         $up[0] | Should -Match 'up -d --no-deps --pull never rabbitmq orchestrator$'
     }
 
+    It 'asks the broker as its own user, because a cookie made by root would keep it from starting' {
+        & $install
+
+        Get-Content -Path $log | Where-Object { $_ -match ' exec ' } | Should -Match 'exec -T -u rabbitmq rabbitmq rabbitmq-diagnostics'
+    }
+
     It 'never puts the private key in the command, only on stdin' {
         & $install
 
