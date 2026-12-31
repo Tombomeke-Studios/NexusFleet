@@ -23,7 +23,7 @@ function Invoke-NexusHostRemoval {
 
     Returns one NexusFleet.RemoveResult: Host, Success, PlanOnly, Changed, Step (where it failed), Error, Node and
     Agent (Absent, Present, Removed, WouldRemove, or Unknown for a host that was not reached), and BrokerUser (NotUsed,
-    Absent, WouldRemove or Removed).
+    Absent, WouldRemove, Removed, or Unknown when it stopped before looking at the user).
 
     .PARAMETER HostInfo
     A NexusFleet.Host from Import-NexusInventory.
@@ -79,7 +79,7 @@ function Invoke-NexusHostRemoval {
         Error      = $null
         Node       = 'Unknown'
         Agent      = 'Unknown'
-        BrokerUser = 'NotUsed'
+        BrokerUser = 'Unknown'
     }
     $name = $HostInfo.Name
 
@@ -136,6 +136,7 @@ function Invoke-NexusHostRemoval {
 
         # A platform may give each node its own access, to revoke on removal (NexusInfra: a broker user, K45).
         $revoke = $Config.Platform -and (Get-NexusConnector -Name $Config.Platform).Operation.ContainsKey('RemoveNodeAccess')
+        if (-not $revoke) { $result.BrokerUser = 'NotUsed' }
 
         if ($PlanOnly) {
             if ($nodeThere) { $result.Node = 'WouldRemove' }

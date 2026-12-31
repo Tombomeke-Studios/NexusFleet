@@ -24,6 +24,9 @@ function Invoke-NexusFleetAction {
     .PARAMETER Id
     The ids of the servers. Through the pipeline: the objects of Get-NexusServer (their Id is used), or plain ids.
 
+    .PARAMETER Name
+    The name of the server, only shown in the result. It comes along through the pipeline from Get-NexusServer.
+
     .EXAMPLE
     Get-NexusServer -Node node-home01 -Status running | Invoke-NexusFleetAction -Action stop -WhatIf
 
@@ -75,11 +78,15 @@ function Invoke-NexusFleetAction {
 
         [Parameter(Mandatory, ValueFromPipeline, ValueFromPipelineByPropertyName)]
         [ValidateNotNullOrEmpty()]
-        [string[]]$Id
+        [string[]]$Id,
+
+        [Parameter(ValueFromPipelineByPropertyName)]
+        [string]$Name
     )
 
     begin {
         $ids = [System.Collections.Generic.List[string]]::new()
+        $names = @{}
     }
 
     process {
@@ -87,6 +94,7 @@ function Invoke-NexusFleetAction {
         foreach ($item in $Id) {
             if (-not $ids.Contains($item)) {
                 $ids.Add($item)
+                $names[$item] = $Name
             }
         }
     }
@@ -113,7 +121,7 @@ function Invoke-NexusFleetAction {
             $result = [pscustomobject]@{
                 PSTypeName = 'NexusFleet.ActionResult'
                 Id         = $serverId
-                Name       = $null
+                Name       = $names[$serverId]
                 Action     = $Action
                 Success    = $false
                 PlanOnly   = $planOnly

@@ -283,6 +283,7 @@ Describe 'Invoke-NexusHostRemoval' {
 
             $result.Success | Should -BeFalse
             $fake.BrokerUsers.Keys | Should -Contain 'nexusfleet-node-web01'
+            $result.BrokerUser | Should -Be 'Unknown' -Because 'NexusFleet stopped before it looked at the user'
         }
 
         It 'fails with the Fix when the control plane cannot be reached, before the agent is touched' {

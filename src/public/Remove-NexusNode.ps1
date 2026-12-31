@@ -58,7 +58,8 @@ function Remove-NexusNode {
     NexusFleet.RemoveResult
     Host, Success, PlanOnly (a -WhatIf result), Changed (did this run change anything), Step (where it failed: Host,
     Node, Access or Agent), Error, Node and Agent (Absent, Present, Removed, WouldRemove, or Unknown), and BrokerUser:
-    the node's own broker user with Broker.PerNodeUser (K45; NotUsed when off, else Absent, WouldRemove or Removed).
+    the node's own broker user with Broker.PerNodeUser (K45; NotUsed when off, else Absent, WouldRemove or Removed; Unknown when the
+    removal stopped before it looked at the user).
 
     .NOTES
     Needs Connect-NexusInfra first (error NexusFleet.NotConnected otherwise), with a token that has the scopes write
