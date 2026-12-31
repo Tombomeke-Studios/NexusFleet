@@ -13,6 +13,14 @@ The first connector (K15). Its config sections: `Api`, `Agent`, `Broker`, `Healt
 | — | `ConvertTo-NexusBrokerPasswordHash.ps1` | RabbitMQ's salted SHA-256 hash of a password (4 bytes salt + hash, Base64): what the broker gets instead of the password | — |
 | — | `Get-NexusBrokerPermission.ps1` | The configure/write/read regexes of one node's agent: its own queue and the shared `finvault.events*` names, anchored | — |
 | — | `Install-NexusServerFile.ps1` | Puts the files of `Export-NexusServerFile` on the NexusInfra server over ssh and starts the broker and the orchestrator again (K55); called by the guided setup, after a yes | the old files and services, when anything fails |
+| — | `Set-NexusBrokerPermission.ps1` | Gives one broker user exactly those rights, topic rights included with a NexusInfra that routes per node (K51) | — |
+| 27 | `AgentToken.ps1` | The node has an agent token of its own (K50), when NexusInfra supports it | deletes a token this run made |
+| 28 | `AgentAuthority.ps1` | With TLS: NexusInfra trusts the NexusFleet CA for this node, given through its API (K54). NexusInfra 0.4 cannot, so there is nothing to do | the CA that was there before |
+| — | `Resolve-NexusAgentRoute.ps1` | `ResolveHosts`: which address may pass the agent proxy, and the agentUrl on the right port (K54) | — |
+| — | `Get-NexusTrafficWarning.ps1` | `GetWarnings`: what an installation leaves open or readable, with how to fix it (K52) | — |
+| — | `ConvertTo-NexusTlsBrokerUrl.ps1` | With `Broker.Tls`: `amqp://` becomes `amqps://` on `Broker.Port` (K53) | — |
+| — | `Get-NexusAuthorityFile.ps1` | The CA certificate the agent needs to trust the broker, and its hash for the Test of AgentContainer (K53) | — |
+| — | `Export-NexusServerFile.ps1` | Writes the files the NexusInfra server needs for TLS (`Export-NexusFleetCertificate -ServerFolder`, K53) | — |
 | 30 | `AgentContainer.ps1` | The agent runs with every setting, including the three that fail silently (restart policy, port, backups volume); with the agent proxy on, the port only on `127.0.0.1`. Its secrets go to `/etc/nexusinfra/agent.env` (mode 600) over stdin | removes the container and the env file; never the backups volume |
 | 35 | `AgentProxy.ps1` | With `Agent.Proxy.Enabled` (K33), for a `reach: direct` host: Caddy runs on the host network on `Agent.Proxy.Port`, in front of the agent (published on `127.0.0.1` only by `AgentContainer`), and lets only `Agent.Proxy.AllowFrom` through. Test compares image, restart policy, network and the SHA-256 of the Caddyfile (label and file). Off, or outbound: makes sure no proxy runs | removes the new proxy and brings back the one (and Caddyfile) that ran before |
 | 40 | `VerifyHealthy.ps1` | NexusInfra reports the node healthy. After a new agent started, it first waits until the old agent's last heartbeat no longer counts | nothing to undo |

@@ -3,6 +3,7 @@
 #     with the key named in the message (so a new config key without a rule fails here)
 #   - every error id that src/ can raise (NexusFleet.* and NexusApi.*) is asserted by at least one test
 #   - every cmdlet that starts a run passes the log settings of the config
+#   - every script is named in the README of its folder
 #   - every action a workflow uses is pinned to a full commit SHA (a tag can be moved, a commit cannot)
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '',
     Justification = 'Pester: variables set in BeforeAll/BeforeDiscovery are used in It blocks; the analyzer does not look across script blocks.')]
@@ -183,6 +184,20 @@ Describe 'Every link in the documentation works' {
                 Get-HeadingAnchor -Path $document | Should -Contain $link.Groups[2].Value.TrimStart('#') -Because "the help links to $($link.Value)"
             }
         }
+    }
+}
+
+Describe 'Every script is named in the README of its folder' {
+    BeforeDiscovery {
+        $scripts = @(foreach ($folder in 'src', 'tests', 'tools', 'runner') {
+                Get-ChildItem -Path (Join-Path -Path $PSScriptRoot -ChildPath "../$folder") -Filter '*.ps1' -Recurse -File |
+                    ForEach-Object { @{ Name = $_.Name; Folder = $_.DirectoryName } }
+            })
+    }
+
+    It '<Name>' -ForEach $scripts {
+        (Get-Content -Path (Join-Path -Path $Folder -ChildPath 'README.md') -Raw).Contains($Name) |
+            Should -BeTrue -Because "the README of $Folder says what each file is for"
     }
 }
 

@@ -4,9 +4,9 @@ Most cmdlets have up to three test files, from fast to real:
 
 | Kind | Example | How |
 |---|---|---|
-| `<Cmdlet>.Tests.ps1` | `Install-NexusNode.Tests.ps1` | With `-ThrottleLimit 1`, so the hosts run in this runspace and the mocks work |
-| `<Cmdlet>.LocalSsh.Tests.ps1` | `Test-NexusHost.LocalSsh.Tests.ps1` | The real parallel path with the real `ssh` against closed loopback ports. Every host must get its own result from a real runspace, and the logs must be written from there |
-| `<Cmdlet>.Integration.Tests.ps1` | `Install-NexusNode.Integration.Tests.ps1` | Against the labs in Docker: a real NexusInfra and fresh Ubuntu hosts. The three MVP criteria are tested here |
+| `<Cmdlet>.Tests.ps1` | `Install-NexusNode.Tests.ps1`, `Test-NexusHost.Tests.ps1`, `Get-NexusFleetStatus.Tests.ps1`, `Remove-NexusNode.Tests.ps1`, `Connect-NexusInfra.Tests.ps1` | With `-ThrottleLimit 1`, so the hosts run in this runspace and the mocks work |
+| `<Cmdlet>.LocalSsh.Tests.ps1` | `Test-NexusHost.LocalSsh.Tests.ps1`, `Install-NexusNode.LocalSsh.Tests.ps1`, `Get-NexusFleetStatus.LocalSsh.Tests.ps1` | The real parallel path with the real `ssh` against closed loopback ports. Every host must get its own result from a real runspace, and the logs must be written from there |
+| `<Cmdlet>.Integration.Tests.ps1` | `Install-NexusNode.Integration.Tests.ps1`, `Test-NexusHost.Integration.Tests.ps1`, `Get-NexusFleetStatus.Integration.Tests.ps1` | Against the labs in Docker: a real NexusInfra and fresh Ubuntu hosts. The three MVP criteria are tested here |
 
 Plus:
 
@@ -15,6 +15,9 @@ Plus:
 | `Connect-NexusFleet.Tests.ps1` | The platform from `-Platform` or the config, `NexusFleet.PlatformMismatch`, a platform without `Connect`, and `Connect-NexusInfra` as the short form |
 | `Connect-NexusInfra.LocalHttp.Tests.ps1` | The connection against a real local HTTP server, which a mock of `Invoke-RestMethod` cannot replace |
 | `Import-NexusInventory.Tests.ps1` | Every field rule of the inventory, defaults, duplicates, and every problem reported at once |
+| `ProtectedByDefault.Tests.ps1` | What a user gets without any setting (K54): the port closed, TLS when NexusInfra can, and everything undone when the address was wrong |
+| `Install-NexusNode.BrokerTls.Integration.Tests.ps1` | TLS to the broker (K53): the broker itself says whether the connection is encrypted; a certificate for another address is refused |
+| `Install-NexusNode.BrokerUser.Integration.Tests.ps1` | A broker user per node (K45, K51) in the real broker: its exact rights, and gone after the removal |
 | `Install-NexusNode.Outbound.Integration.Tests.ps1` | The outbound host of the node lab (`reach: outbound`). With a control plane that has the agent link: a healthy node with no open port, controlled over the link, and a second run that changes nothing. Without it (0.4.0): `Test-NexusHost` refuses the host on `AgentLink`. Which part runs is decided when Pester discovers the tests, so it never skips while the lab runs |
 | `Install-NexusNode.Proxy.Integration.Tests.ps1` | The agent proxy (K33) on node-lab2 with the orchestrator as the only allowed address: from node-lab1 port 9100 refuses and the proxy closes the connection, while NexusInfra still controls the node and the agent answers on the host itself; a second run changes nothing; turned off again the proxy is gone and 9100 answers |
 | `Install-NexusNode.Tls.Integration.Tests.ps1` | TLS to the agent proxy (K34) on node-lab2: NexusInfra controls the node over https (AgentReachable, healthy, agentUrl https), the orchestrator's own Node fetch trusts the certificate through `NODE_EXTRA_CA_CERTS` and gets no agent over plain http, the key has mode 600, a second run changes nothing; TLS off gives http back and leaves no key, then the proxy is turned off |

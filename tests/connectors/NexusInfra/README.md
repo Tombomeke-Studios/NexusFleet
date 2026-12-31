@@ -14,3 +14,5 @@ use the shared helper `tests/steps/TestStepContext.ps1`.
 | `AgentProxy.Tests.ps1` | The proxy's Test (each setting, the Caddyfile hash as label and file), off and outbound wanting no proxy, Apply writing the Caddyfile and running Caddy on the host network, keeping the old proxy, Rollback and Complete (K33). The whole install with the proxy is in `tests/core/Invoke-NexusHostInstall.Tests.ps1` |
 | `VerifyHealthy.Tests.ps1` | Waiting for healthy, a time-out, and the wait for a new agent, so an old heartbeat cannot count |
 | `AgentReachable.Tests.ps1` | NexusInfra reaching the agent, and the advice when it cannot |
+| `Get-NexusTrafficWarning.Tests.ps1` | Each warning only for the nodes it is about, with how to fix it, and none when everything is protected |
+| `Install-NexusServerFile.Integration.Tests.ps1` | The step on the NexusInfra server (K55) with the real docker compose: the broker listens with TLS, and a port that is taken puts everything back |

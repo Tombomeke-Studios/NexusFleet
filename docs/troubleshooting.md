@@ -116,3 +116,13 @@ warning about an unknown key usually means a typo in your local file.
 "NexusFleet does not read 'nexusinfra.local.psd'" (or `.psd1.txt`, or another near miss): only a file named exactly
 `nexusinfra.local.psd1` in `config/` is read. Rename yours. Windows Explorer hides known extensions, so a file that
 looks right there can still be `nexusinfra.local.psd1.txt`; check with `Get-ChildItem ./config`.
+
+## Windows
+
+| What you see | Why, and what to do |
+|---|---|
+| `pwsh` hangs or shows no questions in Git Bash | Git Bash's window (mintty) is not a real console. Use Windows Terminal |
+| The module refuses to load because it needs a newer PowerShell | You are in Windows PowerShell 5.1. Start PowerShell 7: `pwsh` |
+| "... is not digitally signed" for a script from a downloaded zip | Windows marks downloaded files. Unblock them once: `Get-ChildItem -Recurse \| Unblock-File` |
+| Lab VMs in VirtualBox freeze ("soft lockup") | VirtualBox runs on top of Hyper-V (Docker Desktop, WSL). Give each VM one processor |
+
