@@ -16,7 +16,7 @@ jobs:
       - run: |
           ./tools/Install-NexusTooling.ps1 -Name SecretManagement
           Install-Module Microsoft.PowerShell.SecretStore -Scope CurrentUser -Force
-          Set-SecretStoreConfiguration -Authentication None -Interaction None -Confirm:$false -Force
+          Reset-SecretStore -Authentication None -Interaction None -Force -Confirm:$false
           Register-SecretVault -Name NexusFleet -ModuleName Microsoft.PowerShell.SecretStore -DefaultVault
           # What an old lab leaves behind: another host key for the server.
           ssh-keygen -q -t ed25519 -N '' -f /tmp/old
