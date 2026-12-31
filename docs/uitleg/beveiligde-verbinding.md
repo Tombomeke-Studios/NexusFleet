@@ -585,7 +585,9 @@ Alles gebeurt in één ssh-opdracht, in deze volgorde:
    anders? Klopt er iets niet, dan stopt het script voor er iets veranderd is.
 3. **Bewaren.** De oude bestanden gaan naar `.nexusfleet-previous`.
 4. **Schrijven en starten.** `docker compose up -d --no-deps --pull never rabbitmq orchestrator` start alleen die twee opnieuw.
-5. **Bewijzen.** Het script vraagt aan RabbitMQ zelf of poort 5671 luistert, hoogstens 90 seconden lang.
+5. **Bewijzen.** Het script vraagt aan RabbitMQ zelf of poort 5671 luistert, hoogstens 90 seconden lang. Dat doet het als de
+   gebruiker `rabbitmq` en niet als root. In de lab-test ging dat eerst mis: het hulpprogramma maakte als root een bestand
+   (`.erlang.cookie`) dat de broker zelf niet kon lezen, en de broker startte niet. De test met een nagemaakte docker zag dat niet.
 6. **Opruimen of terugzetten.** De regel `trap undo EXIT` zorgt ervoor dat elke fout tussen stap 3 en 5 eindigt in `undo`.
 
 ## Waarom zo
@@ -618,3 +620,4 @@ opdrachten om het met de hand te doen.
 2. Hoe zorgt `trap` ervoor dat de server na een fout weer is zoals voordien?
 3. Waarom vraagt het script aan RabbitMQ of poort 5671 luistert, en is het niet genoeg dat `docker compose up` lukt?
 4. Waarom wordt de map op je eigen computer nadien verwijderd?
+5. Welke fout vond de test met de echte docker compose, en waarom kon de nagemaakte docker ze niet vinden?

@@ -452,6 +452,8 @@ never committed.
   a user with `password_hash` (RabbitMQ's documented example `test12` + salt `908DC60A` =
   `kI3GCqW5JLMJa4iX1lo7X4D6XbYqlLgxIs30+P6tENUV2POR`); `delete_user` also closes that user's connections. With `node-routing` (NexusInfra
   #603, #604, `dev` only) NexusFleet sets topic permissions too (K51).
+- **Run RabbitMQ's tools with `docker exec -u rabbitmq` while the broker may still be starting** (K55): as root they create
+  `.erlang.cookie` in a new broker, which the broker then cannot read, and it never starts (#344).
 - **The bundle's broker** (`rabbitmq:3-management-alpine`) has no TLS listener of its own (NexusFleet's compose override gives it one, K53; the container's `rabbitmq` user must be able to read the key, so mode 644 in a 700 folder) and does not publish the Management API
   (`15672`), not even on `127.0.0.1`; the agent connects with amqplib (`amqps://` supported). K35.
 - Orchestrator `:9200`, gateway `:9400` (fronts the orchestrator, passes `nxi_` tokens through, rate
