@@ -39,5 +39,6 @@ These belong to the school project (System Automation & Scripting, EhB) and are 
 | [ontwerpkeuzes.md](ontwerpkeuzes.md) | Design decisions and the results of the experiments |
 | [nexusinfra-wijzigingen.md](nexusinfra-wijzigingen.md) | Changes made in NexusInfra for this module |
 | [verbeterplan.md](verbeterplan.md) | The usability plan after the first demo on the lab VMs, and the approved connectors extra |
+| [draaiboek.md](draaiboek.md) | The script to test and demonstrate everything, also for Claude Code on Tom's own machine |
 | [leerlogboek.md](leerlogboek.md) | Tom's learning log |
 | [uitleg/](uitleg/README.md) | Explanations per topic, written by Claude Code as study material |

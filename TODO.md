@@ -272,6 +272,9 @@ Design: K36–K37 in `docs/ontwerpkeuzes.md` (proposals of Claude Code, for Tom 
 
 - [x] Final polish: every script in the README of its folder (with a test), stale texts, pitfalls on Windows, this list (#346)
 
+- [x] A lab started again is no longer refused by ssh; the demo guide is up to date and in the repository, `docs/draaiboek.md` (#348)
+- [ ] **[Tom]** Let Claude Code run part A of `docs/draaiboek.md` on your own machine, then do it yourself
+
 ## Deliberately not in this project
 
 Tom decided on 2026-12-31, after his teacher's feedback: finish what exists and stop adding. This list and its reasons are

@@ -144,6 +144,12 @@ Describe 'Invoke-NexusFleetAction' {
         $results.Action | Should -Be @('kill', 'kill')
     }
 
+    It 'shows the names of the servers in the plan, as Get-NexusServer gives them' {
+        $servers = @([pscustomobject]@{ Id = 'srv-1'; Name = 'web' }, [pscustomobject]@{ Id = 'srv-2'; Name = 'db' })
+
+        ($servers | Invoke-NexusFleetAction -Action stop -WhatIf).Name | Should -Be @('web', 'db')
+    }
+
     It 'refuses an action NexusInfra does not know' {
         { Invoke-NexusFleetAction -Action delete -Id 'srv-1' } | Should -Throw
     }
