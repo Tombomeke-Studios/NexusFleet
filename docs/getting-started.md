@@ -76,14 +76,20 @@ Answer its questions:
 |---|---|
 | Address of the panel | `https://panel.example.com` |
 | API token | the token from step 1 (typed hidden) |
-| Where NexusInfra's `.env` is | `server`, then the panel server's address, your SSH user there and the `.env`'s path (it is read over ssh, and only its place is remembered) |
+| Store the token (Windows) | Enter (`yes`): the next session does not ask for it |
+| Where is NexusInfra's .env | Enter (`server`) |
+| Panel server: address, SSH user, SSH port, SSH private key file | the panel server's address, your user there, Enter for port `22`, and the key file, or Enter with your own key |
+| Panel server: path of the .env | e.g. `/home/tom/nexusinfra/.env`. It is read over ssh, and only its place is remembered |
 | Address of the machine | the VM's public IP address |
-| SSH user, port | `azureuser`, `22` |
+| SSH user, SSH port | `azureuser`, and Enter for `22` |
 | SSH private key file | `~/.ssh/azure.pem`, or empty with your own key |
-| Node name, location | the defaults are fine, e.g. `node-20-31-4-5`, or a location such as `azure-westeurope` |
+| Node name, Location | Enter for the name; a location such as `azure-westeurope` |
 | How does the panel reach the agent | Enter: `outbound` is proposed when your panel can do it |
 | Encrypt that traffic | Enter (`yes`) |
 | Let NexusFleet do that now | Enter (`yes`): it puts the files on the NexusInfra server; the panel is gone for about a minute. With `no` it shows two commands to run there yourself |
+| Add another machine | Enter (`no`) |
+| Install now | Enter (`yes`), after you read the plan |
+| Save these machines | Enter (`yes`), at the end |
 
 The setup then checks the VM. A failed check comes with a `Fix:` sentence: do what it says, then answer `retry`.
 It shows the plan, and after your `yes` it installs Docker and the agent, registers the node and waits until the

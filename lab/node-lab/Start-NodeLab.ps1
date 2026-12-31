@@ -77,6 +77,10 @@ $envFile = Join-Path -Path $keyFolder -ChildPath '.env'
 $compose = @('compose', '--project-directory', $PSScriptRoot, '--env-file', $envFile)
 
 if ($Remove) {
+    if (-not (Test-Path -Path $envFile)) {
+        Write-Verbose 'There is no lab to remove.'
+        return
+    }
     if ($PSCmdlet.ShouldProcess('nexusfleet-node-lab', 'Remove the lab containers and volumes')) {
         # With the profiles, so an orchestrator-migrate container and the runner and node4 are removed too.
         docker @compose --profile migrate --profile fleet down --volumes --remove-orphans
@@ -94,9 +98,8 @@ if (-not (Test-Path -Path $keyPath)) {
     if ($LASTEXITCODE -ne 0) { throw 'ssh-keygen failed' }
 }
 $knownHosts = Join-Path -Path $keyFolder -ChildPath 'known_hosts'
-if (-not (Test-Path -Path $knownHosts)) {
-    New-Item -Path $knownHosts -ItemType File | Out-Null
-}
+# Empty at every start: a rebuilt image has new host keys, and ssh would refuse those (accept-new, never "no").
+New-Item -Path $knownHosts -ItemType File -Force | Out-Null
 if (-not (Test-Path -Path $envFile)) {
     $random = { [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(24)).ToLower() }
     $lines = @(

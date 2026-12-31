@@ -8,20 +8,21 @@ runs against the node lab (`../node-lab/`), which needs only Docker.
 A NexusInfra community install the VMs can reach, for example on your own machine or a separate VM
 (`deploy/community` in the NexusInfra repository, at least v0.4.0). Two things differ from a single-machine install:
 
-- **The broker must be reachable from the VMs.** Since NexusInfra's `fleet-support` changes (on its `dev` branch,
-  in the next release; see [docs/nexusinfra-wijzigingen.md](../../docs/nexusinfra-wijzigingen.md)):
+- **The broker must be reachable from the VMs.** With NexusInfra 0.4.1 or later:
   - the installer (`deploy/install.sh` or `install.ps1`) asks for the address to publish the broker on and writes
     it as `BROKER_BIND`. With an `.env` of your own, set `BROKER_BIND` to the control plane's address on the lab
     network, then `docker compose up -d`;
   - the installer writes a broker user and password (`RABBITMQ_USER`, `RABBITMQ_PASS`). With a hand-written
     `.env`, set both before the first start. RabbitMQ refuses `guest` from another machine.
 
-  The agents then connect with `amqp://<user>:<password>@<control-plane-address>:5672`. With the 0.4.0 bundle, add
-  `ports: ['<lab-address>:5672:5672']` to its `rabbitmq` service yourself.
-- **The orchestrator must reach the agents** on `http://<vm-address>:9100` (that is each VM's `agentUrl`); see
+  With the 0.4.0 bundle, add `ports: ['<lab-address>:5672:5672']` to its `rabbitmq` service yourself. The guided setup can
+  encrypt this connection; it is then port 5671.
+- **The orchestrator must reach the agents** on port 9101 of each VM: Caddy, which NexusFleet puts in front of the agent
+  and which lets only the NexusInfra server in. The agent's own port 9100 stays closed. See
   [over the internet](#over-the-internet-without-a-vpn).
 
-Note the `INTERNAL_API_TOKEN` from the control plane's `.env`: the agents need the same value.
+The agents need three values from the control plane's `.env`: `RABBITMQ_USER`, `RABBITMQ_PASS` and `INTERNAL_API_TOKEN`.
+The guided setup reads them there itself; for the demo script you store them once (section 3).
 
 In the panel: sign in as the admin, create an API token with the scopes **write** and **admin** (`POST /me/tokens`,
 or the panel's API token page).
@@ -36,8 +37,8 @@ directly. Four connections have to work:
 |---|---|---|---|
 | the admin machine (NexusFleet) | each host | 22 | ssh, key |
 | the admin machine | the gateway | 9400 | HTTP, API token |
-| each host's agent | the broker | 5672 | AMQP, broker password |
-| the orchestrator | each host's agent | 9100 | HTTP, `INTERNAL_API_TOKEN` |
+| each host's agent | the broker | 5672, or 5671 with TLS | AMQP(S), broker password |
+| the orchestrator | Caddy on each host | 9101 | HTTP(S), `INTERNAL_API_TOKEN` |
 
 The last row is the one people forget: deploying, files, the console and backups are calls from the orchestrator
 **to** the agent. A node whose heartbeats arrive is *healthy* even when that direction is closed. NexusFleet's
@@ -54,20 +55,17 @@ For example the control plane on a desktop at home (Docker Desktop, home address
 
    | Outside | To | For |
    |---|---|---|
-   | 5672 | `192.168.0.6:5672` | the broker: the agents |
+   | 5672, or 5671 with TLS | the same port on `192.168.0.6` | the broker: the agents |
    | 9400 | `192.168.0.6:9400` | the gateway: NexusFleet and the panel's API |
 
-   And in Windows Firewall an inbound rule for those two ports.
+   And in Windows Firewall an inbound rule for those ports.
 3. **The NexusInfra installer:** answer its broker question with the desktop's own address (`192.168.0.6`): that is
    where the router forwards to. It writes `BROKER_BIND` and prints the broker URL with that address; the agents
    come in from outside, so theirs has the public name: `amqp://nexusinfra:<RABBITMQ_PASS>@nexus.<your-domain>:5672`.
-4. **NexusFleet's `config/nexusinfra.local.psd1`:**
+4. **NexusFleet:** connect once with the public name. It remembers the address, and uses the same name for the broker:
 
    ```powershell
-   @{
-       Api    = @{ BaseUrl = 'http://nexus.<your-domain>:9400'; AllowUnencryptedHttp = $true }
-       Broker = @{ Host = 'nexus.<your-domain>' }
-   }
+   Connect-NexusInfra -BaseUrl http://nexus.<your-domain>:9400 -AllowUnencryptedHttp -Save
    ```
 
 `AllowUnencryptedHttp` sends the API token unencrypted, with a warning every run. For anything beyond the demo, put
@@ -79,30 +77,33 @@ broker: AMQP is not HTTP.
 
 | Host | `address` (ssh) | `agentUrl` (the orchestrator calls it) | Open |
 |---|---|---|---|
-| a cloud VM (Azure, or any VPS) | its public address | default: `http://<public address>:9100` | in the network security group: 22, and 9100 only from the home address |
-| a VM at home, next to the control plane (VirtualBox, bridged) | `nexus.<your-domain>`, `port` 2222 (router: 2222 → the VM's 22) | `http://<the VM's home address>:9100`: the orchestrator is on the same network | nothing for 9100 |
+| a cloud VM (Azure, or any VPS) | its public address | nothing to fill in: the public address on port 9101 | in the network security group: 22, and 9101 only from the home address |
+| a VM at home, next to the control plane (VirtualBox, bridged) | `nexus.<your-domain>`, `port` 2222 (router: 2222 → the VM's 22) | `http://<the VM's home address>:9101`: the orchestrator is on the same network | nothing for 9101 |
 | a VM on a laptop at school | its address on the laptop | none: `"reach": "outbound"` | nothing: its agent connects to `wss://nexus.<your-domain>/agent-link` itself |
 
 The orchestrator at home can never open a connection to the laptop VM at school: the school's network is in between,
 and no port forwarding at home changes that. So that host gets `"reach": "outbound"`: its agent connects to the
 control plane over the agent link, through the same gateway as the panel, and the control plane's calls come back
-over that connection ([agent-link.md](../../docs/agent-link.md), K11). It needs a NexusInfra with the agent link
-(NexusInfra #416) and TLS in front of the gateway (`wss://`). Until then, this host shows criterion 3 honestly: it
+over that connection ([agent-link.md](../../docs/agent-link.md), K11). It needs NexusInfra 0.4.1 or later
+and TLS in front of the gateway (`wss://`). Without those, this host shows criterion 3 honestly: it
 fails at `AgentReachable` with the reason, and the other hosts are not stopped by it. Run NexusFleet itself from the
 laptop.
 
 The broker still needs its own port (5672) from every host, also the outbound one: a network that only lets 443
 out (some school and guest networks) blocks the heartbeats. Test the school network beforehand.
 
-Two things to check before the demo:
+Three things to check before the demo:
 - **The broker from each host:** `Test-NexusHost` checks it from the host itself (`Broker`).
 - **The VM at home and the public name:** that VM reaches the broker through `nexus.<your-domain>`, so through the
   router from the inside. Not every router allows that (*NAT loopback*). If its `Broker` check fails, add
   `192.168.0.6 nexus.<your-domain>` to its `/etc/hosts`.
+- **The VM at home and Caddy:** NexusFleet lets in the address behind the panel's name, so the public one. The
+  orchestrator reaches the VM at home from its home address, and Caddy refuses it. `AgentReachable` then names the refused
+  address. Put both in `Agent.Proxy.AllowFrom` in the file `config.psd1` of your user folder
+  ([security.md](../../docs/security.md)).
 
-**Security in the MVP:** the broker password and the `INTERNAL_API_TOKEN` travel unencrypted. The security group on
-the cloud VM (9100 only from home) and a broker user of its own limit that for the demo. Closing it properly is the
-extra "secured connection": Caddy as the only entry with an IP allowlist, TLS and `amqps://`, a broker user per node.
+**Security.** Caddy guards the agent from the first installation. The traffic itself is encrypted once the guided setup did
+its step on the NexusInfra server (answer `yes` to *Encrypt that traffic*); until then `Install-NexusNode` warns about it.
 
 ## 2. Each VM
 
@@ -117,15 +118,13 @@ extra "secured connection": Caddy as the only entry with an IP allowlist, TLS an
   echo '<your public key>' > /home/fleet/.ssh/authorized_keys
   chown fleet:fleet /home/fleet/.ssh/authorized_keys && chmod 600 /home/fleet/.ssh/authorized_keys
   ```
-- Port 22 reachable from the admin machine; port 9100 reachable from the control plane.
+- Port 22 reachable from the admin machine; port 9101 reachable from the control plane.
 - The broker reachable from the VM: `Test-NexusHost` checks this (`Broker`).
-
-Docker-published ports bypass `ufw`; restricting 9100 to the orchestrator is part of the "secured connection" extra.
 
 VMs in VirtualBox: [vm-template/](../vm-template/README.md) makes a template and linked clones in two commands. What
 counted in the lab-VM demo of 2026-12-04:
 
-- **Bridged network**, so the control plane reaches port 9100 and your machine reaches port 22 directly.
+- **Bridged network**, so the control plane reaches port 9101 and your machine reaches port 22 directly.
 - **1 vCPU per VM when Hyper-V is on** (Docker Desktop on Windows): VirtualBox on top of Hyper-V gives soft lockups,
   and a VM that hangs looks like a broken node.
 - **A snapshot `fresh`** before the first run; restore it for every new demo run, so the first run really starts from
@@ -135,20 +134,16 @@ counted in the lab-VM demo of 2026-12-04:
 
 ## 3. The admin machine
 
-PowerShell 7.6, OpenSSH client, and SecretManagement with a vault:
+PowerShell 7.6 and the OpenSSH client. On Windows nothing else: NexusFleet keeps the secrets in a file that only your
+Windows account can decrypt. On Linux and macOS a SecretManagement vault, see
+[security.md](../../docs/security.md).
+
+Connect and store the secrets once. NexusFleet remembers the address, and asks for the three values of the `.env`:
 
 ```powershell
-Install-Module Microsoft.PowerShell.SecretManagement, Microsoft.PowerShell.SecretStore -Scope CurrentUser
-Register-SecretVault -Name NexusFleet -ModuleName Microsoft.PowerShell.SecretStore -DefaultVault
-```
-
-`config/nexusinfra.local.psd1` (git-ignored) with your addresses, e.g.:
-
-```powershell
-@{
-    Api    = @{ BaseUrl = 'http://192.168.56.1:9400'; AllowUnencryptedHttp = $true }   # $true only on a lab network
-    Broker = @{ Host = '192.168.56.1' }
-}
+Import-Module ./NexusFleet.psd1
+Connect-NexusInfra -BaseUrl http://192.168.56.1:9400 -AllowUnencryptedHttp -Save   # http only on a lab network
+Set-NexusAgentSecret
 ```
 
 `config/inventory.json` (git-ignored), e.g. three VMs and one host that cannot work, to show criterion 3:
@@ -165,15 +160,6 @@ Register-SecretVault -Name NexusFleet -ModuleName Microsoft.PowerShell.SecretSto
 }
 ```
 
-Store the secrets once:
-
-```powershell
-Import-Module ./NexusFleet.psd1
-Connect-NexusInfra -Token (Read-Host -AsSecureString 'API token') -Save
-Set-Secret -Name NexusFleet-RabbitMqUrl -Secret (Read-Host -AsSecureString 'RABBITMQ_URL')
-Set-Secret -Name NexusFleet-InternalApiToken -Secret (Read-Host -AsSecureString 'INTERNAL_API_TOKEN')
-```
-
 ## 4. The demo
 
 ```powershell
@@ -187,9 +173,12 @@ the three "Klaar als" criteria on the results, and writes to `lab/demo/results/<
 `summary.md` (times and criteria, for the report), `measurements.json`, `results.json`, `status.json`, `status.csv`.
 Compare the installation time with the manual baseline of E0 (#15).
 
-To run it again on fresh VMs: restore a VM snapshot (best), or remove what NexusFleet installed:
-`sudo docker rm -f nexusinfra-node-agent; sudo rm -f /etc/nexusinfra/agent.env; sudo apt-get remove -y docker.io`,
-and delete the nodes in the panel.
+To run it again on fresh VMs, restore the snapshot `fresh` (best). Or remove what NexusFleet installed; Docker then stays on
+the VM, so the next installation is faster than a real first one:
+
+```powershell
+Import-NexusInventory ./config/inventory.json | Where-Object Name -NE 'node-broken' | Remove-NexusNode -Confirm:$false
+```
 
 ## 5. Backups (extra)
 
