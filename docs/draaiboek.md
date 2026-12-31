@@ -109,7 +109,7 @@ $hosts | Get-NexusFleetStatus | Export-NexusFleetStatus -Path ./status.csv
 |---|---|---|
 | Controle vooraf | Elke controle slaagt, of zegt met `Fix:` wat je moet doen | |
 | Dry run | Toont de stappen, er verandert niets | |
-| Installatie | Een live balk per machine; daarna `Success` `True` | |
+| Installatie | Een live balk per machine; daarna `Success` `True`. Ook twee waarschuwingen over verkeer zonder encryptie: dat klopt voor dit lab, zie A5 | |
 | Tweede run | `Changed` is `False` en het gaat veel sneller | |
 | Status | Beide nodes `healthy` | |
 | Export | `status.csv` bevat beide nodes. Gooi het daarna weg: `Remove-Item ./status.csv` | |
@@ -187,7 +187,7 @@ Get-NexusServer -Name backup-demo
 
 | Test | Verwacht | Resultaat |
 |---|---|---|
-| Herstart met `-WhatIf` | Alleen het plan | |
+| Herstart met `-WhatIf` | Alleen het plan, met de naam `backup-demo` | |
 | Herstart echt | `backup-demo` draait daarna weer | |
 | Drift zoeken | `node-lab2` heeft `InSync` `False` | |
 | Drift herstellen | `Repaired` `True` | |
@@ -268,7 +268,7 @@ docker exec nexusfleet-node-lab-rabbitmq rabbitmqctl list_users
 
 | Test | Verwacht | Resultaat |
 |---|---|---|
-| `node-lab1` | Geweigerd, met de reden; er verandert niets | |
+| `node-lab1` | Geweigerd, met de reden; er verandert niets (`BrokerUser` is `Unknown`: zover kwam NexusFleet niet) | |
 | `node-lab2` | `Success` `True`, en weg uit `Get-NexusFleetStatus` | |
 | `list_users` | `nexusfleet-node-lab2` bestaat niet meer | |
 
