@@ -91,7 +91,8 @@ staat al vanzelf aan (K54); de wizard stelt nog één vraag, met "yes" als stand
 
 - *Het verkeer versleutelen?* Dat zet TLS aan naar de broker, en bij NexusInfra 0.4 ook naar de agent. Daarvoor moeten er
    bestanden op de NexusInfra-server staan. `Export-NexusFleetCertificate -ServerFolder` schrijft ze eerst op je computer.
-- *Zal NexusFleet dat nu doen?* Deze vraag komt alleen als NexusFleet die server al via ssh bereikt. Na een "yes" zet
+- *Zal NexusFleet dat nu doen?* Deze vraag komt alleen als NexusFleet die server al via ssh bereikt. Stap 3 bewaart waar
+   die server staat, dus de wizard leest de config daarna opnieuw; anders kwam de vraag in de eerste run niet (#353). Na een "yes" zet
    `Install-NexusServerFile` de bestanden daar neer en herstart het de broker en het paneel (K55, zie
    [beveiligde-verbinding.md](beveiligde-verbinding.md), deel 6). Bij "no" of een fout toont de wizard twee opdrachten die
    je zelf uitvoert.

@@ -456,6 +456,21 @@ Describe 'Start-NexusFleetSetup' {
         }
     }
 
+    It 'goes on with the place of the .env it just saved, so the server step can be offered in the first run (#353)' {
+        $saved = @{ Value = $false }
+        $withServer = $config.Clone()
+        $withServer.ControlPlane = @{ EnvFile = '/opt/nexusinfra/.env'; Host = 'panel.test'; User = 'admin'; Port = 22; KeyFile = '' }
+        Mock -ModuleName NexusFleet -CommandName Get-NexusConfig -MockWith { if ($saved.Value) { $withServer } else { $config } }
+        Mock -ModuleName NexusFleet -CommandName Get-NexusSetupSecret -MockWith {
+            $saved.Value = $true
+            @{ RabbitMqUrl = (ConvertTo-SecureString -String 'amqp://u:p@panel.test:5672' -AsPlainText -Force); InternalApiToken = (ConvertTo-SecureString -String 'x' -AsPlainText -Force) }
+        }
+
+        $null = Start-NexusFleetSetup
+
+        Should -Invoke -ModuleName NexusFleet -CommandName Set-NexusSetupProtection -Times 1 -Exactly -ParameterFilter { $Config.ControlPlane.Host -eq 'panel.test' }
+    }
+
     It 'does not remember where the .env is with -WhatIf (#280)' {
         Mock -ModuleName NexusFleet -CommandName Get-NexusControlPlaneSecret -MockWith {
             @{ RabbitMqUrl = [System.Net.NetworkCredential]::new('', 'amqp://nexusinfra:from-env@panel.test:5672').SecurePassword; InternalApiToken = $secret }
