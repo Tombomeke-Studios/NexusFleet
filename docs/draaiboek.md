@@ -24,7 +24,8 @@ Open Claude Code in de map van de repo, op `dev`, met Docker Desktop aan. Plak d
    beginnen in een nieuw venster" uit. Zet `$lab`, `$server`, `$node` en `$veilig` opnieuw met de regels uit het onderdeel zelf.
 3. Vergelijk elk resultaat met de tabel. Klopt iets niet, noteer dan de opdracht, de letterlijke melding en de `Fix:`-zin,
    en ga verder met het volgende onderdeel. **Herstel niets** en verander geen bestand in de repo.
-4. Sla A2 (het menu) en de test met Ctrl+C in A3 over: die vragen een echt toetsenbord. Die doet Tom.
+4. Sla over wat een echt toetsenbord of een wachtwoord vraagt: A2 (het menu), de test met Ctrl+C in A3, en in A7 het menu en
+   het inloggen in de browser. Die doet Tom.
 5. Doe niets uit deel B of C. De tijdmeting E0 is van Tom.
 6. Blijf van alles af wat niet van het lab is. De containers van het lab heten `nexusfleet-node-lab...` en
    `nexusfleet-portainer-lab...`. Op deze pc kan ook een echte NexusInfra draaien.
@@ -41,8 +42,8 @@ Open Claude Code in de map van de repo, op `dev`, met Docker Desktop aan. Plak d
 Nodig: Docker Desktop (aan het draaien), PowerShell 7.6 in Windows Terminal, en de repo. Voer alles uit in de map van de repo:
 
 ```powershell
-git switch dev
-git pull
+git switch dev                 # al uitgecheckt in een andere worktree? git switch --detach origin/dev
+git pull                       # niet nodig na --detach; doe dan vooraf git fetch
 $PSVersionTable.PSVersion      # 7.6 of hoger
 ```
 
@@ -269,7 +270,7 @@ docker exec nexusfleet-node-lab-rabbitmq rabbitmqctl list_users
 | Test | Verwacht | Resultaat |
 |---|---|---|
 | `node-lab1` | Geweigerd, met de reden; er verandert niets (`BrokerUser` is `Unknown`: zover kwam NexusFleet niet) | |
-| `node-lab2` | `Success` `True`, en weg uit `Get-NexusFleetStatus` | |
+| `node-lab2` | `Success` `True`. `Get-NexusFleetStatus` toont hem nog als `not registered`: hij staat nog in je `inventory.json`, en die past NexusFleet bij het verwijderen niet aan | |
 | `list_users` | `nexusfleet-node-lab2` bestaat niet meer | |
 
 Opruimen:
@@ -318,7 +319,17 @@ Remove-Item Env:NEXUSFLEET_HOME, Env:NEXUSFLEET_CONFIG
 
 # Deel B. Testen op echte VM's
 
-**Open een nieuw venster**, zonder `NEXUSFLEET_HOME` en `NEXUSFLEET_CONFIG` van het lab. Zet elke VM terug op zijn snapshot `fresh`. Je VM's en NexusInfra klaarzetten staat in [`lab/demo/README.md`](../lab/demo/README.md). Welke vragen de begeleide setup stelt en wat je antwoordt, staat in [getting-started.md](getting-started.md#4-run-the-guided-setup).
+**Open een nieuw venster**, zonder `NEXUSFLEET_HOME` en `NEXUSFLEET_CONFIG` van het lab. Zet elke VM terug op zijn snapshot `fresh`.
+
+**Zet daarna de klok juist.** Is een snapshot gemaakt terwijl de VM draaide, dan staat de klok na het terugzetten nog op die oude datum. Apt weigert dan zijn pakketlijsten ("not valid yet") en de stap Docker mislukt. Doe dit voor elke VM, en kijk of de datum klopt:
+
+```powershell
+ssh -i ~/.ssh/nexusfleet_lab fleet@<ip> 'sudo systemctl restart chrony; sleep 8; date'
+```
+
+Antwoordt een VM na een paar minuten nog niet, dan hangt hij tijdens het opstarten: kies *Machine → Reset* in VirtualBox.
+
+Je VM's en NexusInfra klaarzetten staat in [`lab/demo/README.md`](../lab/demo/README.md). Welke vragen de begeleide setup stelt en wat je antwoordt, staat in [getting-started.md](getting-started.md#4-run-the-guided-setup).
 
 | Test | Hoe | Verwacht | Resultaat |
 |---|---|---|---|
@@ -327,10 +338,10 @@ Remove-Item Env:NEXUSFLEET_HOME, Env:NEXUSFLEET_CONFIG
 | Beveiliging via de setup | Neem eerst een snapshot van je NexusInfra-VM. Zelfde setup: kies `server` bij de vraag waar de `.env` staat, en daarna Enter bij *Encrypt that traffic* en bij *Let NexusFleet do that now* | Het paneel is ongeveer een minuut weg en komt terug. De node wordt `healthy`, zonder waarschuwingen | |
 | Nagaan op de server | Op je NexusInfra-VM, in de map van `docker-compose.yml`: `sudo docker compose exec rabbitmq rabbitmq-diagnostics listeners` | Poort 5671 met `amqp/ssl` | |
 | Eén commando | `Add-NexusNode -Address <ip> -User fleet -KeyFile <sleutel>` | `healthy` | |
-| Verse VM met wachtwoord | `Add-NexusNode -Address <ip> -User <gebruiker>` | Vraagt het wachtwoord één keer en zet sleutel en sudo zelf klaar | |
+| Verse VM met wachtwoord | `Add-NexusNode -Address <ip> -User <gebruiker>` | Vraagt het wachtwoord één keer en zet sleutel en sudo zelf klaar. De VM's van de template laten geen wachtwoord toe: zet op de VM eerst `PasswordAuthentication yes`, of neem een gewone Ubuntu-VM | |
 | De drie criteria | `./lab/demo/Invoke-NexusDemo.ps1 -InventoryPath <jouw inventory.json>`, met een `node-broken` erin | Drie criteria houden; noteer de tijden naast E0 | |
-| Node buiten je netwerk | Een Azure-VM, of een machine met `reach` op `outbound` | `healthy`, zonder VPN | |
-| Poort van buitenaf | Vanaf een **andere** machine: `Test-NetConnection <ip> -Port 9100` | `TcpTestSucceeded` `False` | |
+| Node buiten je netwerk | Een Azure-VM, of een machine met `"reach": "outbound"` in een inventaris, en dan `Add-NexusNode -Path <bestand>` | `healthy`, zonder VPN | |
+| Poort van buitenaf | Vanaf een **andere** machine: `Test-NetConnection <ip> -Port 9100` | `TcpTestSucceeded` `False`. Poort 9101 (Caddy) is wel open, maar geeft alleen de NexusInfra-server antwoord | |
 | Backup | Stappen van A4 met een server op je VM | Zoals in A4 | |
 
 ---

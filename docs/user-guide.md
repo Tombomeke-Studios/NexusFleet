@@ -615,6 +615,8 @@ node-home01    True    True Removed Removed NotUsed
 - Only what is there is removed, so a second run changes nothing.
 - The agent container and its env file (with the secrets) are removed. Docker and the backups volume stay.
 - A machine that is gone: `-IgnoreUnreachableHost` deregisters the node without the host.
+- The machine stays in your inventory file. As long as it is there, `Get-NexusFleetStatus` shows it as `not registered`;
+  delete its entry when you do not want it back.
 - With `Broker.PerNodeUser` (K45) the node's own broker user `nexusfleet-<node>` is deleted right after the node, before
   the agent: `BrokerUser` is then `Removed`, and that node's broker password stops working at once, also for a
   machine that is gone. Without the switch it says `NotUsed`.

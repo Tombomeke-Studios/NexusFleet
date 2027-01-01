@@ -87,6 +87,16 @@ Found by reading every file of `src/` and `runner/` against CLAUDE.md section 8 
 - [x] Name the right port and the real problem in three error messages (#281)
 - [x] Keep the runner running when a caller disconnects before its answer (#288)
 
+## Running the demo guide on the lab and on real VMs (2027-01-01)
+
+Found by running parts A and B of `docs/draaiboek.md`. Branch `feature/runbook-fixes`.
+- [x] `Export-NexusFleetStatus` used a parameter that PowerShell 7.7 warns about (#350)
+- [x] The demo guide: what Claude Code skips, a removed node in the inventory, the clock after a snapshot (#351)
+- [x] With nothing stored yet, NexusFleet asked for a vault password without saying why (#352)
+- [x] The guided setup did not offer to do the server step in its first run (#353)
+- [x] A dry run with several hosts left its background job behind (#354)
+- [x] The demo said "a second run changes nothing" when no host was installed (#355)
+
 ## Second bug hunt, before Tom tests everything (2026-12-30)
 
 Found by reading `src/` again, and by running the host scripts for real in bash (`tests/shell/`). Branch `feature/bug-hunt-2`.

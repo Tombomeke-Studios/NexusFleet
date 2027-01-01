@@ -68,6 +68,7 @@ changed.
 | Step | Error | Cause and fix |
 |---|---|---|
 | `Docker` | "Could not install Docker on ... (exit 100): E: ..." | apt could not install the package. Is there internet access, and a working apt source? The last lines of apt's output are in the error |
+| `Docker` | apt says a release file "is not valid yet" | The host's clock is behind, often after restoring a snapshot of a running VM. Set it right with `sudo systemctl restart chrony` (Ubuntu 26.04; else `sudo systemctl restart systemd-timesyncd`), check it with `date`, and run the command again |
 | `Docker` | "Docker was installed but the daemon does not answer" | Look at `sudo systemctl status docker` on the host |
 | `RegisterNode` | `NexusApi.Forbidden` | The token lacks `write` or `admin` |
 | (before any step) | `NexusFleet.BrokerUrlInvalid`: "The broker URL (RABBITMQ_URL) is not valid" | The stored or given broker URL has `<` `>` of an example, a space, no user or password, or is not `amqp://`/`amqps://`. Store it again with `Set-NexusAgentSecret`, which builds it for you. "it points to localhost": see the `Broker` row of the preflight above |
