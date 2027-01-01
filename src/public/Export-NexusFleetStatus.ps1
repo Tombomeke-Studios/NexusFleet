@@ -118,7 +118,7 @@ function Export-NexusFleetStatus {
             $document | ConvertTo-Json -Depth 4 | Set-Content -Path $fullPath -Encoding utf8
         }
         else {
-            @($rows) | Export-Csv -Path $fullPath -NoTypeInformation -Encoding utf8
+            @($rows) | Export-Csv -Path $fullPath -Encoding utf8
         }
         Write-NexusLog -Context $run -Message "Exported $($statuses.Count) node(s) to $fullPath as $Format"
         Get-Item -Path $fullPath

@@ -177,6 +177,15 @@ Describe 'Export-NexusFleetStatus' {
         $rows[0].PSObject.Properties.Name | Should -Contain 'AgentState'
     }
 
+    It 'writes CSV without a warning, and without a type line (obsolete parameter on PowerShell 7.7)' {
+        $path = Join-Path -Path $TestDrive -ChildPath 'quiet.csv'
+
+        $null = $statuses | Export-NexusFleetStatus -Path $path -WarningVariable warned -WarningAction SilentlyContinue
+
+        $warned | Should -BeNullOrEmpty
+        (Get-Content -Path $path -TotalCount 1) | Should -Not -Match '^#TYPE'
+    }
+
     It 'uses -Format over the extension' {
         $path = Join-Path -Path $TestDrive -ChildPath 'status.txt'
 
