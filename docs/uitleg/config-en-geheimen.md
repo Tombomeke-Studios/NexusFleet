@@ -114,7 +114,9 @@ hosts. Een fout stopt de run dus voordat er een host aangeraakt wordt.
 - **DPAPI op Windows, geen bestand op Linux/macOS.** Op Linux en macOS versleutelt `Export-Clixml` een `SecureString`
   niet. Een "beveiligd" bestand met rechten `600` is nog altijd een leesbaar geheim op schijf (ook in back-ups).
   Daarom weigert NexusFleet daar en gebruikt het SecretManagement (K20). Op Windows is het bestand de standaard
-  (`Auto`); een geheim dat vroeger in een kluis bewaard werd, wordt nog altijd gevonden.
+  (`Auto`); een geheim dat vroeger in een kluis bewaard werd, wordt nog altijd gevonden. Zo'n oude kluis kan om zijn
+  wachtwoord vragen, en die vraag kun je niet overslaan. Daarom waarschuwt NexusFleet eerst, en met
+  `Secrets.Store = 'File'` opent het de kluis nooit (#352).
 - **Twee functies die weten waar een geheim staat.** De rest van de module vraagt een geheim op naam. Een andere
   opslag kiezen is daardoor één wijziging op één plek.
 - **De URL zelf bouwen.** Tom typte bij de demo de `<` en `>` van een voorbeeld mee in de URL (F6). Wie de delen

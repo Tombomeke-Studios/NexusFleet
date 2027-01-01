@@ -60,6 +60,7 @@ changed.
 | "the host refused the password for ..." | Check the user name and the password. The machine must allow password logins: `PasswordAuthentication yes` in `/etc/ssh/sshd_config` (the default on Ubuntu Server; cloud images turn it off, but those have a key already). Root may not log in with a password by default |
 | "sudo refused: the sudo password is wrong, or ... may not use sudo at all" | Give the sudo password with `-SudoPassword` when it differs from the login password. The user must be allowed to use sudo at all (on Ubuntu: the user made during the installation is in the group `sudo`) |
 | "sudo is not installed; log in as root once to prepare this host" | A minimal image without sudo: run Add-NexusNode once with `-User root`, which installs sudo |
+| "Vault ... requires a password" when NexusFleet starts (Windows) | Nothing is stored in your user folder yet, so NexusFleet looks in a SecretManagement vault of earlier. Do not need it? Press Ctrl+C, and put `Secrets = @{ Store = 'File' }` in the `config.psd1` of your [user folder](configuration.md#your-user-folder) |
 | The password prompt never comes, ssh says "Permission denied" at once | This computer's OpenSSH is older than 8.4 (`ssh -V`), which ignores `SSH_ASKPASS_REQUIRE` |
 
 ## Installation steps
@@ -67,6 +68,7 @@ changed.
 | Step | Error | Cause and fix |
 |---|---|---|
 | `Docker` | "Could not install Docker on ... (exit 100): E: ..." | apt could not install the package. Is there internet access, and a working apt source? The last lines of apt's output are in the error |
+| `Docker` | apt says a release file "is not valid yet" | The host's clock is behind, often after restoring a snapshot of a running VM. Set it right with `sudo systemctl restart chrony` (Ubuntu 26.04; else `sudo systemctl restart systemd-timesyncd`), check it with `date`, and run the command again |
 | `Docker` | "Docker was installed but the daemon does not answer" | Look at `sudo systemctl status docker` on the host |
 | `RegisterNode` | `NexusApi.Forbidden` | The token lacks `write` or `admin` |
 | (before any step) | `NexusFleet.BrokerUrlInvalid`: "The broker URL (RABBITMQ_URL) is not valid" | The stored or given broker URL has `<` `>` of an example, a space, no user or password, or is not `amqp://`/`amqps://`. Store it again with `Set-NexusAgentSecret`, which builds it for you. "it points to localhost": see the `Broker` row of the preflight above |

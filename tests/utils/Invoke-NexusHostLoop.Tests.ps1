@@ -122,7 +122,9 @@ Describe 'Invoke-NexusHostLoop with the live board' {
         Mock -ModuleName NexusFleet -CommandName Write-Progress -MockWith { }
         $run = & $module { param($Root) Initialize-NexusRunContext -LogRoot $Root } (Join-Path -Path $TestDrive -ChildPath 'logs')
         $loop = {
-            param($Items, $Run, $Throttle, $Function)
+            param($Items, $Run, $Throttle, $Function, [switch]$DryRun)
+            # What -WhatIf of a cmdlet does: every command below it inherits this.
+            if ($DryRun) { $WhatIfPreference = $true }
             Invoke-NexusHostLoop -InputObject $Items -FunctionName $Function -Parameter @{ Config = @{ Ssh = @{ ConnectTimeoutSeconds = 3 } }; RunContext = $Run } `
                 -FailureFunction ConvertTo-NexusPreflightFailure -ThrottleLimit $Throttle -Activity 'test'
         }
@@ -156,6 +158,15 @@ Describe 'Invoke-NexusHostLoop with the live board' {
         $run.Progress['node-1'].Started | Should -Not -BeNullOrEmpty
         @(Get-Job).Count | Should -Be $jobs
         $drawn.Count | Should -BeGreaterThan 2
+    }
+
+    It 'leaves no job behind in a dry run: -WhatIf is inherited, but not meant for NexusFleet''s own job (#354)' -Tag 'LocalSsh' {
+        $jobs = @(Get-Job).Count
+
+        $results = @(& $module $loop $items $run 2 'Get-NexusSshParameter' -DryRun)
+
+        $results | Should -HaveCount 3
+        @(Get-Job).Count | Should -Be $jobs
     }
 
     It 'leaves no board and no job behind when it is stopped halfway' {

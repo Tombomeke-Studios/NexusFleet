@@ -181,7 +181,8 @@ function Invoke-NexusHostLoop {
     finally {
         # Also after Ctrl+C: stop the hosts that still work, and leave a clean screen.
         $script:NexusProgressBoard = $callerBoard
-        if ($parallel.Job) { Remove-Job -Job $parallel.Job -Force }
+        # Also in a dry run (-WhatIf is inherited): the job is NexusFleet's own, not something of a host (#354).
+        if ($parallel.Job) { Remove-Job -Job $parallel.Job -Force -WhatIf:$false }
         if ($board) {
             Write-NexusProgressBoard -Board $board -Clear
             Write-NexusScreen -Close

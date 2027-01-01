@@ -27,7 +27,8 @@ clones of it. Not part of the module; the scripts are linted. What a VM must off
    ./lab/vm-template/New-NexusLabVm.ps1 -Count 3 -Subnet 192.168.0
    ```
 
-   It returns each VM with its IP. Restore the snapshot `fresh` before every demo run.
+   It returns each VM with its IP. Restore the snapshot `fresh` before every demo run,
+   and set the clock right after it: `sudo systemctl restart chrony` on the VM ([why](../demo/README.md)).
 4. Add them as nodes, for example with `Start-NexusFleetSetup`, or `Add-NexusNode -Address <ip> -User fleet -KeyFile
    ~/.ssh/nexusfleet_lab`. For the third MVP criterion, add an address where nothing listens (`node-broken`): its
    preflight fails while the others continue.

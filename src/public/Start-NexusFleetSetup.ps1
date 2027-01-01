@@ -140,6 +140,8 @@ function Start-NexusFleetSetup {
         Write-NexusSetupMessage -Message "  Every node's agent needs three values from NexusInfra's .env file. NexusFleet can read them there itself."
         $config = Get-NexusConfig
         $secrets = Get-NexusSetupSecret -Config $config -RunContext $run -CanStore:$canStore
+        # Read again: that step may just have saved where the .env is, and step 4 offers the server step with it (#353).
+        $config = Get-NexusConfig
 
         # 4. The machines, one by one, each checked by Test-NexusHost.
         Write-NexusSetupMessage -Message ''

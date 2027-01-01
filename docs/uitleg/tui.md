@@ -98,7 +98,8 @@ zouden tekenen, schrijven ze door elkaar. Daarom is het werk verdeeld:
    } while ($running)
    ```
    Zonder `-AsJob` wacht PowerShell op alle machines en kan het intussen niets tekenen.
-3. `finally` ruimt de job op, ook na Ctrl+C.
+3. `finally` ruimt de job op, ook na Ctrl+C. Er staat `-WhatIf:$false` bij `Remove-Job`: de cmdlets erven `-WhatIf`, en zonder
+   dat bleef na een dry run de job staan (#354).
 
 `$running` wordt vóór `Receive-Job` gelezen: zo komt er na het einde altijd nog één ronde, en gaat er geen resultaat
 verloren. De job staat ook in een hashtable (`$parallel.Job`), omdat een variabele die je in `& { }` zet daarbuiten niet

@@ -118,7 +118,9 @@ $criteria = @(
     }
     [pscustomobject]@{
         Criterion = '2. a second run changes nothing'
-        Holds     = @($second | Where-Object { $_.Success -and $_.Changed }).Count -eq 0 -and
+        # Without one installed host the second run proves nothing (#355).
+        Holds     = $succeeded.Count -gt 0 -and
+        @($second | Where-Object { $_.Success -and $_.Changed }).Count -eq 0 -and
         @($second | Where-Object Host -In $succeeded.Host | Where-Object { -not $_.Success }).Count -eq 0
         Detail    = "changed in the second run: $(@($second | Where-Object Changed).Host -join ', ')"
     }

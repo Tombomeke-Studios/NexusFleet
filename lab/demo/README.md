@@ -128,7 +128,9 @@ counted in the lab-VM demo of 2026-12-04:
 - **1 vCPU per VM when Hyper-V is on** (Docker Desktop on Windows): VirtualBox on top of Hyper-V gives soft lockups,
   and a VM that hangs looks like a broken node.
 - **A snapshot `fresh`** before the first run; restore it for every new demo run, so the first run really starts from
-  a fresh host and the second run proves that nothing changes.
+  a fresh host and the second run proves that nothing changes. A snapshot taken while the VM ran also restores its old
+  clock, and then apt refuses its package lists ("not valid yet") and the step Docker fails. So after restoring, run
+  `sudo systemctl restart chrony` on each VM, or reset the VM, and check `date`.
 - **`node-broken`**: an address where nothing listens (a closed port, or a free address on your network). Its preflight
   fails while the others become nodes: the third criterion.
 

@@ -53,11 +53,20 @@ Describe 'Get-NexusStoredToken and Save-NexusStoredToken' {
             }
         }
 
-        It 'still finds a secret stored earlier with SecretManagement when there is no file' {
+        It 'never opens the vault when the config says File (an old vault asks for its password)' {
+            Mock -CommandName Get-NexusConfig -MockWith { @{ Secrets = @{ Store = 'File' } } }
             Mock -CommandName Get-Secret -MockWith { $token }
 
-            $result = Get-NexusStoredToken -SecretName 'NexusFleet-ApiToken'
+            { Get-NexusStoredToken -SecretName 'NexusFleet-ApiToken' } | Should -Throw -ErrorId 'NexusFleet.TokenNotStored*'
+            Should -Invoke -CommandName Get-Secret -Times 0 -Exactly
+        }
 
+        It 'still finds a secret stored earlier with SecretManagement when there is no file, and says it looks there' {
+            Mock -CommandName Get-Secret -MockWith { $token }
+
+            $result = Get-NexusStoredToken -SecretName 'NexusFleet-ApiToken' -WarningVariable warned -WarningAction SilentlyContinue
+
+            "$warned" | Should -Match "may ask for its password.*Secrets.Store = 'File'"
             $result | Should -BeOfType [securestring]
             Should -Invoke -CommandName Get-Secret -Times 1 -Exactly -ParameterFilter { $Name -eq 'NexusFleet-ApiToken' }
         }
