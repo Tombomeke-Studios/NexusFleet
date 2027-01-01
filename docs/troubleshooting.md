@@ -60,6 +60,7 @@ changed.
 | "the host refused the password for ..." | Check the user name and the password. The machine must allow password logins: `PasswordAuthentication yes` in `/etc/ssh/sshd_config` (the default on Ubuntu Server; cloud images turn it off, but those have a key already). Root may not log in with a password by default |
 | "sudo refused: the sudo password is wrong, or ... may not use sudo at all" | Give the sudo password with `-SudoPassword` when it differs from the login password. The user must be allowed to use sudo at all (on Ubuntu: the user made during the installation is in the group `sudo`) |
 | "sudo is not installed; log in as root once to prepare this host" | A minimal image without sudo: run Add-NexusNode once with `-User root`, which installs sudo |
+| "Vault ... requires a password" when NexusFleet starts (Windows) | Nothing is stored in your user folder yet, so NexusFleet looks in a SecretManagement vault of earlier. Do not need it? Press Ctrl+C, and put `Secrets = @{ Store = 'File' }` in the `config.psd1` of your [user folder](configuration.md#your-user-folder) |
 | The password prompt never comes, ssh says "Permission denied" at once | This computer's OpenSSH is older than 8.4 (`ssh -V`), which ignores `SSH_ASKPASS_REQUIRE` |
 
 ## Installation steps

@@ -8,8 +8,9 @@ function Get-NexusStoredToken {
     says where to look (config Secrets.Store, K20):
 
       File              <user folder>/secrets/<name>.clixml, read with Import-Clixml (Windows: DPAPI-encrypted).
-                        When there is no such file, a secret stored earlier with SecretManagement is still found,
-                        so secrets stored before K20 keep working.
+                        With Auto, and no such file, a secret stored earlier with SecretManagement is still found,
+                        so secrets stored before K20 keep working; a warning says so first, because the vault may ask
+                        for its password (#352). With File the vault is never opened.
       SecretManagement  Get-Secret from the default vault.
 
     Gives a clear error, with how to store the secret, when nothing is stored or SecretManagement is missing.
@@ -43,7 +44,8 @@ function Get-NexusStoredToken {
         [string]$StoreHint = 'Connect-NexusInfra (it asks for the token and stores it)'
     )
 
-    $store = Get-NexusSecretStore -Store (Get-NexusConfig).Secrets.Store
+    $configured = (Get-NexusConfig).Secrets.Store
+    $store = Get-NexusSecretStore -Store $configured
     $file = Join-Path -Path (Get-NexusUserFolder) -ChildPath "secrets/$SecretName.clixml"
     $secret = $null
     # When something is wrong, $problem gets the message; the error is raised once, below.
@@ -59,7 +61,12 @@ function Get-NexusStoredToken {
             "Store it again with: $StoreHint ($($_.Exception.Message))"
         }
     }
-    elseif (Get-Command -Name Get-Secret -ErrorAction SilentlyContinue) {
+    elseif ($configured -ne 'File' -and (Get-Command -Name Get-Secret -ErrorAction SilentlyContinue)) {
+        # On Windows (Auto) this is a vault of an older NexusFleet. Say so first: the vault itself may ask for a password.
+        if ($store -eq 'File') {
+            Write-Warning -Message ("No $Label in your user folder, so NexusFleet looks in your SecretManagement vault, which may ask " +
+                "for its password. To leave the vault alone, set Secrets.Store = 'File' in $(Join-Path -Path (Get-NexusUserFolder) -ChildPath 'config.psd1').")
+        }
         try {
             $secret = Get-Secret -Name $SecretName -ErrorAction Stop
         }

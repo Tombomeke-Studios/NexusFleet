@@ -34,7 +34,8 @@ default is `Auto` (K20, decided on 2026-12-10):
 | Windows | a file per secret in your user folder, `secrets/<name>.clixml`, written with `Export-Clixml` | `Export-Clixml` encrypts a SecureString with DPAPI: only your Windows account on this computer can decrypt it. No extra module, no vault password. A copy of the file on another computer or account cannot be read |
 | Linux, macOS | SecretManagement, in its default vault | On these systems `Export-Clixml` does **not** encrypt a SecureString: the file would hold the secret as plain hex. NexusFleet never stores a secret there silently. Without SecretManagement, `Save-NexusStoredToken` refuses (`NexusFleet.SecretManagementMissing`) and you pass the secrets as parameters, or `Connect-NexusInfra` asks the token again in the next session |
 
-On Windows a secret stored earlier with SecretManagement is still found when there is no file. `Secrets.Store =
+On Windows with `Auto`, a secret stored earlier with SecretManagement is still found when there is no file. NexusFleet
+warns first, because the vault may ask for its password; `'File'` leaves the vault alone. `Secrets.Store =
 'SecretManagement'` uses a vault on Windows too; `'File'` on Linux or macOS is refused
 (`NexusFleet.SecretFileUnsupported`). The choice and the options it was weighed against: K20 in
 [ontwerpkeuzes.md](ontwerpkeuzes.md) (Dutch).
